@@ -31,7 +31,14 @@ Testy: `npm test` → 998 przechodzi (backend 209, frontend 789). `npm run lint`
 Migracja `015_translator.sql` (tabela `translator_settings` + ikona „Tłumacz") przećwiczona na
 **kopii produkcyjnej bazy** przed wejściem: `integrity_check: ok`, pięć kont dostało po jednej ikonie
 pod ostatnią i po jednym slocie w obu paskach (`desktop_items` 91→96, `favorites` 50→60), reszta
-tabel bez zmian. **Nie wdrożona** — czeka na `./deploy/push.sh` i restart serwisu.
+tabel bez zmian, potem **wdrożona 2026-11-27** (przed restartem kopia na serwerze:
+`/home/ubuntu/backups/note-przed-tlumaczem-2026-11-27T12-43-46.db`, `integrity_check: ok`).
+
+Wdrożone na `https://note.wincyj.pl`: pliki, `TRANSLATOR_URL=http://10.8.0.3:8111` w
+`/etc/default/note.wincyj.pl`, nowe `location /api/translator/` w vhoście i restart serwisu.
+Sprawdzone na publicznym HTTPS (konto testowe założone i usunięte po próbie): `/status` ✓,
+tłumaczenie strumieniowe ✓ (42 tokeny w rozkładzie 551 ms, więc nginx nie buforuje),
+`/ocr` na zrzucie paragonu ✓, ustawienia konta ✓, walidacja pary ✓, anonimowo 401 ✓.
 
 Migracje `009_chat_media.sql` (nowa tabela + indeksy) i `010_no_reused_ids.sql` (odbudowa `files`
 i `message_attachments` z `AUTOINCREMENT`) przećwiczone na **kopii produkcyjnej bazy** przed wejściem:

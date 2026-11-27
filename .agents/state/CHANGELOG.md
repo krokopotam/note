@@ -34,8 +34,13 @@ Pytanie było z dwojga: „czy to, co stoi obok w folderze `translator`, to na p
   zwróciło `PARAGON TEST / mleko 3,99 zł / RAZEM 8,49 zł`.
 - **Migracja 015 przećwiczona na kopii produkcyjnej bazy:** `integrity_check: ok`, pięć kont dostało po
   jednej ikonie pod ostatnią i po jednym slocie w obu paskach (`desktop_items` 91→96, `favorites` 50→60),
-  reszta tabel bez zmian. **Wdrożenie czeka** — `./deploy/push.sh`, restart serwisu i przeładowanie nginx
-  (nowe `location /api/translator/` z `proxy_buffering off` i timeoutem 300 s).
+  reszta tabel bez zmian.
+- **Wdrożone tego samego dnia** na `https://note.wincyj.pl`: przed restartem kopia na serwerze
+  (`note-przed-tlumaczem-2026-11-27T12-43-46.db`, `integrity_check: ok`), pliki, `TRANSLATOR_URL` w
+  `/etc/default`, nowe `location /api/translator/` w vhoście (`proxy_buffering off`, timeout 300 s),
+  restart serwisu. Próba na publicznym HTTPS, na koncie założonym i potem usuniętym: `/status` ✓,
+  strumień tłumaczenia ✓ (42 tokeny w rozkładzie 551 ms — czyli nginx nie buforuje), `/ocr` z paragonu ✓,
+  ustawienia ✓, walidacja pary ✓, anonimowo 401 ✓.
 - Testy: 998 (backend 209, frontend 789). Dwa z nich — strumień i porzucone okno — potrzebują prawdziwego
   gniazdka: supertest nie umie czytać połowy odpowiedzi ani z niej wyjść, więc startują aplikację na
   porcie i gadają `fetch`em.
