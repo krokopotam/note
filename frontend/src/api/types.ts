@@ -25,6 +25,8 @@ import type {
   SortOrderSchema,
   StickyPageSchema,
   StickySchema,
+  TranslatorSettingsSchema,
+  TranslatorStatusSchema,
   UserSchema,
 } from '@note/shared/schemas';
 
@@ -60,3 +62,8 @@ export type Unread = z.infer<typeof UnreadSchema>;
 export type ChatAttachment = z.infer<typeof ChatAttachmentSchema>;
 export type Message = z.infer<typeof MessageSchema>;
 export type MessagePage = z.infer<typeof MessagePageSchema>;
+export type TranslatorSettings = z.infer<typeof TranslatorSettingsSchema>;
+export type TranslatorStatus = z.infer<typeof TranslatorStatusSchema>;
+
+/** One model the translation service offered, and whether it answered the probe. */
+export type TranslatorProvider = TranslatorStatus['providers'][number];

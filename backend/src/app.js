@@ -9,7 +9,9 @@ import { filesRouter } from './http/routes/files.js';
 import { notesRouter } from './http/routes/notes.js';
 import { stickiesRouter } from './http/routes/stickies.js';
 import { desktopRouter } from './http/routes/desktop.js';
+import { translatorRouter } from './http/routes/translator.js';
 import { sessionRouter } from './http/routes/session.js';
+import { translatorConfig } from './domain/translator.js';
 import { authThrottle, requireAuth } from './http/auth.js';
 import { errorHandler, notFoundHandler } from './http/middleware.js';
 import { purgeExpired } from './repos/sessions.js';
@@ -30,6 +32,10 @@ const isFileUpload = (req) =>
 const isChatAttachment = (req) =>
   req.method === 'POST' && /^\/api\/chat\/conversations\/\d+\/attachments/.test(req.path);
 
+/** A picture for the translator: raw bytes again, but read into memory for the hop. */
+const isTranslatorImage = (req) =>
+  req.method === 'POST' && /^\/api\/translator\/ocr/.test(req.path);
+
 /**
  * Build the HTTP application without starting a listener, so tests can drive the
  * exact object that runs in production (no duplicated wiring to keep in sync).
@@ -38,7 +44,8 @@ const isChatAttachment = (req) =>
  * /api belongs to an account and requires the session cookie.
  *
  * @param {{db: import('better-sqlite3').Database, staticDir?: string|null, apps?: typeof APPS,
- *   throttle?: Function, seed?: Function, filesDir?: string, maxUploadBytes?: number}} options
+ *   throttle?: Function, seed?: Function, filesDir?: string, maxUploadBytes?: number,
+ *   translator?: Parameters<typeof translatorRouter>[1] extends {config?: infer C} ? C : never}} options
  * @returns {import('express').Express}
  */
 export function createApp({
@@ -50,6 +57,7 @@ export function createApp({
   filesDir = DEFAULT_FILES_DIR,
   maxUploadBytes = MAX_UPLOAD_MB * 1024 * 1024,
   maxAttachmentBytes = CHAT_ATTACHMENT_MAX_MB * 1024 * 1024,
+  translator = translatorConfig(),
 }) {
   const fileStore = createFileStore(filesDir);
   const app = express();
@@ -59,7 +67,12 @@ export function createApp({
   app.set('trust proxy', 1);
   // JSON everywhere, except on the upload route: a JSON file uploaded as bytes must
   // not be parsed into an object before the raw parser sees it.
-  app.use(express.json({ limit: '1mb', type: (req) => !isFileUpload(req) && !isChatAttachment(req) }));
+  app.use(
+    express.json({
+      limit: '1mb',
+      type: (req) => !isFileUpload(req) && !isChatAttachment(req) && !isTranslatorImage(req),
+    }),
+  );
 
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok' });
@@ -76,6 +89,9 @@ export function createApp({
   app.use('/api/stickies', stickiesRouter(db));
   app.use('/api/desktop', desktopRouter(db, { apps }));
   app.use('/api/session', sessionRouter(db));
+  // Translating is not this process's job: the request goes on to the service that
+  // owns the models. Everything about that hop lives in domain/translator.js.
+  app.use('/api/translator', translatorRouter(db, { config: translator }));
 
   if (staticDir) {
     // Single process serves the built shell, so deployment is one port and one

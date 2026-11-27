@@ -182,6 +182,7 @@ describe('database bootstrap', () => {
       { version: '012_billiards.sql' },
       { version: '013_pinball.sql' },
       { version: '014_arkanoid.sql' },
+      { version: '015_translator.sql' },
     ]);
     second.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -240,6 +241,7 @@ describe('upgrading a database that predates accounts', () => {
       '012_billiards.sql',
       '013_pinball.sql',
       '014_arkanoid.sql',
+      '015_translator.sql',
     ]);
 
     const owner = findByUsername(db, 'wincyj');
@@ -266,20 +268,22 @@ describe('upgrading a database that predates accounts', () => {
 
     migrate(db);
 
-    // Without an icon there is no way to open Pliki or Czaty: the desktop is the only door.
+    // Without an icon there is no way to open Pliki, Czaty or Tłumacz: the desktop
+    // is the only door, and each new one lands under the previous.
     const icons = db
-      .prepare("SELECT app_id, name, x, y FROM desktop_items WHERE user_id = 1 AND app_id IN ('files','chat') ORDER BY y")
+      .prepare("SELECT app_id, name, x, y FROM desktop_items WHERE user_id = 1 AND app_id IN ('files','chat','translator') ORDER BY y")
       .all();
     expect(icons).toEqual([
       { app_id: 'files', name: 'Pliki', x: 0, y: 1 },
       { app_id: 'chat', name: 'Czaty', x: 0, y: 2 },
+      { app_id: 'translator', name: 'Tłumacz', x: 0, y: 3 },
     ]);
 
     const dock = db
       .prepare("SELECT app_id FROM favorites WHERE user_id = 1 AND slot = 'dock' ORDER BY position")
       .all()
       .map((row) => row.app_id);
-    expect(dock).toEqual(['calculator', 'files', 'chat']);
+    expect(dock).toEqual(['calculator', 'files', 'chat', 'translator']);
   });
 
   it('does not hand an icon to an account that has no desktop yet', () => {

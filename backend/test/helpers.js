@@ -27,11 +27,21 @@ export function makeTestApp({
   throttle,
   maxUploadBytes,
   maxAttachmentBytes,
+  translator,
 } = {}) {
   const db = makeDb();
   // Uploads go to a throwaway folder, never into the repository's data/files.
   const filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'note-files-'));
-  const app = createApp({ db, apps, seed, throttle, filesDir, maxUploadBytes, maxAttachmentBytes });
+  const app = createApp({
+    db,
+    apps,
+    seed,
+    throttle,
+    filesDir,
+    maxUploadBytes,
+    maxAttachmentBytes,
+    ...(translator ? { translator } : {}),
+  });
   return { db, app, filesDir };
 }
 

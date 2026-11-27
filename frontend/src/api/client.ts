@@ -75,6 +75,20 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 }
 
 /**
+ * The `ApiError` for a response that went wrong, for the calls that cannot go
+ * through `request` — a streamed answer is one, because reading it and checking
+ * whether it failed are the same operation.
+ *
+ * Same body, same mapping, same report of an expired session: a failure looks the
+ * same whichever door it came through.
+ */
+export async function errorFrom(response: Response): Promise<ApiError> {
+  const error = toApiError(response.status, safeJson(await response.text()));
+  if (error.status === 401) unauthorizedListener?.();
+  return error;
+}
+
+/**
  * Send one file as the raw body of a POST, with progress.
  *
  * `fetch` reports no upload progress, so this is the second place that has to turn

@@ -1,5 +1,45 @@
 # CHANGELOG
 
+## 2026-11-27 — tłumacz w pulpicie: aplikacja przeniesiona, backend cudzy i tylko udostępniony
+
+Pytanie było z dwojga: „czy to, co stoi obok w folderze `translator`, to na pewno to samo co na
+`trans.wincyj.pl`” i „przenieś to do note, bez stawiania drugiego backendu tłumaczeń”.
+
+- **Nie, lokalny katalog to nie to samo — był osiem commitów w tyle.** `index.html` serwisa pod
+  `trans.wincyj.pl` zgadza się co do bajta z `origin/main` (`a0c42f6`, 121 597 B), a w katalogu leżał
+  `aa2f0bf` (66 325 B) bez całej warstwy mobilnej. Port zrobiony z wersji wdeployowanej, nie z katalogu.
+- **Backend pod `trans.wincyj.pl` też nie jest tym, co w git.** `GET /status` mówi `default: s3`,
+  repo ma `DEFAULT_LLM = "s2"`, i tylko ta nowsza wersja trafia w model `Qwen3.8 Flash Next` — repo
+  wysyła `"model": "default"`, a serwer modeli odpowiada na to 404. Dlatego note nie zgaduje: pyta
+  `/status` i stamtąd bierze model domyślny.
+- **note nic nie tłumaczy i niczego nie uruchamia.** `/api/translator/*` w Expressie to przejście:
+  dokleja uwierzytelnianie (basic auth publicznego brzegu albo nic, gdy VPS idzie WireGuardem do
+  `10.8.0.3:8111`), zamienia cudze błędy na nasz kształt `{ error: { code, message } }` i pilnuje limitu
+  zdjęcia (8 MB). W przeglądarce nie ma ani adresu serwisu, ani adresów modeli, ani hasła — okno zna
+  tylko `s1`, `s2`, `s3`.
+- **Strumień: proxy musiało poznać dwa słowa.** Serwis po `data: [DONE]` nie zamyka połączenia, więc
+  proxy kopiujące tylko bajty trzyma odpowied i socket: `curl` czekał 120 s na coś, co skończyło się
+  w pół sekundy. Teraz oba końce strumienia (`[DONE]` i `data: {"error": …}`, bo tak serwis przekazuje
+  odmowę w trakcie) domykają odpowiedź po naszej stronie — 0,65 s.
+- **Ustawienia na koncie, model nie.** `translator_settings` (jedna linia na konto, migracja 015): para
+  języków, para domyślna, kontekst i „tłumacz zdjęcie od razu”. Wyboru modelu nie zapisujemy, bo która
+  maszyna żyje zmienia się w ciągu dnia — co 20 s mówi o tym `/status`.
+- **Z pierwowzoru przeniesione zachowania, nie kod.** Dwa panele, Ctrl+Enter, kolejność „najpierw wykryj
+  język, potem tłumacz”, debounce 1,5 s, 🔁 przy zdjęciu, auto-scroll wyniku z blokadą, zdjęcie
+  zmniejszane do 1600 px i kodowane do JPEG w przeglądarce. Nie ma warstwy mobilnej pierwowzoru
+  (bottom-sheety, przełącznik widoku): w pulpicie o telefon dba shell, więc na wąskim oknie panele
+  wchodzą jeden pod drugim.
+- **Sprawdzone na żywo, nie tylko w teście:** przez proxy note, tunelem do produkcyjnego serwisu —
+  strumień „Cześć, czy to już działa?” dał tokeny i `[DONE]` w 0,65 s, a `POST /ocr` na zrzucie paragonu
+  zwróciło `PARAGON TEST / mleko 3,99 zł / RAZEM 8,49 zł`.
+- **Migracja 015 przećwiczona na kopii produkcyjnej bazy:** `integrity_check: ok`, pięć kont dostało po
+  jednej ikonie pod ostatnią i po jednym slocie w obu paskach (`desktop_items` 91→96, `favorites` 50→60),
+  reszta tabel bez zmian. **Wdrożenie czeka** — `./deploy/push.sh`, restart serwisu i przeładowanie nginx
+  (nowe `location /api/translator/` z `proxy_buffering off` i timeoutem 300 s).
+- Testy: 998 (backend 209, frontend 789). Dwa z nich — strumień i porzucone okno — potrzebują prawdziwego
+  gniazdka: supertest nie umie czytać połowy odpowiedzi ani z niej wyjść, więc startują aplikację na
+  porcie i gadają `fetch`em.
+
 ## 2026-11-11 — pinball: prawa klapka żyje, trzecia dochodzi, kula ma obronę
 
 Zgłoszenie: „kiedy naciskam strzałkę w prawo, prawa dźwignia prawie się nie

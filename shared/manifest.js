@@ -105,8 +105,49 @@ export const APPS = [
   { id: 'stickies', title: 'Karteczki', width: 820, height: 600 },
   { id: 'files', title: 'Pliki', width: 900, height: 620 },
   { id: 'chat', title: 'Czaty', width: 900, height: 640 },
+  { id: 'translator', title: 'Tłumacz', width: 1000, height: 660 },
   ...GAMES,
 ];
+
+// --- tłumacz ----------------------------------------------------------------
+
+/**
+ * Languages the translator offers, in the order the pickers show them.
+ *
+ * The codes are what travels to the translation backend; the labels are Polish
+ * names for people, because nobody picks `sr` when they mean „Serbski".
+ */
+export const TRANSLATOR_LANGUAGES = [
+  { code: 'pl', label: 'Polski' },
+  { code: 'en', label: 'Angielski' },
+  { code: 'de', label: 'Niemiecki' },
+  { code: 'fr', label: 'Francuski' },
+  { code: 'es', label: 'Hiszpański' },
+  { code: 'it', label: 'Włoski' },
+  { code: 'pt', label: 'Portugalski' },
+  { code: 'ru', label: 'Rosyjski' },
+  { code: 'uk', label: 'Ukraiński' },
+  { code: 'zh', label: 'Chiński' },
+  { code: 'ja', label: 'Japoński' },
+  { code: 'ko', label: 'Koreański' },
+];
+
+/** Source-only choice: the backend is asked which language it is. */
+export const TRANSLATOR_AUTO = 'auto';
+
+export const TRANSLATOR_TEXT_MAX = 50_000;
+export const TRANSLATOR_CONTEXT_MAX = 500;
+
+/**
+ * A picture sent for reading, in megabytes. The window shrinks a phone photo to
+ * `TRANSLATOR_IMAGE_MAX_SIDE` pixels and reencodes it to JPEG before uploading,
+ * so this is a ceiling for absurd input, not the normal size.
+ */
+export const TRANSLATOR_IMAGE_MAX_MB = 8;
+export const TRANSLATOR_IMAGE_MAX_SIDE = 1600;
+
+/** How often an open window asks which models are awake. */
+export const TRANSLATOR_STATUS_POLL_MS = 20_000;
 
 // --- pliki ------------------------------------------------------------------
 

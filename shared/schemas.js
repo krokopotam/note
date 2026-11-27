@@ -25,6 +25,10 @@ import {
   SORT_ORDERS,
   STICKY_BODY_MAX,
   STICKY_COLORS,
+  TRANSLATOR_AUTO,
+  TRANSLATOR_CONTEXT_MAX,
+  TRANSLATOR_LANGUAGES,
+  TRANSLATOR_TEXT_MAX,
   USERNAME_HINT,
   USERNAME_PATTERN,
   normalizeUsername,
@@ -390,6 +394,67 @@ export const MessageCreateSchema = z
   });
 
 export const MessagePatchSchema = MessageBodySchema;
+
+// --- tłumacz ----------------------------------------------------------------
+
+/**
+ * A language a client may ask for.
+ *
+ * The empty string means „detect it for me" — the translation backend takes no
+ * source code at all in that case, so it is the wire value for `auto`, not a
+ * placeholder some route has to remember to strip.
+ */
+const languageCodes = TRANSLATOR_LANGUAGES.map((language) => language.code);
+const sourceCodeSchema = z.enum(['', TRANSLATOR_AUTO, ...languageCodes]);
+const targetCodeSchema = z.enum(languageCodes);
+
+/** One translation request. `llm` is an alias of the model, never its address. */
+export const TranslatorRequestSchema = z.object({
+  text: z.string().min(1, 'wpisz tekst do przetłumaczenia').max(TRANSLATOR_TEXT_MAX, 'tekst jest za długi'),
+  source: sourceCodeSchema.default(''),
+  target: targetCodeSchema,
+  context: z.string().trim().max(TRANSLATOR_CONTEXT_MAX, 'kontekst jest za długi').default(''),
+  llm: z.string().trim().max(24).optional(),
+  stream: z.boolean().default(false),
+});
+
+/** Asking which language a piece of text is. Short by design: a sample is enough. */
+export const TranslatorDetectSchema = z.object({
+  text: z.string().trim().min(1, 'brak tekstu').max(2000, 'do wykrycia wystarczy krótki fragment'),
+  llm: z.string().trim().max(24).optional(),
+});
+
+/** What the translation backend answers on `status`. */
+export const TranslatorStatusSchema = z.object({
+  default: z.string(),
+  providers: z.array(
+    z.object({ alias: z.string(), name: z.string(), online: z.boolean() }),
+  ),
+});
+
+/**
+ * Translator settings of one account: which pair of languages to open with and
+ * what hint to send along. The model is deliberately absent — which machine is
+ * awake changes through the day, so the app takes it from `status` instead of
+ * remembering a choice that stopped being true.
+ */
+export const TranslatorSettingsSchema = z
+  .object({
+    source: sourceCodeSchema.default(TRANSLATOR_AUTO),
+    target: targetCodeSchema.default('en'),
+    default_source: z.enum(languageCodes).default('pl'),
+    default_target: targetCodeSchema.default('en'),
+    context: z.string().trim().max(TRANSLATOR_CONTEXT_MAX, 'kontekst jest za długi').default(''),
+    ocr_auto: z.boolean().default(true),
+  })
+  .refine((value) => value.default_source !== value.default_target, {
+    message: 'para domyślna nie może tłumaczyć języka na ten sam język',
+    path: ['default_target'],
+  })
+  .refine((value) => value.source === TRANSLATOR_AUTO || value.source !== value.target, {
+    message: 'tłumaczenie z języka na ten sam język nie ma sensu',
+    path: ['source'],
+  });
 
 /**
  * Validate inbound data or throw an error the middleware turns into the uniform

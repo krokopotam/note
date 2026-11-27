@@ -2,8 +2,9 @@
 
 Pulpit w przeglądarce — i wersja na telefon (jedna aplikacja na ekranie, pasek na dole):
 okna, dock, launcher, kalkulator, notatnik z zakładkami, karteczki,
-pliki (drag & drop do zasobów, współdzielonych z innymi kontami) oraz czaty — rozmowy z innymi
-kontami, ze zmianą wiadomości przez 5 minut, ze zdjęciami i emotikonkami.
+pliki (drag & drop do zasobów, współdzielonych z innymi kontami), czaty — rozmowy z innymi
+kontami, ze zmianą wiadomości przez 5 minut, ze zdjęciami i emotikonkami — oraz tłumacz
+z odczytywaniem zdjęć (przepisze paragon i od razu przetłumaczy).
 Konta z własną przestrzenią: każdy widzi tylko swoje notatki, karteczki, pliki i układ pulpitu.
 Backend Node + SQLite w pliku, jeden proces, jeden port.
 
@@ -17,6 +18,7 @@ przeglądarka
               ├── /api/*      → repos → SQLite  data/note.db  (plik w folderze aplikacji)
               ├── /api/chat/* → rozmowy, wiadomości i zdjęcia (API ankiety, bez gniazd)
               ├── /api/files/*→ strumień na dysk  data/files/<zasób>/<uuid>
+              ├── /api/translator/* → dalej do serwisu z modelami (patrz „Tłumacz")
               └── /           → frontend/dist  ┘
 ```
 
@@ -70,7 +72,7 @@ Tryb deweloperski z przeładowaniem: `npm run dev` (backend 8120, Vite 5173 z pr
 ## Testy
 
 ```bash
-npm test                  # backend (173) + frontend (303)
+npm test                  # backend (209) + frontend (789)
 npm run lint              # tsc --noEmit dla frontendu
 ```
 
@@ -110,6 +112,11 @@ przez role/etykiety, więc zmiana CSS albo markupu nie przewraca testów.
 | PATCH/DELETE | `/api/files/:id` | zmiana nazwy / usunięcie pliku |
 | GET | `/api/files/users` | komu można współdzielić (tylko loginy) |
 | PUT | `/api/files/resources/:id/members` | `{ user_id, permission: "read" \| "edit" \| null }` |
+| GET | `/api/translator/status` | jakie modele są i które odpowiadają (nazwy, nie adresy) |
+| POST | `/api/translator/translate` | `{ text, source, target, context?, llm? }` → strumień tokenów (`text/event-stream`) albo jeden JSON |
+| POST | `/api/translator/detect-language` | `{ text }` → `{ language }` |
+| POST | `/api/translator/ocr` | surowe bajty zdjęcia (`Content-Type: image/...`), `?hint=&llm=` → `{ text, chars, llm_name }` |
+| GET/PUT | `/api/translator/settings` | para języków, para domyślna, kontekst i czy zdjęcie tłumaczyć od razu |
 
 Błędy zawsze w jednym kształcie: `{ "error": { "code", "message", "details"? } }`.
 Wszystko poza `/api/health` i `/api/auth/*` wymaga ciasteczka sesji — bez niego 401
@@ -118,6 +125,44 @@ Wszystko poza `/api/health` i `/api/auth/*` wymaga ciasteczka sesji — bez nieg
 Hasła: scrypt z solą (`scrypt$N$r$p$sól$hash`), porównanie stałoczasowe; w bazie nie ma
 hasła w jakiejkolwiek postaci. Sesja to losowy token w ciasteczku, a w bazie jego SHA-256.
 Logowanie i rejestracja mają limit prób (w procesie + `limit_req` w nginx).
+
+## Tłumacz
+
+Aplikacja przyszła z osobnego programu (`translator`, tego samego, który stoi pod
+`trans.wincyj.pl`) — interfejs dwóch paneli, ten sam skrót Ctrl+Enter, ten sam odczyt zdjęcia.
+**Nic tu nie tłumaczy i żadnego modelu nie uruchamia**: okno prosi backend note’a, a ten podaje
+odpowiedź serwisu, który już stoi i już ma modele.
+
+```text
+okno Tłumacz ──▶ /api/translator/* ──▶ TRANSLATOR_URL (serwis z modelami) ──▶ LLM
+                     (Express)              http://10.8.0.3:8111
+```
+
+Dlaczego przez backend, a nie prosto z przeglądarki:
+
+* **jedno origin i jedna sesja** — okno nie potrzebuje drugiej bramki, drugiego ciasteczka ani CORS;
+* **hasło zostaje na serwerze** — publiczne `trans.wincyj.pl` stoi za basic authem, a hasło w stronie
+  to hasło oddane każdemu; adresy modeli żyją tylko po stronie serwera, w oknie są aliasy (`s1`, `s2`, `s3`);
+* **rozmawiamy dalej ze strumieniem** — tokeny idą do okna w tej samej kolejności, w jakiej model je
+  pisze (`text/event-stream`, `X-Accel-Buffering: no`), więc tłumaczenie widać od pierwszego słowa.
+
+Samego tłumaczenia, OCR i detekcji języka nie ma tu po raz drugi — jest przejście: doklejone
+uwierzytelnianie, polskie komunikaty z błędów serwisu zamiast gołych 502, limit wielkości zdjęcia
+i pilnowanie, żeby zamknięte okno kończyło robotę modelu (serwis po `data: [DONE]` zostawia
+połączenie otwarte — proxy je domyka).
+
+Ustawienia konta (para języków, kontekst, czy zdjęcie tłumaczyć od razu) są w bazie — `translator_settings`,
+jedna linia na konto — więc telefon pamięta to samo co laptop. Wybrany model **nie** jest zapamiętywany:
+która maszyna żyje zmienia się w ciągu dnia i wybór z wczoraj byłby dziś kłamstwem; o tym mówi
+`/api/translator/status`, odpytywany co 20 s.
+
+Lokalnie, żeby okno miało z czym gadać:
+
+```bash
+# VPS dochodzi do domu WireGuardem, więc tunel wystarcza
+ssh -N -L 18111:10.8.0.3:8111 ubuntu@10.8.0.1
+TRANSLATOR_URL=http://127.0.0.1:18111 npm run dev --workspace backend
+```
 
 ## Czaty
 

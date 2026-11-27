@@ -82,6 +82,24 @@ export function ChatIcon({ size = 48 }: IconProps) {
   );
 }
 
+/** Two cards and an arrow: the same words, once in each language. */
+export function TranslatorIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      <rect x="4" y="9" width="26" height="22" rx="4" fill="#4bb3a5" />
+      <path d="M9 16h13M9 21h13M9 26h8" stroke="#0e2b28" strokeWidth="2.4" strokeLinecap="round" />
+      <rect x="19" y="19" width="25" height="21" rx="4" fill="#4b8ef0" />
+      <path
+        d="M24 25h15M24 30h15M24 35h9"
+        stroke="#0d1b30"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+      <path d="M33 6v9m0 0l4-4m-4 4l-4-4" stroke="#c9f24d" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </svg>
+  );
+}
+
 export function FilesIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>

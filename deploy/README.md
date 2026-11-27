@@ -23,6 +23,22 @@ Jeśli go nie ma:
 ./deploy/install-node.sh      # oficjalna paczka do /usr/local, niczego nie nadpisuje
 ```
 
+## Zależność: serwis tłumaczący
+
+Aplikacja „Tłumacz" nie ma własnego backendu — pyta ten sam serwis, na który wskazuje
+`trans.wincyj.pl` (`10.8.0.3:8111`, dom za WireGuardem). VPS dochodzi do niego bez basic authu
+nginx-a, bo ten stoi tylko przed publicznym adresem. Adres jest w `/etc/default/note.wincyj.pl`
+(`TRANSLATOR_URL`), a vhost ma osobne `location /api/translator/` z `proxy_buffering off` i timeoutem
+300 s — model pisze dłużej niż 60 s, a bufor zabrałby sens strumieniowi.
+
+Gdy serwisu nie ma (dom spał, tunel padł), okno mówi o tym wprost i reszta pulpitu działa dalej;
+`GET /api/translator/status` przez nginx pokazuje to samo co log aplikacji.
+
+```bash
+# czy serwis z modelami żyje — z punktu widzenia VPS
+ssh ubuntu@10.8.0.1 'curl -s -m 10 http://10.8.0.3:8111/status'
+```
+
 ## Pierwszy raz
 
 ```bash

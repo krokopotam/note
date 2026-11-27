@@ -2,8 +2,9 @@
 
 Projekt: **note** — pulpit w przeglądarce (okna, dock, launcher) z aplikacjami: kalkulator,
 notatnik (wiele zakładek + wyszukiwarka), karteczki, pliki (wrzucanie, pobieranie,
-współdzielenie zasobów między kontami) i czaty (rozmowy 1:1 i grupy, edycja wiadomości do 5 minut,
-zdjęcia w wiadomościach, emotikonki, znak na ikonie).
+współdzielenie zasobów między kontami), czaty (rozmowy 1:1 i grupy, edycja wiadomości do 5 minut,
+zdjęcia w wiadomościach, emotikonki, znak na ikonie) i tłumacz (strumień tokenów, odczyt zdjęć,
+ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl`, nie własny backend).
 
 ## Stan
 
@@ -17,14 +18,20 @@ zdjęcia w wiadomościach, emotikonki, znak na ikonie).
 | Karteczki (CRUD, kolory, przypinanie, szukanie, sortowanie) | gotowy |
 | Pliki (zasoby, drag & drop, pobieranie, zmiana nazw, udostępnianie read/edit) | gotowy, działa |
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
+| Tłumacz (dwa panele, strumień tokenów, auto-wykrywanie języka, OCR zdjęcia, ustawienia na koncie) | gotowy, działa — sprawdzony na żywym modelu |
 | Zdjęcia w czacie (wrzucanie, miniatury, powiększanie, sprzątanie) + emotikonki | gotowy, działa |
 | Układ na telefon (ikony w przepływie, aplikacja na cały ekran, pasek na dole, safe area) | gotowy, testy |
 | Notatnik na telefonie (osobny ekran listy i osobny ekran notatki) | gotowy, działa |
 | Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid (folder „Gry") | gotowy, działa |
-| Build produkcyjny (`frontend/dist`, 348 kB / 115 kB gzip; three.js jako osobny chunk) | przechodzi |
+| Build produkcyjny (`frontend/dist`, 366 kB / 122 kB gzip; three.js jako osobny chunk) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 913 przechodzi (backend 192, frontend 721). `npm run lint` → czysto.
+Testy: `npm test` → 998 przechodzi (backend 209, frontend 789). `npm run lint` → czysto.
+
+Migracja `015_translator.sql` (tabela `translator_settings` + ikona „Tłumacz") przećwiczona na
+**kopii produkcyjnej bazy** przed wejściem: `integrity_check: ok`, pięć kont dostało po jednej ikonie
+pod ostatnią i po jednym slocie w obu paskach (`desktop_items` 91→96, `favorites` 50→60), reszta
+tabel bez zmian. **Nie wdrożona** — czeka na `./deploy/push.sh` i restart serwisu.
 
 Migracje `009_chat_media.sql` (nowa tabela + indeksy) i `010_no_reused_ids.sql` (odbudowa `files`
 i `message_attachments` z `AUTOINCREMENT`) przećwiczone na **kopii produkcyjnej bazy** przed wejściem:
@@ -36,6 +43,33 @@ dostało ikonę „Czaty" i slot w obu paskach.
 
 Serwer: `/home/ubuntu/src/note`, backend `127.0.0.1:8120` (systemd `note.wincyj.pl.service`),
 baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo `wg0` stał.
+
+## Decyzje (tłumacz)
+
+- **To nie jest nowy backend tłumaczący — to przejście.** Okno prosi `/api/translator/*`, a Express
+  podaje odpowiedź serwisu z `TRANSLATOR_URL` (u nas `http://10.8.0.3:8111`, czyli tego samego, na co
+  wskazuje `trans.wincyj.pl`). W przeglądarce nie ma ani adresu serwisu, ani adresów modeli, ani hasła
+  basic authu — okno operuje aliasami (`s1`, `s2`, `s3`).
+- **Strumień idzie przez proxy, ale proxy zna dwa słowa.** `data: [DONE]` i `data: {"error": …}` kończą
+  odpowiedź po naszej stronie: serwis tłumaczący po zapisaniu markeru zostawia połączenie otwarte, a
+  proxy, które tylko kopiuje bajty, trzymałoby potem i socket przez ~2 min (tyle czekali na `curl`, żeby
+  się o tym przekonać). Po naprawie: 0,65 s.
+- **Komunikaty serwisu są pokazywane, ale nie bezwarunkowo.** Dla 400/401/403/404/413/415/502/504
+  tamten serwer odpowiada o żądaniu, więc jego zdanie po polsku jest właściwe; dla reszty (500,
+  strona błędu pośrednika) zostaje nasze, a cudze idzie do logu.
+- **Ustawienia są na koncie, model nie jest.** Para języków, kontekst i „tłumacz zdjęcie od razu" przeżywają
+  zmianę przeglądarki (`translator_settings`, jedna linia na konto, PUT z debounce'em). Wybrany model —
+  nie: która maszyna żyje zmienia się w ciągu dnia, a wybór z wczoraj byłby dziś kłamstwem. O tym mówi
+  `/status`, odpytywane co 20 s.
+- **Warstwy jak w pozostałych aplikacjach:** `languages.ts`, `sse.ts` i `image.ts` to czyste funkcje
+  (testowane bez DOM-u), `translatorApi.ts` jest jedynym miejscem, które dotyka sieci, `translatorStore.ts`
+  trzyma kolejność i zegarki, a `TranslatorApp.tsx` tylko to, czego można dotknąć. Strumień jest
+  bufrowany 60 ms — jeden token to nie powód, żeby przepisywać okno.
+- **Z przeniesionej aplikacji zostały zachowania, nie kod.** Pierwowzór (`translator`, ten sam
+  co na `trans.wincyj.pl`) ma 3170 linii HTML+JS z własną warstwą mobilną (bottom-sheety, przełącznik
+  widoku). W pulpicie o telefon dba shell, więc została dwukolumnowa siatka, która na wąskim oknie
+  przechodzi w dwa rzędy — reszta (Ctrl+Enter, kolejka „wykryj język, potem tłumacz", 🔁 przy zdjęciu,
+  auto-scroll wyniku z blokadą) działa tak jak była.
 
 ## Decyzje (arkanoid)
 
