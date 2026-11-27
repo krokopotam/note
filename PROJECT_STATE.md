@@ -13,7 +13,7 @@ ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl
 | Backend (Express + SQLite, migracje, API) | gotowy, 130 testów |
 | Konta: rejestracja, logowanie, sesja 10 dni, dane oddzielone po `user_id` | gotowy, działa |
 | Shell pulpitu (siatka ikon, foldery, okna, dock, launcher, menu) | gotowy, testy jednostkowe i integracyjne |
-| Zmiana kształtu okna przeciągnięciem dolnego prawego rogu (wszystkie aplikacje, granice w `windowStore`) | gotowy, testy + próba w Chromium |
+| Zmiana kształtu okna przeciągnięciem dolnego prawego rogu (wszystkie aplikacje, granice w `windowStore`) | gotowy, **wdrożony**, testy + próba w Chromium na produkcji |
 | Kalkulator | gotowy (logika jako czyste funkcje + klawiatura) |
 | Notatnik (zakładki, autosave, szukanie, sortowanie) | gotowy |
 | Karteczki (CRUD, kolory, przypinanie, szukanie, sortowanie) | gotowy |

@@ -21,9 +21,14 @@ przeciągnąć za dolny prawy róg — i żeby nie trzeba było przy tym ruszać
   cały ekran** — nie ma czego zmieniać. Geometria nadal nietrwała: okna przeżywają tylko do
   zamknięcia karty, tak jak poprzednio.
 - Testy: 1007 (backend 209, frontend 798; +9 nowych) — i do tego **próba w prawdziwej
-  przeglądarce** (Playwright na dev-serwerze): przesunięcie rogu o +160×+110 zmienia kształt i nie
-  rusza okna, minimum bezwzględne to 280×180, przy maksymalnym przeciągnięciu róg zostaje na
-  ekranie, „maksymalne → przywróć” wraca do kształtu z rogu, a sam klik nie zmienia rozmiaru.
+  przeglądarce** (Playwright): przesunięcie rogu o 150×90 zmienia kształt i nie rusza okna,
+  w drugą stronę cofa się co do piksela, granica bezwzględna to 280×180, przy maksymalnym
+  przeciągnięciu róg zostaje na ekranie, „maksymalne → przywróć” wraca do kształtu z rogu, a sam
+  klik nie zmienia rozmiaru.
+- **Wdrożone tego samego dnia** na `https://note.wincyj.pl` (`./deploy/push.sh`; zmiana wyłącznie w
+  plikach frontendu, więc bez restartu serwisu i bez ruszania nginx). Próba na publicznym HTTPS,
+  na koncie założonym i potem usuniętym: Tłumacz 1000×660 → 1150×750 → 1000×660, minimum 280×180,
+  maksymalne przeciągnięcie kończy się na 1432×892 przy oknie 1440×900 i układ dwupanelowy trzyma.
 
 ## 2026-11-27 — tłumacz w pulpicie: aplikacja przeniesiona, backend cudzy i tylko udostępniony
 
