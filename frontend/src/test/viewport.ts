@@ -43,6 +43,19 @@ export function stubViewport(width = 1280) {
   };
 }
 
+/**
+ * Pretend the screen has a given size.
+ *
+ * Geometry — where a window lands, how far its corner may be dragged — is decided
+ * against `window.innerWidth/innerHeight`, and jsdom always answers 1024x768. That is
+ * too tight to tell a 960x640 window from one clamped to fit, so tests that care say
+ * what the screen is. `clearViewportStub` below undoes this too.
+ */
+export function stubScreen({ width = 1600, height = 1000 }: { width?: number; height?: number } = {}) {
+  vi.stubGlobal('innerWidth', width);
+  vi.stubGlobal('innerHeight', height);
+}
+
 export function clearViewportStub() {
   vi.unstubAllGlobals();
 }

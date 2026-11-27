@@ -2,9 +2,14 @@
   position: absolute;
   display: flex;
   flex-direction: column;
+  /*
+   * Razem z MIN_SIZE w windowStore: sklep trzyma rozmiar w ryzach, a to jest
+   * sieć bezpieczeństwa na wypadek okna otwartego na większym ekranie, które
+   * ktoś potem zmniejszył w przeglądarce. Świadomie bez max-* — limit z CSS-a
+   * byłby mniejszy niż to, na co pozwala sklep, i uchwyt w rogu rozjechałby się
+   * z kursorem w czasie przeciągania.
+   */
   min-width: 280px;
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 120px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 10px;
   background: #161c27;
@@ -22,9 +27,7 @@
   top: var(--topbar-h);
   right: 0;
   width: auto;
-  max-width: none;
   height: calc(100vh - var(--topbar-h) - var(--dock-band));
-  max-height: none;
   border-radius: 0;
 }
 
@@ -92,6 +95,42 @@
   min-height: 0;
   overflow: auto;
   position: relative;
+}
+
+/*
+ * Uchwyt w dolnym prawym rogu: kreski w trójkącie, kursor na skos.
+ *
+ * Pole trafienia jest trójkątne — `clip-path` tnie też to, co łapie kursor — więc
+ * róg należy do ramki tylko tuż przy samych krawędziach: przycisk aplikacji siedzący
+ * w dole po prawej, taki jak „Wyślij" w czacie, nadal daje się kliknąć.
+ * 20 px wystarcza na kciuk. `touch-action: none` jest obowiązkowe: bez tego
+ * przeglądarka na dotyku bierze gest za przewijanie i okno ani drgnie.
+ */
+.grip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 20px;
+  height: 20px;
+  z-index: 2;
+  cursor: nwse-resize;
+  touch-action: none;
+  user-select: none;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 3px,
+    rgba(223, 230, 243, 0.34) 3px 4px
+  );
+}
+
+.grip:hover,
+.grip:active {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 3px,
+    rgba(223, 230, 243, 0.7) 3px 4px
+  );
 }
 
 /* --- telefon: aplikacja na cały ekran ------------------------------------- */

@@ -38,6 +38,26 @@ wiersza: wspólny `frontend/src/shared/RowMenu.tsx`, więc w pliku, karteczce, w
 jest ten sam. Na wierzchu zostaje tworzenie („Nowa notatka", „Dodaj zasób", „Nowy czat") i kolory
 karteczek, czyli to, co wybiera się często.
 
+## Kształt okna
+
+Każde okno **da się zmienić przeciągnięciem dolnego prawego rogu**. Uchwyt mieszka w ramce
+(`shell/WindowFrame.tsx`), nie w aplikacjach — dlatego dostają go wszystkie okna naraz, od
+tłumacza i czatu po jedenaście gier i foldery, a aplikacje nadal nic nie wiedzą o współrzędnych.
+
+- **granic pilnuje `windowStore`**: minimum 280×180, maksimum = ekran minus położenie okna, więc
+  róg, za który ciągniemy, nigdy nie ucieka za krawędź ekranu (byłby jedyną drogą powrotną);
+- **okno z manifestu mieści się tam, gdzie je otwarto** — notatnik chce 960×640, ale na mniejszym
+  ekranie dostaje tyle, ile jest, zamiast zwisać pod dołem (dawny `max-width`/`max-height` w CSS-a
+  zostały skreślone: ograniczały mocniej niż sklep i uchwyt rozjeżdżałby się z kursorem);
+- **róg jest trójkątny** (`clip-path` tnie też trafienia), więc nie podjada przycisków aplikacji
+  siedzących nisko po prawej — w czacie „Wyślij" klika się jak przedtem;
+- **klik to nie przeciągnięcie** (próg 4 px), a przy oknie na cały ekran uchwytu nie ma;
+- gry zmieniają kształt razem z oknem, bo plansze są liczone od pojemnika (`container-type: size`
+  w `apps/games/gameShell.module.css`), nie od sztywnych pikseli.
+
+Geometria jest nietrwała — okna żyją do zamknięcia karty; to, co warte zapamiętania (zakładki
+notatnika, pozycje ikon, para języków tłumacza), trzymają same aplikacje.
+
 ## Telefon
 
 Poniżej 760 px (`shell/viewport.ts`) to samo środowisko układa się inaczej, bez drugiego

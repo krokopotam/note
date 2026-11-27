@@ -16,6 +16,7 @@ export function WindowFrame({ win, focused }: { win: WindowState; focused: boole
   const focus = useWindows((state) => state.focus);
   const close = useWindows((state) => state.close);
   const move = useWindows((state) => state.move);
+  const resize = useWindows((state) => state.resize);
   const toggleMinimize = useWindows((state) => state.toggleMinimize);
   const toggleMaximize = useWindows((state) => state.toggleMaximize);
 
@@ -24,6 +25,13 @@ export function WindowFrame({ win, focused }: { win: WindowState; focused: boole
   const { delta, onPointerDown } = usePointerDrag({
     enabled: () => !win.maximized && !phone,
     onEnd: (drag) => move(win.key, win.x + drag.dx, win.y + drag.dy),
+  });
+
+  // The same drag helper, only for the corner: it moves one edge, not the window,
+  // so the top-left stays exactly where the user put it.
+  const { delta: grow, onPointerDown: onGripDown } = usePointerDrag({
+    enabled: () => !win.maximized && !phone,
+    onEnd: (drag) => resize(win.key, win.width + drag.dx, win.height + drag.dy),
   });
 
   const View = resolveView(win.appId);
@@ -37,8 +45,10 @@ export function WindowFrame({ win, focused }: { win: WindowState; focused: boole
     : {
         left: win.x + (delta?.dx ?? 0),
         top: win.y + (delta?.dy ?? 0),
-        width: win.width,
-        height: win.height,
+        // While the corner is held the window follows the pointer frame by frame;
+        // the store only hears about it when the button is let go (and clamps there).
+        width: win.width + (grow?.dx ?? 0),
+        height: win.height + (grow?.dy ?? 0),
       };
 
   if (win.minimized) return null;
@@ -125,6 +135,21 @@ export function WindowFrame({ win, focused }: { win: WindowState; focused: boole
       <div className={styles.body}>
         <View windowKey={win.key} appId={win.appId} payload={win.payload} />
       </div>
+
+      {/*
+        Róg do przeciągania. Mieszka w ramie, nie w aplikacjach — dzięki temu każde
+        okno da się powiększyć i pomniejszyć, nawet takie, które o rozmiarze nie ma
+        zielonego pojęcia. Gdy okno jest na cały ekran, znika: nie ma czego zmieniać.
+      */}
+      {!win.maximized && (
+        <div
+          className={styles.grip}
+          role="separator"
+          aria-label="Zmień rozmiar okna"
+          data-testid={`resize-${win.appId}`}
+          onPointerDown={onGripDown}
+        />
+      )}
     </section>
   );
 }

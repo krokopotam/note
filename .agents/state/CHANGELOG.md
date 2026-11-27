@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 2026-11-27 — okna dają się zmieniać za róg
+
+Zgłoszone: „okna mają ustaloną wielkość”. Chodziło o to, żeby kształt dowolnego okna dało się
+przeciągnąć za dolny prawy róg — i żeby nie trzeba było przy tym ruszać żadnej aplikacji.
+
+- **Uchwyt mieszka w ramce (`WindowFrame`), nie w aplikacjach.** Jedno miejsce i od razu
+  wszystkie okna: kalkulator, notatnik, karteczki, pliki, czaty, tłumacz, jedenaście gier i
+  foldery. Aplikacje jak nie wiedziały o współrzędnych, tak nie wiedzą.
+- **Limit trzyma `windowStore`, a nie CSS.** Minimum 280×180 (te same 280 co `min-width` w
+  arkuszu), maksimum = ekran minus położenie okna, więc przeciągnięty róg nigdy nie znika za
+  krawędzią. Świadomie **skreślone** `max-width`/`max-height` ze `.window`: dawny limit CSS-a był
+  niższy niż to, na co pozwala sklep, i uchwyt rozjeżdżałby się z kursorem w czasie ciągnięcia.
+- **Okno otwierane z manifestu już nie wystaje za ekran.** Notatnik chce 960×640; na mniejszym
+  ekranie dostaje tyle, ile na nim jest, zamiast zwisać pod dolną krawędzią.
+- **Róg jest trójkątny** — `clip-path` tnie także to, co łapie kursor, więc uchwyt nie podjada
+  przycisków siedzących nisko po prawej. Zmierzone w Chromium: w żadnej aplikacji środek żadnego
+  przycisku, pola ani pola tekstowego nie wpada w pole uchwytu.
+- **Klik to nie przeciągnięcie** (`usePointerDrag`, próg 4 px) i **nie ma uchwytu, gdy okno jest na
+  cały ekran** — nie ma czego zmieniać. Geometria nadal nietrwała: okna przeżywają tylko do
+  zamknięcia karty, tak jak poprzednio.
+- Testy: 1007 (backend 209, frontend 798; +9 nowych) — i do tego **próba w prawdziwej
+  przeglądarce** (Playwright na dev-serwerze): przesunięcie rogu o +160×+110 zmienia kształt i nie
+  rusza okna, minimum bezwzględne to 280×180, przy maksymalnym przeciągnięciu róg zostaje na
+  ekranie, „maksymalne → przywróć” wraca do kształtu z rogu, a sam klik nie zmienia rozmiaru.
+
 ## 2026-11-27 — tłumacz w pulpicie: aplikacja przeniesiona, backend cudzy i tylko udostępniony
 
 Pytanie było z dwojga: „czy to, co stoi obok w folderze `translator`, to na pewno to samo co na

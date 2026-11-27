@@ -45,6 +45,8 @@ interface WindowStore {
   close: (key: string) => void;
   focus: (key: string) => void;
   move: (key: string, x: number, y: number) => void;
+  /** New size from dragging the bottom-right corner; the top-left edge stays put. */
+  resize: (key: string, width: number, height: number) => void;
   setTitle: (key: string, title: string) => void;
   toggleMinimize: (key: string) => void;
   toggleMaximize: (key: string) => void;
@@ -56,6 +58,13 @@ const CASCADE = 28;
 const MARGIN = 24;
 /** How much of the title bar must stay on screen, so a window is never lost. */
 const TITLE_GRIP = { width: 120, height: 48 } as const;
+/**
+ * Smallest window the user may drag it down to. 280 is the same number as
+ * `min-width` in WindowFrame.module.css — below that an app has no usable body at all.
+ */
+export const MIN_SIZE = { width: 280, height: 180 } as const;
+/** Air at the screen edge, so the corner being dragged never slips off screen. */
+const EDGE = 8;
 
 /** Viewport size, tolerating a test run without a window object. */
 function viewport(): { width: number; height: number } {
@@ -73,6 +82,22 @@ function clampPosition(x: number, y: number): { x: number; y: number } {
   return {
     x: Math.min(Math.max(x, SAFE_AREA.left), Math.max(SAFE_AREA.left, width - TITLE_GRIP.width)),
     y: Math.min(Math.max(y, SAFE_AREA.top), Math.max(SAFE_AREA.top, height - TITLE_GRIP.height)),
+  };
+}
+
+/**
+ * Biggest size a window may take where it stands, and the smallest it may shrink to.
+ *
+ * The limit is the screen minus the window's own origin: an uncapped window grows its
+ * bottom-right corner past the display, and that corner is the only way back. Windows
+ * opening from the manifest pass through here too, so an app asking for 960x640 on a
+ * small laptop gets a window that fits instead of one hanging off the bottom.
+ */
+function fitSize(x: number, y: number, width: number, height: number): { width: number; height: number } {
+  const { width: vw, height: vh } = viewport();
+  return {
+    width: Math.max(MIN_SIZE.width, Math.min(Math.round(width), vw - x - EDGE)),
+    height: Math.max(MIN_SIZE.height, Math.min(Math.round(height), vh - y - EDGE)),
   };
 }
 
@@ -105,6 +130,7 @@ export const useWindows = create<WindowStore>((set, get) => ({
     const top = nextZ(get().windows);
     // New windows land inside the safe area, never under the top bar or launcher.
     const spot = clampPosition(SAFE_AREA.left + MARGIN + offset, SAFE_AREA.top + MARGIN + offset);
+    const size = fitSize(spot.x, spot.y, width, height);
     set((state) => ({
       focusedKey: windowKey,
       windows: [
@@ -115,8 +141,8 @@ export const useWindows = create<WindowStore>((set, get) => ({
           title,
           x: spot.x,
           y: spot.y,
-          width,
-          height,
+          width: size.width,
+          height: size.height,
           z: top,
           minimized: false,
           maximized: false,
@@ -154,6 +180,13 @@ export const useWindows = create<WindowStore>((set, get) => ({
     set((state) => ({
       windows: state.windows.map((win) =>
         win.key === key ? { ...win, ...clampPosition(x, y) } : win,
+      ),
+    })),
+
+  resize: (key, width, height) =>
+    set((state) => ({
+      windows: state.windows.map((win) =>
+        win.key === key ? { ...win, ...fitSize(win.x, win.y, width, height) } : win,
       ),
     })),
 

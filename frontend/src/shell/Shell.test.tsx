@@ -204,6 +204,49 @@ describe('desktop shell', () => {
     expect(screen.queryByTestId('window-calculator')).not.toBeInTheDocument();
   });
 
+  it('changes the shape of a window by dragging its bottom-right corner', async () => {
+    render(<Shell />);
+    await userEvent.dblClick(await screen.findByTestId('icon-1'));
+    const win = await screen.findByTestId('window-calculator');
+    const before = useWindows.getState().windows[0];
+
+    const grip = within(win).getByTestId('resize-calculator');
+    fireEvent.pointerDown(grip, { clientX: 500, clientY: 500, button: 0 });
+    fireEvent.pointerMove(window, { clientX: 620, clientY: 580 });
+    fireEvent.pointerUp(window, { clientX: 620, clientY: 580 });
+
+    const after = useWindows.getState().windows[0];
+    expect(after.width).toBe(before.width + 120);
+    expect(after.height).toBe(before.height + 80);
+    // Kształt, nie miejsce: róg ciągniemy, okno zostaje tam, gdzie było.
+    expect(after).toMatchObject({ x: before.x, y: before.y });
+  });
+
+  it('does not resize on a click in the corner — a click is not a drag', async () => {
+    render(<Shell />);
+    await userEvent.dblClick(await screen.findByTestId('icon-1'));
+    const win = await screen.findByTestId('window-calculator');
+    const before = useWindows.getState().windows[0];
+
+    fireEvent.pointerDown(within(win).getByTestId('resize-calculator'), { clientX: 500, clientY: 500, button: 0 });
+    fireEvent.pointerUp(window, { clientX: 502, clientY: 502 });
+
+    expect(useWindows.getState().windows[0]).toMatchObject({
+      width: before.width,
+      height: before.height,
+    });
+  });
+
+  it('hides the resize corner when the window is maximised', async () => {
+    render(<Shell />);
+    await userEvent.dblClick(await screen.findByTestId('icon-1'));
+    const win = await screen.findByTestId('window-calculator');
+
+    await userEvent.click(within(win).getByRole('button', { name: 'Maksymalizuj' }));
+
+    expect(screen.queryByTestId('resize-calculator')).not.toBeInTheDocument();
+  });
+
   it('shows a readable fallback for an icon pointing at a removed app', async () => {
     render(<Shell />);
     await userEvent.dblClick(await screen.findByTestId('icon-5'));

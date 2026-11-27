@@ -13,6 +13,7 @@ ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl
 | Backend (Express + SQLite, migracje, API) | gotowy, 130 testów |
 | Konta: rejestracja, logowanie, sesja 10 dni, dane oddzielone po `user_id` | gotowy, działa |
 | Shell pulpitu (siatka ikon, foldery, okna, dock, launcher, menu) | gotowy, testy jednostkowe i integracyjne |
+| Zmiana kształtu okna przeciągnięciem dolnego prawego rogu (wszystkie aplikacje, granice w `windowStore`) | gotowy, testy + próba w Chromium |
 | Kalkulator | gotowy (logika jako czyste funkcje + klawiatura) |
 | Notatnik (zakładki, autosave, szukanie, sortowanie) | gotowy |
 | Karteczki (CRUD, kolory, przypinanie, szukanie, sortowanie) | gotowy |
@@ -26,7 +27,7 @@ ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl
 | Build produkcyjny (`frontend/dist`, 366 kB / 122 kB gzip; three.js jako osobny chunk) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 998 przechodzi (backend 209, frontend 789). `npm run lint` → czysto.
+Testy: `npm test` → 1007 przechodzi (backend 209, frontend 798). `npm run lint` → czysto.
 
 Migracja `015_translator.sql` (tabela `translator_settings` + ikona „Tłumacz") przećwiczona na
 **kopii produkcyjnej bazy** przed wejściem: `integrity_check: ok`, pięć kont dostało po jednej ikonie
@@ -348,6 +349,11 @@ baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo 
 - **Pozycje ikon w jednostkach siatki**, nie w pikselach — układ przeżywa zmianę rozmiaru okna/ekranu.
 - **Stan okien nietrwały** (zamknięcie przeglądarki = czysty pulpit), a to co cenne (zakładki notatnika,
   ikony, karteczki) leży w bazie.
+- **Kształt okna: uchwyt w ramce, granice w sklepie.** `WindowFrame` dokłada róg do przeciągania, więc
+  gest mają wszystkie okna — także te, które o współrzędnych nie wiedzą — a `windowStore` liczy
+  dozwolony zakres: 280×180 minimum (te same liczby co `min-width` w arkuszu), ekran minus położenie
+  okna maksimum. W `.window` nie ma `max-width`/`max-height`: ograniczały mocniej niż sklep, a wtedy
+  uchwyt rozjeżdża się z kursorem w czasie przeciągania.
 - **Konta w aplikacji, nie w nginx.** Rejestracja otwarta (hasło dwa razy), logowanie po jednym
   haśle, „Zaloguj na 10 dni” = `Max-Age` ciasteczka. `auth_basic` został wyłączony, bo stałby
   przed ekranem logowania i odcinał nowych użytkowników.
@@ -451,6 +457,9 @@ Do tego `proxy_request_buffering off`, żeby wolne wrzucanie nie leżało bufore
 - Pinball: rekord żyje w `localStorage`, więc na innym urządzeniu zaczyna się od zera; nie ma
   przechylania stoiska (tilt), trybów difficulty ani zapisu partii w połowie. Dźwięk jest syntezowany,
   nie sample — brzmi jak 1989, bo tak miał.
+- Okno zmienia się tylko za dolny prawy róg: nie ma ciągnięcia za lewą ani górną krawędź, nie ma
+  rozmiaru z klawiatury, a wybrany kształt nie przeżywa zamknięcia karty (geometria jest nietrwała
+  z tym samym założeniem co reszta okna).
 - Kolejność aplikacji w doku i launcherze zapisuje baza, ale nie ma jeszcze interfejsu do przeciągania
   po samych paskach.
 - Notatnik nie ma autoformatowania ani markerdownu — czysty tekst.

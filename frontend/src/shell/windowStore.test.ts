@@ -1,11 +1,16 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SAFE_AREA } from './grid';
 import { openApp, openFolder } from './openApp';
-import { useWindows, windowDefaults } from './windowStore';
+import { clearViewportStub, stubScreen } from '../test/viewport';
+import { MIN_SIZE, useWindows, windowDefaults } from './windowStore';
 import type { DesktopItem } from '../api/types';
 
 beforeEach(() => {
   useWindows.setState(windowDefaults);
+});
+
+afterEach(() => {
+  clearViewportStub();
 });
 
 const folder = (id: number, name = 'Schron'): DesktopItem => ({
@@ -29,12 +34,27 @@ describe('window store', () => {
   });
 
   it('takes the default size from the app manifest', () => {
+    stubScreen({ width: 1600, height: 1000 });
     openApp('notepad');
     expect(useWindows.getState().windows[0]).toMatchObject({
       width: 960,
       height: 640,
       title: 'Notatnik',
     });
+  });
+
+  it('shrinks a window that would not fit the screen it opens on', () => {
+    stubScreen({ width: 900, height: 600 });
+
+    openApp('notepad');
+
+    // Manifest wants 960x640; the screen has less than that to the right and below.
+    const win = useWindows.getState().windows[0];
+    expect(win.width).toBeLessThan(960);
+    expect(win.height).toBeLessThan(640);
+    // Every edge stays on screen with air to spare, so the corner is reachable.
+    expect(win.x + win.width).toBeLessThan(window.innerWidth);
+    expect(win.y + win.height).toBeLessThan(window.innerHeight);
   });
 
   it('replaces the payload when an open app is opened again', () => {
@@ -152,5 +172,66 @@ describe('window store', () => {
 
     useWindows.getState().toggleMaximize('calculator');
     expect(useWindows.getState().windows[0]).toMatchObject({ maximized: false, x: 120, y: 90 });
+  });
+
+  describe('changing the shape by the bottom-right corner', () => {
+    it('grows and shrinks with the drag', () => {
+      stubScreen({ width: 1600, height: 1000 });
+      openApp('calculator');
+
+      useWindows.getState().resize('calculator', 520, 600);
+      expect(useWindows.getState().windows[0]).toMatchObject({ width: 520, height: 600 });
+
+      useWindows.getState().resize('calculator', 400, 500);
+      expect(useWindows.getState().windows[0]).toMatchObject({ width: 400, height: 500 });
+    });
+
+    it('keeps the top-left corner exactly where the user put it', () => {
+      stubScreen({ width: 1600, height: 1000 });
+      openApp('calculator');
+      useWindows.getState().move('calculator', 200, 150);
+
+      useWindows.getState().resize('calculator', 600, 400);
+
+      expect(useWindows.getState().windows[0]).toMatchObject({ x: 200, y: 150, width: 600, height: 400 });
+    });
+
+    it('never shrinks below the minimum — an app has to keep a usable body', () => {
+      openApp('calculator');
+
+      useWindows.getState().resize('calculator', 40, 40);
+
+      expect(useWindows.getState().windows[0]).toMatchObject({
+        width: MIN_SIZE.width,
+        height: MIN_SIZE.height,
+      });
+    });
+
+    it('never grows past the screen — the corner is the only way back', () => {
+      stubScreen({ width: 1000, height: 700 });
+      openApp('calculator');
+      useWindows.getState().move('calculator', 100, 80);
+
+      useWindows.getState().resize('calculator', 5000, 5000);
+
+      const win = useWindows.getState().windows[0];
+      expect(win.x + win.width).toBeLessThanOrEqual(window.innerWidth);
+      expect(win.y + win.height).toBeLessThanOrEqual(window.innerHeight);
+    });
+
+    it('survives minimise and maximise: the shape is the window\'s, not the screen\'s', () => {
+      stubScreen({ width: 1600, height: 1000 });
+      openApp('calculator');
+      useWindows.getState().resize('calculator', 700, 520);
+
+      useWindows.getState().toggleMinimize('calculator');
+      useWindows.getState().toggleMinimize('calculator');
+      expect(useWindows.getState().windows[0]).toMatchObject({ width: 700, height: 520 });
+
+      // Maksymalne rozciąga tylko na ekran — przywrócenie wraca do rozmiaru z rogu.
+      useWindows.getState().toggleMaximize('calculator');
+      useWindows.getState().toggleMaximize('calculator');
+      expect(useWindows.getState().windows[0]).toMatchObject({ width: 700, height: 520 });
+    });
   });
 });
