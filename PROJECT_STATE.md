@@ -112,6 +112,11 @@ baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo 
 - **Rekord w `localStorage`** (`note:galaga:rekord`), nic w bazie — jak pozostałe gierki.
 - **Migracja `017_galaga.sql`** dokłada ikonkę do „Gry" kontom, które już folder mają (te same
   zasady co 013/014/016: pierwsze wolne miejsce siatki); nowe konto bierze ją z `repos/seed.js`.
+- **Sprawdzone na produkcji** (`note.wincyj.pl`, 2026-12-02): konto wchodzi w Galagę z foldera
+  „Gry" na biurku i z szuflady na telefonie, tap odpala grę, palec prowadzi statek (300 → 150 px)
+  i strzela, płótno 495 × 660 w oknie biurkowym i 378 × 504 przy 390 px, zero błędów konsoli.
+  `017_galaga.sql` weszło w 17 migracjach, ikonkę ma 7 z 7 kont, żadna nie leży luzem na pulpicie.
+
 - **Zaczep do testów leży na wierzchu.** Widok odkłada grę na `node.galaga`, więc test (i devtools)
   zaglądają do środka bez udawania gracza, który przez dwie minuty nic nie trafia.
 
