@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hexagon Bounce — 20 numerowanych kół</title>
+<style>
+  :root{
+    --bg:#070a12;
+    --panel:rgba(15,19,31,.86);
+    --ink:#e9eefb;
+    --dim:#93a3c4;
+    --line:rgba(255,255,255,.10);
+    --accent:#5ad1ff;
+    --accent2:#ffb454;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+    font:13px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  #stage{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+
+  /* ---------- control panel ---------- */
+  .panel{
+    position:fixed;top:14px;left:14px;width:272px;max-height:calc(100vh - 28px);overflow:auto;
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;
+    backdrop-filter:blur(9px);box-shadow:0 18px 45px rgba(0,0,0,.5);z-index:5
+  }
+  .panel h1{margin:0 0 2px;font-size:13.5px;letter-spacing:.4px}
+  .panel .sub{margin:0 0 10px;color:var(--dim);font-size:11px}
+  .row{display:flex;gap:6px;margin:8px 0}
+  button{
+    flex:1;padding:7px 8px;border-radius:9px;border:1px solid var(--line);
+    background:linear-gradient(180deg,#22304a,#161e2e);color:var(--ink);font:600 12px/1 inherit;
+    cursor:pointer;transition:transform .06s ease,border-color .15s,filter .15s
+  }
+  button:hover{filter:brightness(1.22);border-color:rgba(90,209,255,.5)}
+  button:active{transform:translateY(1px)}
+  button.on{background:linear-gradient(180deg,#0f4c66,#0a3145);border-color:var(--accent);color:#dff6ff}
+  .group{border-top:1px solid var(--line);padding-top:9px;margin-top:9px}
+  .group>.title{font-size:10.5px;text-transform:uppercase;letter-spacing:1.1px;color:var(--dim);margin-bottom:6px}
+  label.ctl{display:block;margin:9px 0}
+  label.ctl .lab{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px;
+    font-size:11.5px;color:var(--dim)}
+  label.ctl .lab b{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:600}
+  input[type=range]{width:100%;accent-color:var(--accent);height:18px;margin:0;cursor:pointer}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+  .chips button{flex:0 1 auto;padding:4px 8px;font-size:10.5px;font-weight:500}
+  .hint{color:var(--dim);font-size:10.5px;margin:10px 0 2px}
+  kbd{background:#222c40;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;
+    padding:0 4px;font:600 10px ui-monospace,monospace}
+  #stats{
+    position:fixed;right:14px;top:14px;z-index:5;text-align:right;
+    font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--dim);
+    background:rgba(9,12,20,.55);border:1px solid var(--line);border-radius:10px;padding:8px 11px;
+    white-space:pre;pointer-events:none
+  }
+  #stats b{color:var(--accent);font-weight:600}
+  #stats .ok{color:#6ee7a0}
+
+  /*
+   * Panel zwijany dotknięciem. Na telefonie nie ma klawisza `h`, a panel jest
+   * szerokości niemal całej szerokości ekranu: bez tego guzika gra nadaje się
+   * tylko do patrzenia w suwaki.
+   */
+  #btnPanel{position:fixed;top:14px;left:14px;z-index:6;display:none;width:auto;padding:8px 12px}
+  .pclose{
+    position:absolute;top:10px;right:10px;flex:0 0 auto;width:26px;height:26px;padding:0;
+    font-size:13px;line-height:1
+  }
+  body[data-panel="closed"] #btnPanel{display:block}
+  body[data-panel="closed"] .panel{display:none}
+  .panel h1{padding-right:26px}
+
+  /* Wąski ekran: panel i tak zajmuje pół planszy, więc liczby ustępują mu miejsca. */
+  @media (max-width:760px){
+    #stats{font-size:10px;padding:5px 8px}
+    body[data-panel="open"] #stats{display:none}
+  }
+  /* Klawiszologia tylko dla tych, co mają klawiaturę. */
+  @media (hover:none){ .kb{display:none} }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv"></canvas></div>
+
+<button id="btnPanel">&#9776; Ustawienia</button>
+
+<div class="panel" id="panel">
+  <button class="pclose" id="btnPanelClose" title="Ukryj panel" aria-label="Ukryj panel">&#10005;</button>
+  <h1>Hexagon Bounce</h1>
+  <p class="sub">20 numerowanych kół &middot; sztywne tarcze &middot; obracające się naczynie</p>
+
+  <div class="row">
+    <button id="btnPause">Pauza</button>
+    <button id="btnStep">Krok</button>
+    <button id="btnReset">Od nowa</button>
+  </div>
+
+  <div class="group">
+    <div class="title">Siły</div>
+    <label class="ctl">
+      <span class="lab">Grawitacja <b id="vGrav"></b></span>
+      <input id="sGrav" type="range" min="-1600" max="3200" step="10" value="1400" />
+      <span class="chips">
+        <button data-grav="0">zero</button>
+        <button data-grav="235">Księżyc</button>
+        <button data-grav="1400">Ziemia</button>
+        <button data-grav="2600">Jowisz</button>
+      </span>
+    </label>
+    <label class="ctl">
+      <span class="lab">Sprężystość <b id="vRest"></b></span>
+      <input id="sRest" type="range" min="0" max="1" step="0.01" value="0.78" />
+    </label>
+    <label class="ctl">
+      <span class="lab">Tarcie &mu; <b id="vFric"></b></span>
+      <input id="sFric" type="range" min="0" max="1" step="0.01" value="0.35" />
+    </label>
+    <label class="ctl">
+      <span class="lab">Opór powietrza <b id="vDrag"></b></span>
+      <input id="sDrag" type="range" min="0" max="0.6" step="0.01" value="0.06" />
+    </label>
+  </div>
+
+  <div class="group">
+    <div class="title">Sześciokąt</div>
+    <label class="ctl">
+      <span class="lab">Obrót &omega; <b id="vOmega"></b></span>
+      <input id="sOmega" type="range" min="-4" max="4" step="0.05" value="0.7" />
+      <span class="chips">
+        <button data-om="0">stój</button>
+        <button data-om="0.7">wolno</button>
+        <button data-om="1.8">szybko</button>
+        <button data-om="-1.8">odwrotnie</button>
+        <button data-om="4">ostro</button>
+      </span>
+    </label>
+  </div>
+
+  <div class="group">
+    <div class="title">Scena</div>
+    <label class="ctl">
+      <span class="lab">Liczba kół <b id="vCount"></b></span>
+      <input id="sCount" type="range" min="4" max="34" step="1" value="20" />
+    </label>
+    <label class="ctl">
+      <span class="lab">Skala czasu <b id="vTime"></b></span>
+      <input id="sTime" type="range" min="0.05" max="1.5" step="0.05" value="1" />
+    </label>
+    <div class="row">
+      <button id="btnTrails">Ślady</button>
+      <button id="btnVectors">Prędkości</button>
+      <button id="btnScatter">Rozsyp</button>
+    </div>
+    <p class="hint"><span class="kb"><kbd>spacja</kbd> pauza &middot; <kbd>r</kbd> od nowa
+      &middot; <kbd>n</kbd> rozsyp &middot; <kbd>.</kbd> krok &middot; <kbd>h</kbd> panel &middot;</span>
+      przeciągnij po planszy, żeby zamieszać</p>
+  </div>
+</div>
+
+<div id="stats"></div>
+
+<script>
+/* =====================================================================
+   Physics core (DOM-free).  Runs at a fixed 240 Hz substep:
+     integrate  ->  N solver passes (ball-ball + moving wall impulses and
+                     positional projection)  ->  hard containment clamp.
+   Walls are treated as half-spaces of a rotating convex polygon, so a
+   ball can never tunnel out: every substep it is projected back into the
+   intersection of the half-spaces and its velocity is matched to the
+   local wall velocity through an impulse.
+   ===================================================================== */
+(function (global) {
+  'use strict';
+
+  var TAU = Math.PI * 2;
+  var SIDES = 6;
+  var SUBSTEP = 1 / 240;      // s
+  var SOLVER_ITERS = 3;       // impulse passes per substep
+  var RELAX_MAX = 40;         // projection sweeps per substep (breaks on convergence)
+  var POS_STIFF = 0.8;        // positional correction per impulse pass (pair overlap)
+  var SLOP = 0.05;            // px contact tolerance
+
+  var state = {
+    balls: [],
+    hex: { cx: 0, cy: 0, R: 0, angle: 0, omega: 0.7 },
+    gravity: 1400,            // px/s^2 (positive = down)
+    restitution: 0.78,
+    friction: 0.35,
+    airDrag: 0.06,            // 1/s
+    spinDrag: 0.25,           // 1/s
+    count: 20,
+    paused: false,
+    trails: false,
+    vectors: false,
+    timeScale: 1
+  };
+
+  /* ---------------- geometry ---------------- */
+
+  function hexVertices(hex) {
+    var v = [];
+    for (let i = 0; i < SIDES; i++) {
+      var a = hex.angle + i * TAU / SIDES;
+      v.push({ x: hex.cx + hex.R * Math.cos(a), y: hex.cy + hex.R * Math.sin(a) });
+    }
+    return v;
+  }
+
+  /** inward half-space normals, one per edge */
+  function hexPlanes(hex) {
+    var v = hexVertices(hex), out = [];
+    for (let i = 0; i < SIDES; i++) {
+      var a = v[i], b = v[(i + 1) % SIDES];
+      var nx = -(b.y - a.y), ny = (b.x - a.x);
+      var L = Math.hypot(nx, ny) || 1;
+      nx /= L; ny /= L;
+      if (nx * (hex.cx - a.x) + ny * (hex.cy - a.y) < 0) { nx = -nx; ny = -ny; }
+      out.push({ nx: nx, ny: ny, px: a.x, py: a.y });
+    }
+    return out;
+  }
+
+  /** velocity of the wall point under the ball centre (pure rotation about C) */
+  function wallVel(hex, x, y) {
+    return { x: -hex.omega * (y - hex.cy), y: hex.omega * (x - hex.cx) };
+  }
+
+  /* ---------------- spawning ---------------- */
+
+  function insideAll(x, y, margin, planes) {
+    for (let i = 0; i < planes.length; i++) {
+      var p = planes[i];
+      if ((x - p.px) * p.nx + (y - p.py) * p.ny < margin) return false;
+    }
+    return true;
+  }
+
+  function lattice(r, need) {
+    var hex = state.hex;
+    var planes = hexPlanes(hex);
+    var s = r * 2.3;
+    var pts = [];
+    var span = Math.ceil(hex.R / s) + 1;
+    for (let gy = -span; gy <= span; gy++) {
+      for (let gx = -span; gx <= span; gx++) {
+        var x = hex.cx + gx * s + (gy & 1 ? s * 0.5 : 0);
+        var y = hex.cy + gy * s * 0.87;
+        if (insideAll(x, y, r + 3, planes)) pts.push([x, y]);
+      }
+    }
+    // scatter order so the start is not a tidy grid
+    for (let i = pts.length - 1; i > 0; i--) {
+      var j = (Math.random() * (i + 1)) | 0, t = pts[i]; pts[i] = pts[j]; pts[j] = t;
+    }
+    return pts.slice(0, need);
+  }
+
+  function spawn() {
+    var hex = state.hex, pts = null, r = 0;
+    for (let attempt = 0; attempt < 16; attempt++) {
+      var cand = hex.R * 0.112 * Math.pow(0.93, attempt);
+      var p = lattice(cand, state.count);
+      if (p.length >= state.count) { pts = p; r = cand; break; }
+    }
+    if (!pts) { r = hex.R * 0.035; pts = lattice(r, state.count); }
+
+    state.balls = [];
+    for (let i = 0; i < state.count; i++) {
+      var pt = pts[i] || [hex.cx, hex.cy];
+      state.balls.push({
+        id: i + 1,
+        x: pt[0], y: pt[1],
+        vx: (Math.random() - 0.5) * 320,
+        vy: (Math.random() - 0.5) * 320,
+        r: r, m: r * r, I: 0.5 * r * r * r * r,
+        angle: Math.random() * TAU,
+        spin: (Math.random() - 0.5) * 4,
+        hue: (i * 360 / state.count + 14) % 360
+      });
+    }
+    // settle: make sure nothing starts inside a wall
+    for (let k = 0; k < 40; k++) projectAll();
+  }
+
+  /* ---------------- solver ---------------- */
+
+  function maxSpeed() { return 6 * (state.hex.R || 300); }
+  var MAXSPIN = 120;
+
+  /** push one ball back into every half-space of the container */
+  function projectBall(b, planes) {
+    for (let pass = 0; pass < 6; pass++) {
+      var moved = false;
+      for (let k = 0; k < planes.length; k++) {
+        var p = planes[k];
+        var pen = b.r - ((b.x - p.px) * p.nx + (b.y - p.py) * p.ny);
+        if (pen > 0) { b.x += p.nx * pen; b.y += p.ny * pen; moved = true; }
+      }
+      if (!moved) break;
+    }
+  }
+
+  /** hard guarantee: every ball fully inside every half-space */
+  function projectAll() {
+    var planes = hexPlanes(state.hex);
+    for (let i = 0; i < state.balls.length; i++) projectBall(state.balls[i], planes);
+  }
+
+  /**
+   * Velocity-free Gauss-Seidel de-overlap.  Each sweep ends with the container
+   * projection so containment always has the last word, while pair overlap is
+   * driven to ~0 (a ball wedged between wall and neighbours never leaks out).
+   */
+  function relax() {
+    var balls = state.balls;
+    var planes = hexPlanes(state.hex);
+    for (var s = 0; s < RELAX_MAX; s++) {
+      var worst = 0;
+      for (var i = 0; i < balls.length; i++) {
+        var a = balls[i];
+        for (var j = i + 1; j < balls.length; j++) {
+          var b = balls[j];
+          var dx = b.x - a.x, dy = b.y - a.y;
+          var rr = a.r + b.r, d2 = dx * dx + dy * dy;
+          if (d2 >= rr * rr) continue;
+          var d = Math.sqrt(d2);
+          if (d < 1e-9) { d = 1e-9; dx = rr * 1e-9; dy = 0; }
+          var pen = rr - d;
+          if (pen > worst) worst = pen;
+          var nx = dx / d, ny = dy / d, wsum = a.m + b.m;
+          a.x -= nx * pen * (b.m / wsum); a.y -= ny * pen * (b.m / wsum);
+          b.x += nx * pen * (a.m / wsum); b.y += ny * pen * (a.m / wsum);
+        }
+      }
+      for (var k = 0; k < balls.length; k++) projectBall(balls[k], planes);
+      if (worst < 0.02) break;
+    }
+  }
+
+  function solvePairs(h, withImpulse) {
+    var balls = state.balls, e = state.restitution, mu = state.friction;
+    var gLoad = Math.abs(state.gravity) * h;
+    var restThresh = 4 * gLoad + 25;
+
+    for (let i = 0; i < balls.length; i++) {
+      var a = balls[i];
+      for (let j = i + 1; j < balls.length; j++) {
+        var b = balls[j];
+        var dx = b.x - a.x, dy = b.y - a.y;
+        var rr = a.r + b.r;
+        var d2 = dx * dx + dy * dy;
+        if (d2 >= rr * rr) continue;
+
+        var d = Math.sqrt(d2), nx, ny;
+        if (d < 1e-9) { d = 1e-9; nx = 1; ny = 0; } else { nx = dx / d; ny = dy / d; }
+
+        /* ---- positional projection (mass weighted, no sinking) ---- */
+        var pen = rr - d;
+        var wsum = a.m + b.m;
+        var c = pen * POS_STIFF;
+        a.x -= nx * c * (b.m / wsum); a.y -= ny * c * (b.m / wsum);
+        b.x += nx * c * (a.m / wsum); b.y += ny * c * (a.m / wsum);
+
+        if (!withImpulse) continue;
+
+        /* ---- normal impulse ---- */
+        var rax = nx * a.r, ray = ny * a.r;      // contact arm on a
+        var rbx = -nx * b.r, rby = -ny * b.r;    // contact arm on b
+        var vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+        var Jn = 0;
+        if (vn < 0) {
+          var eU = (-vn > restThresh) ? e : 0;
+          Jn = -(1 + eU) * vn / (1 / a.m + 1 / b.m);
+          a.vx -= Jn * nx / a.m; a.vy -= Jn * ny / a.m;
+          b.vx += Jn * nx / b.m; b.vy += Jn * ny / b.m;
+        }
+
+        /* ---- tangential (Coulomb) impulse -> spin ---- */
+        var scax = a.vx - a.spin * ray, scay = a.vy + a.spin * rax;
+        var scbx = b.vx - b.spin * rby, scby = b.vy + b.spin * rbx;
+        var tx = scbx - scax, ty = scby - scay;
+        var tnn = tx * nx + ty * ny;
+        tx -= tnn * nx; ty -= tnn * ny;
+        var ts = Math.hypot(tx, ty);
+        if (ts > 1e-6) {
+          tx /= ts; ty /= ts;
+          var ca = rax * ty - ray * tx;
+          var cb = rbx * ty - rby * tx;
+          var denom = 1 / a.m + 1 / b.m + ca * ca / a.I + cb * cb / b.I;
+          var jt = -ts / denom;
+          var mRed = a.m * b.m / wsum;
+          var maxJt = mu * (Math.abs(Jn) + Math.abs(tnn) * mRed + mRed * (gLoad + 60 * h));
+          if (jt > maxJt) jt = maxJt; else if (jt < -maxJt) jt = -maxJt;
+          a.vx -= jt * tx / a.m; a.vy -= jt * ty / a.m;
+          b.vx += jt * tx / b.m; b.vy += jt * ty / b.m;
+          a.spin -= jt * ca / a.I;
+          b.spin += jt * cb / b.I;
+        }
+      }
+    }
+  }
+
+  function solveWalls(h, withImpulse) {
+    var hex = state.hex, mu = state.friction, e = state.restitution;
+    var planes = hexPlanes(hex);
+    var gLoad = Math.abs(state.gravity) * h;
+    var restThresh = 4 * gLoad + 25;
+    var sweep = Math.abs(hex.omega) * hex.R * h;   // wall travel per substep
+
+    for (let i = 0; i < state.balls.length; i++) {
+      var b = state.balls[i];
+
+      /* ---- positional projection into the container ---- */
+      for (let pass = 0; pass < 6; pass++) {
+        var moved = false;
+        for (let k = 0; k < planes.length; k++) {
+          var p = planes[k];
+          var pen = b.r - ((b.x - p.px) * p.nx + (b.y - p.py) * p.ny);
+          if (pen > 0) { b.x += p.nx * pen; b.y += p.ny * pen; moved = true; }
+        }
+        if (!moved) break;
+      }
+
+      /* ---- velocity response against the moving walls ---- */
+      for (let k = 0; k < planes.length; k++) {
+        var pl = planes[k];
+        var dist = (b.x - pl.px) * pl.nx + (b.y - pl.py) * pl.ny;
+        if (dist > b.r + sweep + SLOP) continue;
+
+        var cpx = b.x - pl.nx * b.r, cpy = b.y - pl.ny * b.r;
+        var wv = wallVel(hex, cpx, cpy);
+        var vn = (b.vx - wv.x) * pl.nx + (b.vy - wv.y) * pl.ny;
+        var Jn = 0;
+        if (vn < 0) {
+          var eU = (withImpulse && -vn > restThresh) ? e : 0;
+          Jn = -(1 + eU) * vn * b.m;
+          b.vx += Jn * pl.nx / b.m; b.vy += Jn * pl.ny / b.m;
+        }
+        if (!withImpulse) continue;
+
+        var rcx = -pl.nx * b.r, rcy = -pl.ny * b.r;
+        var sx = b.vx - b.spin * rcy, sy = b.vy + b.spin * rcx;
+        var rx = sx - wv.x, ry = sy - wv.y;
+        var rn = rx * pl.nx + ry * pl.ny;
+        rx -= rn * pl.nx; ry -= rn * pl.ny;
+        var ts = Math.hypot(rx, ry);
+        if (ts > 1e-6) {
+          var tx = rx / ts, ty = ry / ts;
+          var cr = rcx * ty - rcy * tx;
+          var denom = 1 / b.m + cr * cr / b.I;
+          var jt = -ts / denom;
+          var maxJt = mu * (Math.abs(Jn) + b.m * (gLoad + 60 * h));
+          if (jt > maxJt) jt = maxJt; else if (jt < -maxJt) jt = -maxJt;
+          b.vx += jt * tx / b.m; b.vy += jt * ty / b.m;
+          b.spin += jt * cr / b.I;
+        }
+      }
+    }
+  }
+
+  function stepSim(h) {
+    var hex = state.hex, balls = state.balls;
+    hex.angle = (hex.angle + hex.omega * h) % TAU;
+
+    var drag = Math.max(0, 1 - state.airDrag * h);
+    var sdrag = Math.max(0, 1 - state.spinDrag * h);
+    var vmax = maxSpeed();
+
+    for (let i = 0; i < balls.length; i++) {
+      var b = balls[i];
+      b.vy += state.gravity * h;
+      b.vx *= drag; b.vy *= drag; b.spin *= sdrag;
+      var sp = Math.hypot(b.vx, b.vy);
+      if (sp > vmax) { var k = vmax / sp; b.vx *= k; b.vy *= k; }
+      if (b.spin > MAXSPIN) b.spin = MAXSPIN; else if (b.spin < -MAXSPIN) b.spin = -MAXSPIN;
+      b.x += b.vx * h; b.y += b.vy * h;
+      b.angle = (b.angle + b.spin * h) % TAU;
+    }
+
+    for (let it = 0; it < SOLVER_ITERS; it++) {
+      var imp = (it < 2);            // impulses early, projection afterwards
+      solvePairs(h, imp);
+      solveWalls(h, imp);
+    }
+    relax();                         // squeeze out residual overlap, then contain
+
+    var cap = maxSpeed();            // post-solve cap: no runaway from impulses
+    for (let i = 0; i < balls.length; i++) {
+      var b = balls[i];
+      var s2 = Math.hypot(b.vx, b.vy);
+      if (s2 > cap) { var k2 = cap / s2; b.vx *= k2; b.vy *= k2; }
+    }
+  }
+
+  /** diagnostics: worst wall penetration and worst pair overlap (px) */
+  function audit() {
+    var planes = hexPlanes(state.hex), balls = state.balls;
+    var wall = 0, pair = 0, nan = false;
+    for (let i = 0; i < balls.length; i++) {
+      var b = balls[i];
+      if (!isFinite(b.x) || !isFinite(b.y)) nan = true;
+      for (let k = 0; k < planes.length; k++) {
+        var p = planes[k];
+        wall = Math.max(wall, b.r - ((b.x - p.px) * p.nx + (b.y - p.py) * p.ny));
+      }
+    }
+    for (let i = 0; i < balls.length; i++) {
+      for (let j = i + 1; j < balls.length; j++) {
+        var a = balls[i], c = balls[j];
+        var ov = a.r + c.r - Math.hypot(c.x - a.x, c.y - a.y);
+        if (ov > pair) pair = ov;
+      }
+    }
+    return { wall: wall, pair: pair, nan: nan };
+  }
+
+  function energy() {
+    var ke = 0;
+    for (let i = 0; i < state.balls.length; i++) {
+      var b = state.balls[i];
+      ke += 0.5 * b.m * (b.vx * b.vx + b.vy * b.vy) + 0.5 * b.I * b.spin * b.spin;
+    }
+    return ke;
+  }
+
+  global.HEXSIM = {
+    TAU: TAU, SIDES: SIDES, SUBSTEP: SUBSTEP, SLOP: SLOP,
+    state: state, hexVertices: hexVertices, hexPlanes: hexPlanes,
+    spawn: spawn, stepSim: stepSim, projectAll: projectAll,
+    audit: audit, energy: energy
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : window);
+
+
+/* =====================================================================
+   Rendering + UI
+   ===================================================================== */
+(function () {
+  'use strict';
+  if (typeof document === 'undefined') return;
+
+  var S = window.HEXSIM;
+  var TAU = S.TAU, state = S.state;
+
+  var stage = document.getElementById('stage');
+  var canvas = document.getElementById('cv');
+  var ctx = canvas.getContext('2d');
+  var view = { w: 0, h: 0, dpr: 1 };
+
+  /* ---------------- sizing ---------------- */
+
+  function resize() {
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var w = stage.clientWidth || window.innerWidth;
+    var h = stage.clientHeight || window.innerHeight;
+    canvas.width = Math.max(1, Math.round(w * dpr));
+    canvas.height = Math.max(1, Math.round(h * dpr));
+    view.w = w; view.h = h; view.dpr = dpr;
+
+    var hex = state.hex;
+    var R = Math.min(w, h) * 0.435;
+    if (hex.R > 0) {
+      var k = R / hex.R, cx = w / 2, cy = h / 2;
+      for (var i = 0; i < state.balls.length; i++) {
+        var b = state.balls[i];
+        b.x = cx + (b.x - hex.cx) * k;
+        b.y = cy + (b.y - hex.cy) * k;
+        b.vx *= k; b.vy *= k;
+        b.r *= k; b.m = b.r * b.r; b.I = 0.5 * b.r * b.r * b.r * b.r;
+        b.spin /= k;
+      }
+      hex.R = R; hex.cx = cx; hex.cy = cy;
+      S.projectAll();
+    } else {
+      hex.R = R; hex.cx = w / 2; hex.cy = h / 2;
+    }
+  }
+
+  /* ---------------- drawing ---------------- */
+
+  function hexPath() {
+    var v = S.hexVertices(state.hex);
+    ctx.beginPath();
+    ctx.moveTo(v[0].x, v[0].y);
+    for (var i = 1; i < v.length; i++) ctx.lineTo(v[i].x, v[i].y);
+    ctx.closePath();
+  }
+
+  function drawContainer() {
+    var hex = state.hex;
+    hexPath();
+    var g = ctx.createRadialGradient(hex.cx, hex.cy - hex.R * 0.2, hex.R * 0.05,
+                                     hex.cx, hex.cy, hex.R * 1.05);
+    g.addColorStop(0, 'rgba(41,58,92,.75)');
+    g.addColorStop(0.65, 'rgba(20,28,46,.72)');
+    g.addColorStop(1, 'rgba(9,12,20,.85)');
+    ctx.fillStyle = g;
+    ctx.fill();
+  }
+
+  function drawWalls() {
+    var hex = state.hex, v = S.hexVertices(hex);
+    ctx.save();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    hexPath();
+    ctx.strokeStyle = 'rgba(90,209,255,.16)';
+    ctx.lineWidth = 18;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(90,209,255,.85)';
+    ctx.lineWidth = 3.5;
+    ctx.shadowColor = 'rgba(90,209,255,.8)';
+    ctx.shadowBlur = 14;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // vertex studs rotate with the polygon so the spin is obvious
+    for (var i = 0; i < v.length; i++) {
+      ctx.beginPath();
+      ctx.arc(v[i].x, v[i].y, 4.5, 0, TAU);
+      ctx.fillStyle = '#cfeeff';
+      ctx.fill();
+    }
+    // edge tick marks
+    ctx.strokeStyle = 'rgba(255,255,255,.20)';
+    ctx.lineWidth = 1.5;
+    for (var e = 0; e < v.length; e++) {
+      var a = v[e], b = v[(e + 1) % v.length];
+      ctx.beginPath();
+      ctx.moveTo((a.x + b.x) / 2, (a.y + b.y) / 2);
+      ctx.lineTo(hex.cx, hex.cy);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawBalls() {
+    for (var i = 0; i < state.balls.length; i++) {
+      var b = state.balls[i];
+      ctx.save();
+      ctx.translate(b.x, b.y);
+
+      var g = ctx.createRadialGradient(-b.r * 0.35, -b.r * 0.42, b.r * 0.05, 0, 0, b.r * 1.02);
+      g.addColorStop(0, 'hsl(' + b.hue + ',100%,86%)');
+      g.addColorStop(0.5, 'hsl(' + b.hue + ',85%,62%)');
+      g.addColorStop(1, 'hsl(' + b.hue + ',80%,34%)');
+
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r, 0, TAU);
+      ctx.fillStyle = g;
+      ctx.shadowColor = 'hsla(' + b.hue + ',90%,55%,.55)';
+      ctx.shadowBlur = b.r * 0.5;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,255,255,.28)';
+      ctx.lineWidth = Math.max(1, b.r * 0.06);
+      ctx.stroke();
+
+      /* ---- everything below rotates with the ball ---- */
+      ctx.rotate(b.angle);
+      ctx.strokeStyle = 'rgba(255,255,255,.32)';
+      ctx.lineWidth = Math.max(1, b.r * 0.08);
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r * 0.78, -0.36, 0.36);   // orientation tick
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(b.r * 0.55, 0); ctx.lineTo(b.r * 0.86, 0);
+      ctx.stroke();
+
+      var label = String(b.id);
+      var fs = Math.round(b.r * (b.id > 9 ? 0.84 : 1.0));
+      ctx.font = '700 ' + fs + 'px ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = Math.max(2, b.r * 0.15);
+      ctx.strokeStyle = 'rgba(6,9,16,.62)';
+      ctx.strokeText(label, 0, 0);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(label, 0, 0);
+
+      // underline 1, 6 and 9 so they stay readable at any roll angle
+      var total = ctx.measureText(label).width, px0 = -total / 2;
+      ctx.lineCap = 'butt';
+      for (var d = 0; d < label.length; d++) {
+        var dw = ctx.measureText(label.charAt(d)).width;
+        if ('169'.indexOf(label.charAt(d)) >= 0) {
+          ctx.beginPath();
+          ctx.moveTo(px0 + dw * 0.1, fs * 0.44);
+          ctx.lineTo(px0 + dw * 0.9, fs * 0.44);
+          ctx.lineWidth = Math.max(1.5, fs * 0.1);
+          ctx.strokeStyle = '#fff';
+          ctx.stroke();
+        }
+        px0 += dw;
+      }
+
+      ctx.restore();
+
+      if (state.vectors) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,180,84,.9)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x + b.vx * 0.05, b.y + b.vy * 0.05);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  function draw() {
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    if (state.trails) {
+      ctx.fillStyle = 'rgba(7,10,18,.20)';
+      ctx.fillRect(0, 0, view.w, view.h);
+    } else {
+      ctx.fillStyle = '#070a12';
+      ctx.fillRect(0, 0, view.w, view.h);
+      var vg = ctx.createRadialGradient(view.w / 2, view.h / 2, 10, view.w / 2, view.h / 2,
+                                        Math.max(view.w, view.h) * 0.75);
+      vg.addColorStop(0, 'rgba(40,70,120,.18)');
+      vg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, view.w, view.h);
+    }
+    drawContainer();
+    drawBalls();
+    drawWalls();
+  }
+
+  /* ---------------- main loop ---------------- */
+
+  var statsEl = document.getElementById('stats');
+  var last = (window.performance || Date).now();
+  var acc = 0, fps = 60, statTimer = 1;   // 1 -> HUD fills on the first frame
+
+  function loop(now) {
+    var dtReal = Math.min(0.05, (now - last) / 1000);
+    if (!(dtReal > 0)) dtReal = 1 / 60;
+    last = now;
+    fps += ((1 / dtReal) - fps) * 0.08;
+
+    var steps = 0;
+    if (!state.paused) {
+      acc += dtReal * state.timeScale;
+      while (acc >= S.SUBSTEP && steps < 64) { S.stepSim(S.SUBSTEP); acc -= S.SUBSTEP; steps++; }
+      if (steps >= 64) acc = 0;
+    } else {
+      acc = 0;
+    }
+
+    draw();
+
+    statTimer += dtReal;
+    if (statTimer > 0.2) {
+      statTimer = 0;
+      var a = S.audit();
+      var ok = a.wall < 0.5 && a.pair < 0.5 && !a.nan;
+      statsEl.innerHTML =
+        'klatki/s   <b>' + fps.toFixed(0) + '</b>\n' +
+        'podkroki/f <b>' + steps + '</b>  @240Hz\n' +
+        'koła       <b>' + state.balls.length + '</b>\n' +
+        'wnikanie   <span class="' + (a.wall < 0.5 ? 'ok' : '') + '">' + a.wall.toFixed(3) + ' px</span>\n' +
+        'nakładki   <span class="' + (a.pair < 0.5 ? 'ok' : '') + '">' + a.pair.toFixed(3) + ' px</span>\n' +
+        'energia    <b>' + (S.energy() / 1e9).toFixed(2) + '</b> Mu\n' +
+        'obrót      <b>' + (state.hex.angle * 180 / Math.PI).toFixed(0) + '</b>°' +
+        (ok ? '\n<span class="ok">wszystko w środku</span>'
+            : '\n<span style="color:#ff7b7b">UWAGA</span>');
+    }
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------------- UI wiring ---------------- */
+
+  function bindRange(id, out, key, fmt, after) {
+    var el = document.getElementById(id), o = document.getElementById(out);
+    function sync() {
+      state[key] = parseFloat(el.value);
+      o.textContent = fmt(state[key]);
+      if (after) after();
+    }
+    el.addEventListener('input', sync);
+    sync();
+    return el;
+  }
+
+  var grav = bindRange('sGrav', 'vGrav', 'gravity', function (v) { return v.toFixed(0) + ' px/s²'; });
+  bindRange('sRest', 'vRest', 'restitution', function (v) { return v.toFixed(2); });
+  bindRange('sFric', 'vFric', 'friction', function (v) { return v.toFixed(2); });
+  bindRange('sDrag', 'vDrag', 'airDrag', function (v) { return v.toFixed(2); });
+  // rotation speed lives on hex.omega, so bind it manually
+  (function () {
+    var el = document.getElementById('sOmega'), o = document.getElementById('vOmega');
+    function sync() {
+      state.hex.omega = parseFloat(el.value);
+      o.textContent = state.hex.omega.toFixed(2) + ' rad/s';
+    }
+    el.addEventListener('input', sync);
+    sync();
+  })();
+  var countEl = bindRange('sCount', 'vCount', 'count', function (v) { return v.toFixed(0); }, null);
+  countEl.addEventListener('change', function () { S.spawn(); });
+  bindRange('sTime', 'vTime', 'timeScale', function (v) { return v.toFixed(2) + '×'; });
+
+  document.querySelectorAll('[data-grav]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      grav.value = btn.getAttribute('data-grav');
+      grav.dispatchEvent(new Event('input'));
+    });
+  });
+  document.querySelectorAll('[data-om]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.getElementById('sOmega');
+      el.value = btn.getAttribute('data-om');
+      el.dispatchEvent(new Event('input'));
+    });
+  });
+
+  var btnPause = document.getElementById('btnPause');
+  var btnTrails = document.getElementById('btnTrails');
+  var btnVectors = document.getElementById('btnVectors');
+
+  function setPaused(p) {
+    state.paused = p;
+    btnPause.textContent = p ? 'Wznów' : 'Pauza';
+    btnPause.classList.toggle('on', p);
+  }
+
+  /*
+   * Panel ustawień na szerokość telefonu zajmuje pół planszy, więc na wąskim
+   * ekranie startuje zamknięty — inaczej gracz widzi suwaki zamiast kół.
+   */
+  function setPanel(open) {
+    document.body.dataset.panel = open ? 'open' : 'closed';
+  }
+  setPanel(window.matchMedia('(min-width: 761px)').matches);
+  document.getElementById('btnPanel').addEventListener('click', function () { setPanel(true); });
+  document.getElementById('btnPanelClose').addEventListener('click', function () { setPanel(false); });
+  btnPause.addEventListener('click', function () { setPaused(!state.paused); });
+  document.getElementById('btnStep').addEventListener('click', function () {
+    setPaused(true);
+    for (var i = 0; i < 8; i++) S.stepSim(S.SUBSTEP);   // one visible tick
+  });
+  document.getElementById('btnReset').addEventListener('click', function () { S.spawn(); });
+  document.getElementById('btnScatter').addEventListener('click', function () {
+    for (var i = 0; i < state.balls.length; i++) {
+      var b = state.balls[i];
+      b.vx += (Math.random() - 0.5) * 1400;
+      b.vy += (Math.random() - 0.5) * 1400;
+      b.spin = (Math.random() - 0.5) * 30;
+    }
+  });
+  btnTrails.addEventListener('click', function () {
+    state.trails = !state.trails;
+    btnTrails.classList.toggle('on', state.trails);
+  });
+  btnVectors.addEventListener('click', function () {
+    state.vectors = !state.vectors;
+    btnVectors.classList.toggle('on', state.vectors);
+  });
+
+  window.addEventListener('keydown', function (ev) {
+    if (ev.target && /input|textarea/i.test(ev.target.tagName)) return;
+    var k = (ev.key || '').toLowerCase();
+    if (k === ' ') { ev.preventDefault(); setPaused(!state.paused); }
+    else if (k === 'r') S.spawn();
+    else if (k === 'n') document.getElementById('btnScatter').click();
+    else if (k === '.') { setPaused(true); for (var i = 0; i < 8; i++) S.stepSim(S.SUBSTEP); }
+    else if (k === 't') btnTrails.click();
+    else if (k === 'h') setPanel(document.body.dataset.panel !== 'open');
+  });
+
+  /* drag to stir */
+  var dragging = false, lx = 0, ly = 0;
+  canvas.addEventListener('pointerdown', function (ev) {
+    dragging = true; lx = ev.clientX; ly = ev.clientY;
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* optional */ }
+  });
+  canvas.addEventListener('pointermove', function (ev) {
+    if (!dragging) return;
+    var dx = ev.clientX - lx, dy = ev.clientY - ly;
+    lx = ev.clientX; ly = ev.clientY;
+    var R = 130;
+    for (var i = 0; i < state.balls.length; i++) {
+      var b = state.balls[i];
+      var d = Math.hypot(b.x - lx, b.y - ly);
+      if (d < R) {
+        var f = 1 - d / R;
+        b.vx += dx * 14 * f;
+        b.vy += dy * 14 * f;
+        b.spin += (dx * 0.02) * f;
+      }
+    }
+  });
+  canvas.addEventListener('pointerup', function () { dragging = false; });
+  canvas.addEventListener('pointercancel', function () { dragging = false; });
+
+  window.addEventListener('resize', resize);
+  resize();
+  S.spawn();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
