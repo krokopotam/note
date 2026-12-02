@@ -1,0 +1,190 @@
+/*
+ * Ubranie Hexagon Bounce. Plansza bierze wszystko, co zostało, a panel ustawień
+ * na szerokim oknie staje obok niej — na wąskim kładzie się na nią, bo przy
+ * 390 px kolumna 250 px zostawiłaby planszę szerokości palca.
+ */
+
+.okno {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  height: 100%;
+  padding: 6px;
+  background: #070a12;
+  color: #e9effa;
+}
+
+.plansza {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.płótno {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* Odczyt na żywo: liczby, które mówią, czy fizyka wciąż trzyma koła w środku. */
+.odczyt {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  gap: 1px;
+  padding: 6px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(9, 12, 20, 0.55);
+  font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #93a3c4;
+  text-align: right;
+  pointer-events: none;
+}
+
+.odczyt b {
+  color: #5ad1ff;
+  font-weight: 600;
+}
+
+.dobrze {
+  color: #6ee7a0;
+}
+
+.zle {
+  color: #ff7b7b;
+}
+
+.guzikPanelu {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  background: rgba(15, 21, 33, 0.9);
+  color: #dce6f7;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.guzikPanelu:hover {
+  background: rgba(30, 40, 60, 0.95);
+}
+
+.panel {
+  flex: 0 0 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding: 8px 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(15, 19, 31, 0.86);
+}
+
+.wiersz {
+  display: flex;
+  gap: 6px;
+}
+
+.wiersz button {
+  white-space: nowrap;
+}
+
+.zamknij {
+  flex: 0 0 auto;
+  width: 30px;
+  min-height: 30px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #dce6f7;
+  font: inherit;
+  cursor: pointer;
+}
+
+.grupa {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
+/* Uwaga na pion: panel musi mieścić się w oknie 900×640 razem z podpowiedzią. */
+.suwak {
+  display: block;
+  margin: 5px 0;
+}
+
+.suwak span {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 2px;
+  font-size: 11.5px;
+  color: #9fb0cc;
+}
+
+.suwak b {
+  color: #eef3fc;
+  font-variant-numeric: tabular-nums;
+}
+
+.suwak input[type='range'] {
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  accent-color: #5ad1ff;
+  cursor: pointer;
+}
+
+.chipy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: -2px 0 4px;
+}
+
+.chip {
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 2px 6px;
+  font-size: 10.5px;
+}
+
+.wlaczony {
+  border-color: rgba(90, 209, 255, 0.7);
+  background: rgba(90, 209, 255, 0.2);
+  color: #dff6ff;
+}
+
+.podpowiedz {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: #93a3c4;
+}
+
+@media (max-width: 719px) {
+  .panel {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 6px;
+    z-index: 3;
+    flex: none;
+    width: min(260px, 82%);
+    background: rgba(10, 14, 22, 0.96);
+  }
+}

@@ -94,6 +94,9 @@ export const GAMES = [
   // Arkanoid draws a 256x320 playfield at one pixel for one, in a column, with
   // the readout beside it. The window is that column plus the readout.
   { id: 'arkanoid', title: 'Arkanoid', width: 640, height: 470 },
+  // Piaskownica, nie gra: obracające się naczynie i dwadzieścia kół. Okno jest
+  // duże, bo fizyka wygląda najlepiej, kiedy jest gdzie opaść.
+  { id: 'hexagon', title: 'Hexagon', width: 900, height: 640 },
 ];
 
 /** @param {string} id */

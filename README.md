@@ -268,8 +268,10 @@ buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RA
 
 ## Gry
 
-Dziewięć krótkich gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
-Saper, Pamięć, Kółko i krzyżyk oraz Bilard 2D i Bilard 3D.
+Jedenaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
+Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid — plus Hexagon,
+który grą nie jest: to piaskownica fizyczna (dwadzieścia numerowanych kół w obracającym się
+sześciokącie), bez wyniku i bez końca.
 
 ```
 frontend/src/apps/games/<gra>/
@@ -289,6 +291,12 @@ frontend/src/apps/games/<gra>/
   Klawisze słucha tylko plansza (ma `tabIndex`), więc nie podsłuchuje innych okien.
 - **Skala, nie przewijanie.** Plansze rysują się na CSS Grid i SVG z `viewBox`, więc mieszczą się
   w oknie o każdej szerokości — na telefonie też, bez suwaków.
+- **Jedna pętla na klatkę, stały krok w środku.** Hexagon liczy 240 Hz, ilekroć przeglądarka
+  tyle da: akumulator uzbiera zaległość, a klatka rysuje raz. Suwak „Skala czasu" zmienia ilość
+  symulowanego świata, nie częstotliwość liczenia, więc fizyka zostaje ta sama.
+- **Fizyka pokazuje, że nie kłamie.** Odczyt nad planszą podaje najgorsze wniknięcie w ścianę i
+  nakładkę kół — przy zdrowej symulacji obie liczby są poniżej pół piksela i dokładnie tego
+  pilnują testy.
 - **Fantazja jest w widoku.** Lot kuli, pękające bąbelki, iskry z band i liczby punktów rysuje
   widok na podstawie tego, co logika zapisała w wyniku strzału (`ShotOutcome` w bąbelkach,
   raport `last` w bilardzie). Animacja nie ma więc własnych stanów do zepsucia i nie zmienia

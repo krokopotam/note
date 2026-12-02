@@ -165,6 +165,24 @@ export function BubblesIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function HexagonIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      {plate()}
+      <path
+        d="M24 9 37 16.5v15L24 39 11 31.5v-15z"
+        fill="#0e2233"
+        stroke="#5ad1ff"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <circle cx="19" cy="30" r="4" fill="#ff5d5d" />
+      <circle cx="28" cy="30" r="4" fill="#4cc3ff" />
+      <circle cx="24" cy="21" r="4" fill="#ffd83d" />
+    </svg>
+  );
+}
+
 export function Billiard2dIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>

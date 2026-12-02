@@ -27,7 +27,7 @@ ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl
 | Jeden przewijany element w oknie czatu (wątek) — bez drugiego scrolla ramki | gotowy, sprawdzony 320–600 px |
 | Układ na telefon (ikony w przepływie, aplikacja na cały ekran, pasek na dole, safe area) | gotowy, testy |
 | Notatnik na telefonie (osobny ekran listy i osobny ekran notatki) | gotowy, działa |
-| Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid (folder „Gry") | gotowy, działa |
+| Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Hexagon (folder „Gry") | gotowy, działa |
 | Build produkcyjny (`frontend/dist`, 370 kB / 123 kB gzip; three.js jako osobny chunk) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
@@ -82,6 +82,39 @@ baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo 
   widoku). W pulpicie o telefon dba shell, więc została dwukolumnowa siatka, która na wąskim oknie
   przechodzi w dwa rzędy — reszta (Ctrl+Enter, kolejka „wykryj język, potem tłumacz", 🔁 przy zdjęciu,
   auto-scroll wyniku z blokadą) działa tak jak była.
+
+## Decyzje (hexagon — piaskownica z HTML-a staje się grą w rejestrze)
+
+- **Start: samodzielny `hexagon-bounce.html` z katalogu głównego.** Fizyka była dobra od razu
+  (21 checków `test-hexagon.mjs`: wnikanie 0,0000 px przy 34 kulach i ω=4, sprężystość zgoda z
+  teorią, pęd zachowany, 0,15 ms/podkrok), za to nadawało się do grania tylko na biurku: panel
+  ustawień ma 272 px, czyli prawie całą szerokość telefonu, zakrywał wszystkie koła, a schować
+  go dało się tylko klawiszem `h`. Naprawione przed portem: guzik „≡ Ustawienia" i ✕ w panelu,
+  na wąskim ekranie panel startuje zamknięty, UI z angielskiego na polski.
+- **Port zamiast iframe.** Note nie osadza stron: gry to komponenty w `frontend/src/apps/games`
+  plus wpis w manifeście. Rdzeń (`hexagon.ts`) przeniósł się 1:1 — te same stałe, ta sama
+  kolejność (240 Hz, trzy przejścia solwera, na końcu `rozluznij`) — tylko zamiast globalnego
+  `HEXSIM` jest `utwórzSymulacja({ rng, liczba })`, bo dwa okna nie mogą dzielić stanu.
+  Rysowanie osobno (`draw.ts`), widok osobno (`HexagonApp.tsx`).
+- **Rozmiar okna note nie jest `resize` window.** Płótno pilnuje `ResizeObserver` na pojemniku;
+  `symulacja.dopasuj(x, y, R)` skaluje koła razem z naczyniem (promień, masa, moment bezwładności,
+  prędkość i obrotne), więc przeciąganie okna nie wybacza sceny. Bez ResizeObservera (jsdom) widok
+  wraca do `window.resize`.
+- **Panel dokowany po prawej, a poniżej 720 px kładzie się na planszę** — przy 390 px kolumna
+  250 px zostawiłaby planszę szerokości palca. Panel mieści się w oknie 900×640 bez własnego
+  przewijania (sprawdzone w przeglądarce: `scrollHeight == clientHeight`).
+- **Migracja `016_hexagon.sql`** odkłada ikonkę do foldera „Gry" kontom, które już go mają — na
+  tych samych zasadach co pinball (013) i arkanoid (014): pierwsze wolne miejsce siatki, nikogo
+  nie przykrywa. Nowe konto dostaje ją prosto z `repos/seed.js`.
+- **Testy liczą to, co da się liczyć.** `hexagon.test.ts`: wnikanie i nakładki przy skrajnych
+  parametrach, spoczywająca hałda, pęd i energia przy zderzeniu czołowym, `dopasuj` przy zmianie
+  rozmiaru, palec i „Rozsyp" dodają prędkości, limit prędkości. `HexagonApp.test.tsx`: atrapa płótna i
+  pętli klatek, otwieranie i zamykanie panelu, wąskie okno startuje z panelem schowanym, spacja
+  pauzuje, „Liczba kół" przekłada scenę, przeciągnięcie podnosi energię, a wnikanie zostaje 0,000.
+- **Pułap drgający solwera to nie samonagrzewanie.** Pierwotny check „damped scene loses energy"
+  wysypywał się w 5 z 6 przebiegów, bo porównywał dwie próbki energii na dnie szumu (resztkowe
+  |v| rzędu 8–14 px/s). Zmierzone dwie minuty trzymają płasko (1,00×/0,98×/0,30×), więc check
+  liczy teraz tak: minuta na uśpienie, druga nie może podnieść energii o więcej niż 10%.
 
 ## Decyzje (arkanoid)
 
