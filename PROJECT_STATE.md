@@ -345,6 +345,25 @@ baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo 
 - **Zdjęcia lecą równolegle** (`Promise.all` zamiast pętli `await`): cztery z nich jedno po drugim to
   cztery rundy podróży po łączu, który jest i tak najwolniejszym ogniwem wysyłania.
 
+## Wdrożone 2026-12-02 (drugi raz: drugi pasek przewijania)
+
+Druga wysyłka tego dnia (`2c77a1b`), znowu przez publiczny adres, restart serwisu, `status: ok`,
+bez migracji; na produkcji ten sam bundle co lokalnie (`assets/index-CUbkFgWS.js`).
+
+Próba na `https://note.wincyj.pl`, Chromium `isMobile + hasTouch`, 390×844 / 390×500 / 320×600, w
+najgorszym stanie jakim da się go doprowadzić (długi szkic + cztery zdjęcia w kolejce + otwarty panel
+emotikonek):
+
+- **żaden obcy element nie przewija** — ramka okna (`WindowFrame .body`) ma `scrollHeight == clientHeight`
+  na każdej wysokości; przewija się tylko wątek, a w razie scisku siatka emotikonek, pole i sam panel
+  pisania,
+- pociągnięcie palcem po czacie nie przesuwa okna (`scrollTop` ramki i okna zostaje 0),
+- guzik wysyłki mieści się w oknie także na 320 px (przed `min-width: 0` na `.pill` wystawał 11 px),
+- zdjęcie 11,6 MB z przeglądarki: **380 ms** do odpowiedzi serwera, link `|_blank|noopener noreferrer` ✓.
+
+Konta testowe usunięte razem z danymi (`npm run cli -- remove` + `prune`); na dysku serwera zero
+plików z próby, katalogi rozmów 1/3/5 nietknięte.
+
 ## Wdrożone 2026-12-02 (zdjęcia w czacie: rozmiar, linki, telefon)
 
 `./deploy/push.sh` przez **publiczny adres** (`HOST_SSH=ubuntu@57.129.68.45`, bo `wg0` stał i
