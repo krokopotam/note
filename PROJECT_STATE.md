@@ -21,12 +21,13 @@ ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
 | Tłumacz (dwa panele, strumień tokenów, auto-wykrywanie języka, OCR zdjęcia, ustawienia na koncie) | gotowy, działa — sprawdzony na żywym modelu |
 | Zdjęcia w czacie (wrzucanie, miniatury, powiększanie, sprzątanie) + emotikonki | gotowy, działa |
-| Zdjęcie zmniejszane w przeglądarce przed wysyłką (1600 px, ~120–400 kB zamiast 5 MB) | gotowy, działa |
-| Klikalny adres w wiadomości, otwiera się w nowej karcie | gotowy, działa |
+| Zdjęcie zmniejszane w przeglądarce przed wysyłką (1600 px, kilkaset kB zamiast 5–12 MB) | gotowy, **wdrożony** |
+| Klikalny adres w wiadomości, otwiera się w nowej karcie | gotowy, **wdrożony** |
+| Wiersz wątku nie zwija się pod zdjęciami (telefon: rozmowa nie nachodzi na siebie) | gotowy, **wdrożony** |
 | Układ na telefon (ikony w przepływie, aplikacja na cały ekran, pasek na dole, safe area) | gotowy, testy |
 | Notatnik na telefonie (osobny ekran listy i osobny ekran notatki) | gotowy, działa |
 | Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid (folder „Gry") | gotowy, działa |
-| Build produkcyjny (`frontend/dist`, 366 kB / 122 kB gzip; three.js jako osobny chunk) | przechodzi |
+| Build produkcyjny (`frontend/dist`, 370 kB / 123 kB gzip; three.js jako osobny chunk) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
 Testy: `npm test` → 1036 przechodzi (backend 209, frontend 827). `npm run lint` → czysto.
@@ -342,6 +343,25 @@ baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo 
   `apps/chat/links.ts` tylko mówi, gdzie podzielić ją przy rysowaniu.
 - **Zdjęcia lecą równolegle** (`Promise.all` zamiast pętli `await`): cztery z nich jedno po drugim to
   cztery rundy podróży po łączu, który jest i tak najwolniejszym ogniwem wysyłania.
+
+## Wdrożone 2026-12-02 (zdjęcia w czacie: rozmiar, linki, telefon)
+
+`./deploy/push.sh` przez **publiczny adres** (`HOST_SSH=ubuntu@57.129.68.45`, bo `wg0` stał i
+`10.8.0.1` nie odpowiada), restart `note.wincyj.pl.service`, `status: ok`, bez migracji — rusza tylko
+frontend i `shared/manifest.js`, baza nietknięta. Bundle na produkcji to ten sam plik co lokalnie
+(`assets/index-DJ3CwxMc.js`).
+
+Próba na produkcji, Chromium 390×844 (`isMobile` + `hasTouch`, czyli dokładnie ten układ, w którym
+było zepsute), konto testowe założone i po próbie usunięte razem z danymi (`npm run cli -- remove`,
+potem `prune` — folder rozmowy i bajty zdjęcia zniknęły z dysku):
+
+- zdjęcie z telefonu **4032×3024 / 12,7 MB** (przed zmianą nie zmieściłoby się w ogóle w limicie 8 MB)
+  → na serwerze **1600×1200 / 501 kB**; samo zmniejszanie 386 ms, **wysyłka po publicznym HTTPS 341 ms**;
+- etykieta „zmniejszam…” widoczna, wysyłka w tym czasie nieaktywna;
+- **zero przecięć** miniatur z bańkami i z nagłówkami wiadomości (w lokalnym wątku ze zdjęciami było ich
+  236 przed naprawą), brak przewijania w poziomie na 320 / 390 / 600 / 1180 px;
+- `https://note.wincyj.pl/status` i `www.example.com` rysują się jako linki z `target="_blank"`,
+  `rel="noopener noreferrer"`, drugi łapie `https://`, a kropka zdania zostaje poza adresem.
 
 ## Decyzje (poprawka: „miniatura poprzedniego zdjęcia")
 
