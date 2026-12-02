@@ -27,7 +27,7 @@ ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl
 | Jeden przewijany element w oknie czatu (wątek) — bez drugiego scrolla ramki | gotowy, sprawdzony 320–600 px |
 | Układ na telefon (ikony w przepływie, aplikacja na cały ekran, pasek na dole, safe area) | gotowy, testy |
 | Notatnik na telefonie (osobny ekran listy i osobny ekran notatki) | gotowy, działa |
-| Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Hexagon (folder „Gry") | gotowy, działa |
+| Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Hexagon (folder „Gry") | gotowy, działa |
 | Build produkcyjny (`frontend/dist`, 370 kB / 123 kB gzip; three.js jako osobny chunk) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
@@ -82,6 +82,38 @@ baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo 
   widoku). W pulpicie o telefon dba shell, więc została dwukolumnowa siatka, która na wąskim oknie
   przechodzi w dwa rzędy — reszta (Ctrl+Enter, kolejka „wykryj język, potem tłumacz", 🔁 przy zdjęciu,
   auto-scroll wyniku z blokadą) działa tak jak była.
+
+## Decyzje (Galaga — arcade à la Deluxe Galaga na płótnie)
+
+- **Cztery warstwy, jedna gra.** `sprites.ts` (macierze znaków + paleta), `logic.ts` (całe
+  przepisy, bez dokumentu), `sound.ts` (oscylatory i szum, bez plików), `draw.ts` (płótno na
+  podmalowanych zapasowo sprite'ach), a `GalagaApp.tsx` tylko wiąże klawiaturę, palec i HUD.
+  Logika bez DOM-u to 30 testów na ziarnie, w tym partia grana przez maszynę: fala → fala →
+  sklep z kasą, bez ani jednego kliknięcia.
+- **Stała plansza 600 × 800, skaluje ją CSS.** Płótno w pudełku `shell.board` z `--ratio: 0.75`
+  (jednostki kontenera), więc w oknie note o dowolnym kształcie zostaje proporcja arcade, a
+  współrzędne palca przeliczają się jednym `rect.width → 600`. W oknie 620 × 860 na biurku i na
+  telefonie 390 px płótno wychodzi 378 × 504 i mieści cały świat wraz z statkiem.
+- **Palec prowadzi i strzela.** `pointerdown`/`pointermove` wystawiają `dotyk` — statek jedzie za
+  palcem i ogniem; oderwanie palca zatrzymuje. Do tego klawiatura (strzałki/A D, spacja, `F`
+  autocel, `P` pauza, `M` cisza) i guziki Pauza/Dźwięk w HUD, bo na telefonie klawiszy nie ma.
+  `setPointerCapture` owinięty w `try` — syntetyczny albo już zwolniony wskaźnik rzucał, a palec
+  i tak miał prowadzić. Napis „SPACJA ALBO DOTKNIJ" musi dotknąć, więc nakładka tytułowa sama
+  przyjmuje `onPointerDown` (płótno jest pod nią i dotknięcia nie widzi).
+- **Ekonomię robi kapsuła, ale kill też coś płaci.** Złotówki lecą do kieszeni od razu (2/3/8 za
+  pszczołę/motyla/bossa plus premia za czystą planszę), a kapsuły dają więcej: kasę, broń,
+  szybkostrzelność, osłonę, życie i litery B-O-N-U-S. Bez tego sklep przy 20 s gry świecił
+  pustkami, czyli był dekoracją zamiast decyzją.
+- **Anty-blokada i burza meteorytów.** Wróg, który wyleci dołem, wraca górą na swój slot (faza
+  `powrót`), więc fala zawsze się domknie; co czwarta fala to deszcz meteorytów zamiast szyku.
+  Co trzecia fala przerywa sklepem — pauza na zakupy z klawiatury i z palca.
+- **Dźwięk tylko z gestu.** `AudioContext` rodzi się uśpiony, więc `odblokuj()` woła z
+  `keydown`/`pointerdown`, a nie z pętli klatek — inaczej Chrome trzyma ciszę do końca świata.
+- **Rekord w `localStorage`** (`note:galaga:rekord`), nic w bazie — jak pozostałe gierki.
+- **Migracja `017_galaga.sql`** dokłada ikonkę do „Gry" kontom, które już folder mają (te same
+  zasady co 013/014/016: pierwsze wolne miejsce siatki); nowe konto bierze ją z `repos/seed.js`.
+- **Zaczep do testów leży na wierzchu.** Widok odkłada grę na `node.galaga`, więc test (i devtools)
+  zaglądają do środka bez udawania gracza, który przez dwie minuty nic nie trafia.
 
 ## Decyzje (hexagon — piaskownica z HTML-a staje się grą w rejestrze)
 

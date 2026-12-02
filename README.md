@@ -268,10 +268,10 @@ buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RA
 
 ## Gry
 
-Jedenaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
-Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid — plus Hexagon,
-który grą nie jest: to piaskownica fizyczna (dwadzieścia numerowanych kół w obracającym się
-sześciokącie), bez wyniku i bez końca.
+Dwanaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
+Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga — plus
+Hexagon, który grą nie jest: to piaskownica fizyczna (dwadzieścia numerowanych kół w
+obracającym się sześciokącie), bez wyniku i bez końca.
 
 ```
 frontend/src/apps/games/<gra>/
@@ -297,6 +297,14 @@ frontend/src/apps/games/<gra>/
 - **Fizyka pokazuje, że nie kłamie.** Odczyt nad planszą podaje najgorsze wniknięcie w ścianę i
   nakładkę kół — przy zdrowej symulacji obie liczby są poniżej pół piksela i dokładnie tego
   pilnują testy.
+- **Galaga rysuje się na płótnie, nie w DOM.** Plansza 600 × 800 w skali arcade: sprite'y są
+  macierzami znaków (`sprites.ts`), dźwięk składa się z oscylatorów (`sound.ts`), a cała gra
+  mieści w `logic.ts` bez dostępu do dokumentu. Dlatego tests liczą fale, kapsuły i zakręty
+  nurków, nie klikając w piksele.
+- **Na telefonie statek jedzie za palcem.** Płótno liczy 600 pikseli niezależnie od okna, a CSS
+  skaluje je pudełkiem planszy (`--ratio: 0.75`), więc palec nigdy nie musi sięgać poza ekran.
+  Dotyk strzela sam, `F` dokłada autocel, `P` i `M` to pauza i cisza — guziki obok wyników.
+
 - **Fantazja jest w widoku.** Lot kuli, pękające bąbelki, iskry z band i liczby punktów rysuje
   widok na podstawie tego, co logika zapisała w wyniku strzału (`ShotOutcome` w bąbelkach,
   raport `last` w bilardzie). Animacja nie ma więc własnych stanów do zepsucia i nie zmienia

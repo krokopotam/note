@@ -1,0 +1,252 @@
+/*
+ * Galaga w oknie note.
+ *
+ * Płótno ma 600 × 800 pikseli i skaluje się tylko przez CSS z
+ * `image-rendering: pixelated` — żaden kod nie liczy skali, żaden nie rozmywa.
+ * Nad nim pasek arcade (wynik, kasa, litery BONUS, życia, osłona), pod nim
+ * stopka z tym, co się właśnie ma: broń, działa, autocel.
+ */
+
+.okno {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  padding: 6px;
+  background: #05070d;
+  color: #e9effa;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+.płótno {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  touch-action: none;
+  background: #05070d;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px #1d2740, 0 12px 34px rgb(0 0 0 / 65%);
+}
+
+/* --- pasek wyników --------------------------------------------------------- */
+
+.litery {
+  display: inline-flex;
+  gap: 3px;
+  letter-spacing: 1px;
+}
+
+.litery b {
+  color: #46536e;
+  font-weight: 700;
+}
+
+.literaZebrana {
+  color: #ffd23f;
+  text-shadow: 0 0 6px rgb(255 210 63 / 60%);
+}
+
+.życia {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.życia i {
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 9px solid #5ad1ff;
+}
+
+.osłona {
+  display: inline-block;
+  width: 58px;
+  height: 8px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 8%);
+}
+
+.osłona i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #56e39f, #5ad1ff);
+}
+
+/* --- nakładki -------------------------------------------------------------- */
+
+.baner {
+  position: absolute;
+  top: 30%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: 700 clamp(20px, 6vw, 40px)/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 4px;
+  color: #ffd23f;
+  text-shadow: 0 0 14px rgb(255 210 63 / 55%), 0 3px 0 #7a3d00;
+  pointer-events: none;
+}
+
+.zasłona {
+  touch-action: none;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px;
+  text-align: center;
+  background: rgb(3 5 11 / 78%);
+  border-radius: 4px;
+}
+
+.tytuł {
+  margin: 0;
+  font: 700 clamp(26px, 7vw, 46px)/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 6px;
+  color: #f4f8ff;
+  text-shadow: 0 0 16px rgb(90 209 255 / 65%);
+}
+
+.miga {
+  margin: 0;
+  font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 2px;
+  color: #5ad1ff;
+  animation: miganie 1s steps(2, start) infinite;
+}
+
+@keyframes miganie {
+  to {
+    visibility: hidden;
+  }
+}
+
+.wynikKońca {
+  margin: 0;
+  font: 700 20px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #ffd23f;
+}
+
+.podpowiedź {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #93a3c4;
+}
+
+/* --- sklep ---------------------------------------------------------------- */
+
+.sklep {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  background: rgb(3 5 11 / 88%);
+  border-radius: 4px;
+  overflow-y: auto;
+}
+
+.sklepTytuł {
+  margin: 0;
+  font: 700 18px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 3px;
+  color: #f4f8ff;
+}
+
+.sklepKasa {
+  margin: 0;
+  font-size: 13px;
+  color: #56e39f;
+}
+
+.karty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(340px, 100%);
+}
+
+.karta {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    'nazwa cena'
+    'opis cena';
+  gap: 2px 10px;
+  padding: 10px 12px;
+  min-height: 52px;
+  text-align: left;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 6%);
+  color: #dce6f7;
+  font: inherit;
+  cursor: pointer;
+}
+
+.karta b {
+  grid-area: nazwa;
+  font-size: 13.5px;
+}
+
+.karta span {
+  grid-area: opis;
+  font-size: 11.5px;
+  color: #93a3c4;
+}
+
+.karta em {
+  grid-area: cena;
+  align-self: center;
+  font: 700 15px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #ffd23f;
+}
+
+.karta:hover {
+  background: rgb(255 255 255 / 13%);
+}
+
+.kartaWybrana {
+  border-color: #5ad1ff;
+  box-shadow: 0 0 0 1px rgb(90 209 255 / 55%);
+}
+
+.kartaZablokowana {
+  opacity: 0.45;
+}
+
+/* --- stopka --------------------------------------------------------------- */
+
+.stopka {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: #93a3c4;
+}
+
+.stopka strong {
+  color: #eef3fc;
+}
+
+@media (max-width: 520px) {
+  .podpowiedź {
+    font-size: 11px;
+  }
+}

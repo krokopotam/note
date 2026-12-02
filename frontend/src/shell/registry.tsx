@@ -6,6 +6,7 @@ import {
   Billiard3dIcon,
   BubblesIcon,
   CalculatorIcon,
+  GalagaIcon,
   HexagonIcon,
   ChatIcon,
   FilesIcon,
@@ -39,6 +40,7 @@ import { SnakeApp } from '../apps/games/snake/SnakeApp';
 import { TetrisApp } from '../apps/games/tetris/TetrisApp';
 import { TicTacToeApp } from '../apps/games/tictactoe/TicTacToeApp';
 import { TwentyFortyApp } from '../apps/games/twentyforty/TwentyFortyApp';
+import { GalagaApp } from '../apps/games/galaga/GalagaApp';
 import { HexagonApp } from '../apps/games/hexagon/HexagonApp';
 import { FolderView } from './FolderView';
 
@@ -101,6 +103,7 @@ const APP_VIEWS: Record<string, ComponentType<AppProps>> = {
   pinball: PinballApp,
   arkanoid: ArkanoidApp,
   hexagon: HexagonApp,
+  galaga: GalagaApp,
   billiard3d: Billiards3dView,
 };
 
@@ -156,6 +159,8 @@ export function AppGlyph({ appId, size = 48 }: { appId: string; size?: number })
       return <ArkanoidIcon size={size} />;
     case 'hexagon':
       return <HexagonIcon size={size} />;
+    case 'galaga':
+      return <GalagaIcon size={size} />;
     case 'billiard2d':
       return <Billiard2dIcon size={size} />;
     case 'billiard3d':

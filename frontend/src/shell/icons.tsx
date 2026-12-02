@@ -183,6 +183,30 @@ export function HexagonIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function GalagaIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      {plate()}
+      <rect x="9" y="9" width="30" height="30" rx="3" fill="#070a12" />
+      <g fill="#ffd23f">
+        <rect x="13" y="13" width="5" height="4" />
+        <rect x="22" y="13" width="5" height="4" />
+        <rect x="31" y="13" width="5" height="4" />
+      </g>
+      <g fill="#ff5ad1">
+        <rect x="13" y="20" width="5" height="4" />
+        <rect x="22" y="20" width="5" height="4" />
+        <rect x="31" y="20" width="5" height="4" />
+      </g>
+      <g fill="#5ad1ff">
+        <rect x="18" y="27" width="4" height="4" />
+        <rect x="27" y="27" width="4" height="4" />
+        <path d="M24 32l3 6h-6z" />
+      </g>
+    </svg>
+  );
+}
+
 export function Billiard2dIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>

@@ -184,6 +184,7 @@ describe('database bootstrap', () => {
       { version: '014_arkanoid.sql' },
       { version: '015_translator.sql' },
       { version: '016_hexagon.sql' },
+      { version: '017_galaga.sql' },
     ]);
     second.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -244,6 +245,7 @@ describe('upgrading a database that predates accounts', () => {
       '014_arkanoid.sql',
       '015_translator.sql',
       '016_hexagon.sql',
+      '017_galaga.sql',
     ]);
 
     const owner = findByUsername(db, 'wincyj');
@@ -366,10 +368,11 @@ describe('migracja 011 — folder z grami dla starych kont', () => {
     db.prepare("DELETE FROM schema_migrations WHERE version = '012_billiards.sql'").run();
     // Młodsze gierki też trzeba zdjąć: inaczej test porównywałby folder z dziś
     // do migracji, która w dniu swojego działania nic o nich nie wiedziała.
-    db.prepare("DELETE FROM desktop_items WHERE user_id = ? AND app_id IN ('pinball', 'arkanoid', 'hexagon')").run(owner);
+    db.prepare("DELETE FROM desktop_items WHERE user_id = ? AND app_id IN ('pinball', 'arkanoid', 'hexagon', 'galaga')").run(owner);
     db.prepare("DELETE FROM schema_migrations WHERE version = '013_pinball.sql'").run();
     db.prepare("DELETE FROM schema_migrations WHERE version = '014_arkanoid.sql'").run();
     db.prepare("DELETE FROM schema_migrations WHERE version = '016_hexagon.sql'").run();
+    db.prepare("DELETE FROM schema_migrations WHERE version = '017_galaga.sql'").run();
   }
 
   it('adds the folder and every game icon under it', () => {
@@ -446,13 +449,14 @@ describe('migracja 012 — bilard w istniejącym folderze', () => {
   function pretendNoBillards(db, owner) {
     db
       .prepare(
-        "DELETE FROM desktop_items WHERE user_id = ? AND app_id IN ('billiard2d', 'billiard3d', 'pinball', 'arkanoid', 'hexagon')",
+        "DELETE FROM desktop_items WHERE user_id = ? AND app_id IN ('billiard2d', 'billiard3d', 'pinball', 'arkanoid', 'hexagon', 'galaga')",
       )
       .run(owner);
     db.prepare("DELETE FROM schema_migrations WHERE version = '012_billiards.sql'").run();
     db.prepare("DELETE FROM schema_migrations WHERE version = '013_pinball.sql'").run();
     db.prepare("DELETE FROM schema_migrations WHERE version = '014_arkanoid.sql'").run();
     db.prepare("DELETE FROM schema_migrations WHERE version = '016_hexagon.sql'").run();
+    db.prepare("DELETE FROM schema_migrations WHERE version = '017_galaga.sql'").run();
   }
 
   it('dokłada dwie gierki do foldera, który już jest', () => {
@@ -528,6 +532,7 @@ const DOKŁADANE_GRY = [
   { app: 'pinball', wersja: '013_pinball.sql' },
   { app: 'arkanoid', wersja: '014_arkanoid.sql' },
   { app: 'hexagon', wersja: '016_hexagon.sql' },
+  { app: 'galaga', wersja: '017_galaga.sql' },
 ];
 
 for (const { app, wersja } of DOKŁADANE_GRY) {

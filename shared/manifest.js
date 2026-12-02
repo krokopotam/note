@@ -97,6 +97,9 @@ export const GAMES = [
   // Piaskownica, nie gra: obracające się naczynie i dwadzieścia kół. Okno jest
   // duże, bo fizyka wygląda najlepiej, kiedy jest gdzie opaść.
   { id: 'hexagon', title: 'Hexagon', width: 900, height: 640 },
+  // Pionowe arcade 3:4. Okno jest wysokie, bo plansza 600x800 skaluje się tylko
+  // przez CSS — w oknie 620 px szerokości zostaje jeszcze pasek wyników.
+  { id: 'galaga', title: 'Galaga', width: 620, height: 860 },
 ];
 
 /** @param {string} id */
