@@ -6,6 +6,14 @@
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
   background: #151b26;
+  /*
+   * Cokolwiek urośnie wewnątrz okna (panel emotikonek przy skróconym ekranie,
+   * kolejka zdjęć, długi szkic) zostaje przytnięte tutaj. Bez tego przelewało się
+   * do ramki okna (`WindowFrame .body` ma `overflow: auto`) i na telefonie
+   * pojawiał się drugi pasek przewijania: pociągnięcie za niego przesuwało cały
+   * czat do góry, a wątek zostawał w miejscu. Przewija się wyłącznie wątek.
+   */
+  overflow: hidden;
 }
 
 /* --- rozmowy --------------------------------------------------------------- */
@@ -113,6 +121,9 @@
   min-height: 0;
   padding: 10px 12px;
   gap: 8px;
+  /* Panel jest dokładnie wysokość okna i sam siebie przycina — razem z `.app`
+     powyżej, które jest ostatnią siecią bezpieczeństwa. */
+  overflow: hidden;
 }
 
 .head {
@@ -157,8 +168,10 @@
   padding: 4px 9px;
 }
 
+/* Wątek jedyny dostaje resztę miejsca i sam się przewija — nic poza nim. */
 .thread {
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -331,11 +344,19 @@
 
 /* --- pisanie --------------------------------------------------------------- */
 
+/*
+ * Pisanie nigdy nie prosi o więcej, niż ma panel: kurczy się razem z nim, a w
+ * najciaśniejszym rogu przewija własne części (panel emotikonek, zdjęć), zamiast
+ * rozepchać okno. Górne 6 px to miejsce na krzyżyk miniatury, który wystaje.
+ */
 .writing {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 0 14px 14px;
+  padding: 6px 14px 14px;
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 .composer {
@@ -346,6 +367,9 @@
 
 .pill {
   flex: 1;
+  /* Bez tego pole tekstowe wnosi swoją naturalną szerokość (ok. 20 znaków) i na
+     wąskim ekranie guzik wysyłki wychodził za krawędź okna. */
+  min-width: 0;
   display: flex;
   align-items: flex-end;
   gap: 8px;
@@ -361,8 +385,11 @@
 
 .input {
   flex: 1;
+  min-width: 0;
   min-height: 22px;
-  max-height: 160px;
+  /* Długi szkic urasta do 160 px, ale nigdy ponad ułamek ekranu: na telefonie ze
+     skróconym oknem 160 px pola zabierało miejsce wątkowi i rozpychało okno. */
+  max-height: min(160px, 22vh);
   border: 0;
   background: transparent;
   padding: 4px 0;
@@ -372,6 +399,12 @@
 
 .input:focus {
   outline: none;
+}
+
+/* Otwarty panel emotikonek dostaje miejsce od pola pisania: kilka linii w szkicu
+   wystarczy, a cały panel musi być widać — bez tego okno robiło się za niskie. */
+.writing[data-emoji] .input {
+  max-height: min(88px, 12vh);
 }
 
 .counter {
@@ -759,7 +792,7 @@ button:disabled {
   }
 
   .writing {
-    padding: 0 8px 8px;
+    padding: 6px 8px 8px;
   }
 
   .thread {

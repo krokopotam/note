@@ -24,6 +24,7 @@ ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl
 | Zdjęcie zmniejszane w przeglądarce przed wysyłką (1600 px, kilkaset kB zamiast 5–12 MB) | gotowy, **wdrożony** |
 | Klikalny adres w wiadomości, otwiera się w nowej karcie | gotowy, **wdrożony** |
 | Wiersz wątku nie zwija się pod zdjęciami (telefon: rozmowa nie nachodzi na siebie) | gotowy, **wdrożony** |
+| Jeden przewijany element w oknie czatu (wątek) — bez drugiego scrolla ramki | gotowy, sprawdzony 320–600 px |
 | Układ na telefon (ikony w przepływie, aplikacja na cały ekran, pasek na dole, safe area) | gotowy, testy |
 | Notatnik na telefonie (osobny ekran listy i osobny ekran notatki) | gotowy, działa |
 | Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid (folder „Gry") | gotowy, działa |
@@ -362,6 +363,29 @@ potem `prune` — folder rozmowy i bajty zdjęcia zniknęły z dysku):
   236 przed naprawą), brak przewijania w poziomie na 320 / 390 / 600 / 1180 px;
 - `https://note.wincyj.pl/status` i `www.example.com` rysują się jako linki z `target="_blank"`,
   `rel="noopener noreferrer"`, drugi łapie `https://`, a kropka zdania zostaje poza adresem.
+
+## Decyzje (poprawka: drugi pasek przewijania na oknie czatu)
+
+- **Przewija się wyłącznie wątek.** Po naprawie ze zdjęciami został jeden objaw: na telefonie obok
+  wątku chodził drugi scroll, a pociągnięcie za niego przesuwało cały czat do góry. Źródło: panel
+  pisania (panel emotikonek + kolejka zdjęć + pole) rósł nad wyżej niż miał miejsca, a to, co z niego
+  wyciekło, stawało się przewijalną treścią ramki okna (`WindowFrame .body` ma `overflow: auto`).
+  Krótkie okno = klawiatura na telefonie, dlatego widać to było tylko tam.
+- **Kolejność ustępowania jest wyrażona w CSS, nie w kodzie:** panel emotikonek zwija się pierwszy
+  (`min-height: 0` zdejmuje mu automatyczne minimum treści, siatka przewija się w środku i ma sufit
+  `min(168px, 24vh)`), potem pole pisania (`min(160px, 22vh)`, a przy otwartym panelu `min(88px, 12vh)`
+  przez `data-emoji` na panelu pisania), na końcu wątek (`flex: 1 1 0; min-height: 0`).
+- **Dwie siatki bezpieczeństwa:** `.main` i `.app` mają `overflow: hidden`, więc cokolwiek urośnie nie
+  przedostanie się już do ramki okna. `.writing` przewija siebie, gdyby mimo wszystko było za ciasno —
+  to lepsze niż ucięty guzik wysyłki.
+- **Przy okazji wyszło na jaw, że composer był o jedenaście pikseli za szeroki:** `.pill` (a w nim
+  `textarea`) wnosił swoją naturalną szerokość ~20 znaków, przez co guzik wysyłki wystawał za prawą
+  krawędź okna — wcześniej po prostu malował się poza niczym, z `overflow: hidden` zostałby ucięty.
+  `min-width: 0` na `.pill` i `.input` zamyka sprawę na 320 px.
+- **Próba nie może być zrzutem oka:** liczone są przecięcia prostokątów i `scrollHeight > clientHeight`
+  dla elementów o `overflowY !== hidden`, na 320/390/430/600 px i wysokościach 400–932 px, w stanach
+  „sam wątek / długi szkic / +zdjęcia / +emotikonki". Jedynym przewijalnym elementem okna ma być
+  `_thread` (plus siatka emotikonek i pole, które przewijają siebie).
 
 ## Decyzje (poprawka: „miniatura poprzedniego zdjęcia")
 

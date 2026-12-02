@@ -675,7 +675,7 @@ function Composer({ conversation }: { conversation: Conversation }) {
   };
 
   return (
-    <div className={styles.writing}>
+    <div className={styles.writing} data-emoji={emojiOpen || undefined}>
       {emojiOpen && <EmojiPicker onPick={putEmoji} onClose={() => setEmojiOpen(false)} />}
 
       {refused && (

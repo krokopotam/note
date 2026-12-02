@@ -6,6 +6,12 @@
   border-radius: 12px;
   background: #101724;
   padding: 8px;
+  /* Panel ustępuje pierwszego: kiedy miejsca jest mało, zwija się i przewija w
+     środku, a nie rozpycha okna. `min-height: 0` zdejmuje mu automatyczne minimum
+     treści, bez którego elastyczne dziecko nie pozwala się skurczyć. */
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .tabs {
@@ -36,7 +42,11 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(30px, 1fr));
   gap: 2px;
-  max-height: 168px;
+  /* Nie sztywnych 168 px: na telefonie z otwartą klawiaturą panel emotikonek nie
+     może zająć połowy okna — przewija się w środku, a okno zostaje swoje. */
+  flex: 1 1 auto;
+  min-height: 68px;
+  max-height: min(168px, 24vh);
   overflow-y: auto;
 }
 
