@@ -21,13 +21,15 @@ ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
 | Tłumacz (dwa panele, strumień tokenów, auto-wykrywanie języka, OCR zdjęcia, ustawienia na koncie) | gotowy, działa — sprawdzony na żywym modelu |
 | Zdjęcia w czacie (wrzucanie, miniatury, powiększanie, sprzątanie) + emotikonki | gotowy, działa |
+| Zdjęcie zmniejszane w przeglądarce przed wysyłką (1600 px, ~120–400 kB zamiast 5 MB) | gotowy, działa |
+| Klikalny adres w wiadomości, otwiera się w nowej karcie | gotowy, działa |
 | Układ na telefon (ikony w przepływie, aplikacja na cały ekran, pasek na dole, safe area) | gotowy, testy |
 | Notatnik na telefonie (osobny ekran listy i osobny ekran notatki) | gotowy, działa |
 | Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid (folder „Gry") | gotowy, działa |
 | Build produkcyjny (`frontend/dist`, 366 kB / 122 kB gzip; three.js jako osobny chunk) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1007 przechodzi (backend 209, frontend 798). `npm run lint` → czysto.
+Testy: `npm test` → 1036 przechodzi (backend 209, frontend 827). `npm run lint` → czysto.
 
 Migracja `015_translator.sql` (tabela `translator_settings` + ikona „Tłumacz") przećwiczona na
 **kopii produkcyjnej bazy** przed wejściem: `integrity_check: ok`, pięć kont dostało po jednej ikonie
@@ -297,6 +299,50 @@ baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo 
 - **Wysokość w `dvh`, dolna krawędź w `env(safe-area-inset-bottom)`** — bez tego pole pisania w czacie
   lądowało pod paskiem przeglądarki albo pod gestem „home".
 
+## Decyzje (poprawka: zdjęcia nachodziły na rozmowę na telefonie)
+
+- **Wiersz wątku nigdy nie zwija się do mniej niż jego treść.** Wątek to kolumna flexowa, więc jego
+  dzieci są elementami flexu i domyślnie się kurczą, gdy treści jest więcej niż miejsca. Dopóki
+  `min-height` elementu flexu jest `auto`, przeglądarka nie pozwoli zgnieść wiersza poniżej treści —
+  ale reguła dotyku `@media (hover: none) { .message { min-height: 44px } }` ustawia tę wartość
+  jawnie i **zabiera tę ochronę**: wystarczyło, że wątek zaczął się przewijać, a każdy wiersz
+  zwijał się do 44 px, a zdjęcie (180 px) malowało po sąsiadach. Stąd objaw „rozmowa nachodzi sama na
+  siebie", tylko na telefonie i tylko gdy zdjęć było dość. Naprawa: `flex: 0 0 auto` na `.message`
+  (docelowo i dla porządku `grid-template-rows: minmax(0, 1fr)` na `.app`).
+- **Objaw da się złapać tylko na udawanym telefonie z `hover: none`.** W Chromium na desktopie layout
+  był poprawny przy tych samych wiadomościach — próba robi się przez `page.emulateMedia({ hover:
+  'none' })` / kontekst `isMobile`, liczy się przecięcie prostokątów miniatur z bańkami, nie zrzut oka.
+
+## Decyzje (zdjęcia: rozmiar wysyłki i klikalne adresy)
+
+- **Zmniejszamy w przeglądarce, nie na serwerze.** `apps/chat/pictures.ts` robi to samo co
+  `apps/translator/image.ts` (tam już był sprawdzony sposób): `createImageBitmap` → canvas →
+  `toBlob`. Serwer nie ma zależności do dekodowania obrazów i nie ma po co mu jej dokładać; poza tym
+  bajty i tak muszą gdzieś przejść, a telefon ma je dopiero co w pamięci.
+- **Budżet, nie jednorazowe kliknięcie: 1600 px, potem jakość, na końcu skala.** Staramy się o
+  `CHAT_PICTURE_TARGET_BYTES` (600 kB) — najpierw 0,72 → 0,61 → 0,5, a dopiero gdy to nie wystarczy,
+  obraz dostaje dodatkowo 0,72 swojej wielkości i próby idą od nowa. Jakość boli oko mniej niż
+  utracone piksele, więc idzie do dół pierwsza.
+- **Co wychodzi na zewnątrz:** JPEG (i nazwa `.jpg`, bo serwer patrzy na rozszerzenie w `?name=` i na
+  `Content-Type` — `domain/media.js`), PNG idzie przez WebP, żeby nie stracić przezroczystości, GIF
+  **nie jest ruszany** (canvas zostawiłby jedną klatkę animacji), HEIC z iPhonea zamienia się w JPEG,
+  czyli w format, który serwer przyjmuje — wcześniej taki plik dostawał 415.
+- **Nic tu nie może zepsuć wysyłki.** Nie ma `createImageBitmap`, nie ma canvasa, nie da się
+  rozkodować pliku → wychodzi oryginał, dokładnie jak przed zmianą. Nie ma więc drogi, w której
+  „zmniejszanie" jest wymówką dla zgubionego zdjęcia.
+- **Limit na wejściu jest dwa razy inny.** Plik powyżej `CHAT_PICK_MAX_MB` (32) jest odrzucany od ręki,
+  bo rozkodowanie czegoś takiego kosztuje kartę więcej, niż jest warta (a i tak by nie zmieścił się w
+  limicie). Wszystko poniżej próbuje zostać zmniejszone; dopiero *po* zmniejszeniu sprawdzamy
+  `CHAT_ATTACHMENT_MAX_MB` (8). Send czeka na zmniejszanie (miniatura z napisem „zmniejszam…”), żeby
+  nikt przez pośpiech nie wrzucił na łącz pięciu megabajtów.
+- **Adres w wiadomości to link, a link idzie do nowej karty** (`target="_blank"`,
+  `rel="noopener noreferrer"`). Świadomie inaczej niż przy powiększaniu zdjęcia, które zostaje w oknie:
+  tam otwarcie przeglądarki rozbijałoby iluzję pulpitu, a tu rozmówca *prosi o wyjście na zewnątrz* i
+  nikt nie chce w tym celu tracić wątku. treść wiadomości w bazie jest nietknięta —
+  `apps/chat/links.ts` tylko mówi, gdzie podzielić ją przy rysowaniu.
+- **Zdjęcia lecą równolegle** (`Promise.all` zamiast pętli `await`): cztery z nich jedno po drugim to
+  cztery rundy podróży po łączu, który jest i tak najwolniejszym ogniwem wysyłania.
+
 ## Decyzje (poprawka: „miniatura poprzedniego zdjęcia")
 
 - **Numer wiersza, który raz poszedł w świat, nie wraca** (`010_no_reused_ids.sql`: `AUTOINCREMENT`
@@ -471,7 +517,10 @@ Do tego `proxy_request_buffering off`, żeby wolne wrzucanie nie leżało bufore
 - Usunięcie zasobu kasuje folder z dysku od razu; nie ma kosza ani odzyskiwania plików.
 - Nazwa pliku jest etykietą w bazie — dwa pliki w zasobie mogą nazywać się tak samo (rozróżnia je data).
 - Zdjęcia w czacie nie mają miniatur w sensie rozmazywania (serwer oddaje oryginalne bajty) ani
-  limitu miejsca na rozmowę — liczy się tylko limit na plik (8 MB) i 4 na wiadomość.
+  limitu miejsca na rozmowę — liczy się tylko limit na plik (8 MB) i 4 na wiadomość. Od strony
+  wysyłki plik jest już mały (zmniejszany w przeglądarce), ale serwer nadal nie produkuje
+  pomniejszonych wersji do wyświetlania: do rozmowy wracają te same bajty, które ktoś wysłał, więc plik
+  wrzucony przez inny klient (albo z `?name=` innej aplikacji) leci w całości.
 - Grupy istnieją, ale nie ma z nich wyjścia (tylko autor może dopisywać, nikt się nie wypisuje) ani
   szukania w wiadomościach; powiadomienie to liczba na ikonie, nie komunikat systemowy. Znak znika do
   5 s po przeczytaniu, bo pulpit pyta własnym rytmem — okno czatu mu o tym nie mówi.

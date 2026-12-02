@@ -195,6 +195,31 @@ export const GROUP_MEMBERS_MAX = 32;
 export const CHAT_ATTACHMENT_MAX_MB = 8;
 export const CHAT_ATTACHMENTS_PER_MESSAGE = 4;
 
+/**
+ * A picture is shrunk in the browser before it travels, the same way the
+ * Translator shrinks one it hands to a model: 1600 pixels on the long side is
+ * still a photo you can read on a phone, and a JPEG at this quality is a couple
+ * of hundred kilobytes instead of the five megabytes the camera produced.
+ * On a phone uplink that is the difference between "sent" and "still sending".
+ *
+ * `CHAT_PICTURE_TARGET_BYTES` is the budget the encoder walks down towards —
+ * quality first (what the eye forgives), one further scaling step only for a
+ * picture that refuses to compress. `CHAT_PICTURE_SKIP_BYTES` marks a file
+ * already so small that re-encoding it could only make it worse.
+ */
+export const CHAT_PICTURE_MAX_SIDE = 1600;
+export const CHAT_PICTURE_QUALITY = 0.72;
+export const CHAT_PICTURE_MIN_QUALITY = 0.5;
+export const CHAT_PICTURE_TARGET_BYTES = 600_000;
+export const CHAT_PICTURE_SKIP_BYTES = 400_000;
+
+/**
+ * Ceiling for picking a file at all. Shrinking needs the browser to decode the
+ * picture first, and a file this big is not a photo — reading it into memory to
+ * discover that is a good way to lose the whole tab.
+ */
+export const CHAT_PICK_MAX_MB = 32;
+
 /** An upload nobody turned into a message is swept away after this many hours. */
 export const ATTACHMENT_STALE_HOURS = 24;
 

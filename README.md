@@ -209,8 +209,22 @@ wymienia jego identyfikator (`attachment_ids`) — dlatego **wiadomość może b
 pasek boczny pokazuje wtedy „zdjęcie". Pliki należą do **rozmowy**, nie do osoby, więc zostają, kiedy
 konto wysyłającego zniknie; usunięcie wiadomości usuwa jej zdjęcia, a `prune` zamiata te wrzucone i
 nigdy niewysłane (po 24 h). Czat to nie dysk: tylko `.png`, `.jpg`, `.gif`, `.webp`, do
-`CHAT_ATTACHMENT_MAX_MB` (8) każde i do 4 na wiadomość — a pole pisania odrzuca za duży plik, zanim
-wogóle wyruszy z przeglądarki. Kliknięcie zdjęcia powiększa je w tym samym oknie.
+`CHAT_ATTACHMENT_MAX_MB` (8) każde i do 4 na wiadomość.
+
+**Zdjęcie zmniejsza się w przeglądarce, zanim wyruszy** (`apps/chat/pictures.ts`, tak jak w Tłumaczu):
+1600 px na dłuższym boku (`CHAT_PICTURE_MAX_SIDE`) i JPEG o jakości 0,72; gdyby to wciąż było ponad
+`CHAT_PICTURE_TARGET_BYTES` (600 kB), najpierw idzie w dół jakość, a w ostateczności dodatkowo skala.
+Klatka z telefonu (5,5 MB) waży potem ~120–400 kB i wchodzi na łączu natychmiast, a cztery zdjęcia lecą
+równolegle, nie jedno po drugim. Orientacja z EXIF-a jest nakładana od razu, HEIC z iPhonea wychodzi
+jako JPEG (tego serwer już przyjmuje), zrzut ekranu idzie przez WebP, żeby nie stracić
+przezroczystości, a **GIF zostaje nietknięty** — z animacji zostałaby jedna klatka. Dopóki przeglądarka
+zmniejsza, miniatura jest przygaszona z napisem „zmniejszam…”, a wysyłka czeka: nikt nie powinien
+wcisnąć na drut pięciu megabajtów, będąc szybszym od zmniejszania. Kliknięcie zdjęcia powiększa je
+w tym samym oknie.
+
+**Adres w wiadomości jest linkiem** (`apps/chat/links.ts`) i otwiera się w **nowej karcie**
+(`target="_blank"`, `rel="noopener noreferrer"`), więc rozmowa zostaje tam, gdzie była. Działa `https://…`,
+`http://…` i gołe `www.…` (dostaje `https://`), a kropka na końcu zdania zostaje ze zdaniem, nie z adresem.
 
 **Wiadomość można zmienić przez 5 minut od jej napisania** (`MESSAGE_EDIT_MINUTES`). Okno liczy się od
 chwili wysłania, więc poprawka w czwartej minucie nie dokłada kolejnych pięciu. Po upływie czasu

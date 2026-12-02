@@ -2,6 +2,8 @@
   position: relative;
   display: grid;
   grid-template-columns: 250px minmax(0, 1fr);
+  /* One row, and it is the window's height — never the height of the thread. */
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
   background: #151b26;
 }
@@ -168,6 +170,14 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
+  /*
+   * Wątek to kolumna flexowa, więc jego wiersze są elementami flexu i z natury
+   * kurczą się, gdy treści jest więcej niż miejsca. Prowadziło to do tego, że na
+   * telefonie cała rozmowa nachodziła sama na siebie: wiersz ze zdjęciem zwijał
+   * się do `min-height` z reguły dla dotyku, a zdjęcie malowało po sąsiadach.
+   * Wiersz wątku ma zawsze dokładnie tyle miejsca, ile zajmuje.
+   */
+  flex: 0 0 auto;
 }
 
 /* A block starts where another person speaks — the gap is the punctuation. */
@@ -246,6 +256,22 @@
   border: 1px dashed rgba(255, 255, 255, 0.22);
   color: #8d9cb6;
   font-style: italic;
+}
+
+/* Adres w wiadomości jest linkiem i otwiera się w nowej karcie przeglądarki. */
+.link {
+  color: #a9cbff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.me .link {
+  color: #e2edff;
+}
+
+.link:hover {
+  filter: brightness(1.25);
 }
 
 /* A tombstone: the text is gone, the fact that something was said stays. */
@@ -470,6 +496,29 @@
 
 .me .thumb {
   border-color: rgba(148, 190, 255, 0.4);
+}
+
+/* Zdjęcie, które przeglądarka właśnie zmniejsza, jest przygaszone: widać, że
+   nie warto jeszcze naciskać wysyłki. */
+.pendingItem[data-busy] .pendingThumb {
+  opacity: 0.55;
+}
+
+/* Etykieta na miniaturze, która jeszcze się zmniejsza — maleństwo z własnym tłem,
+   bo siedzi na zdjęciu, a nie na jednolitym tle okna. */
+.pendingNote {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 4px;
+  padding: 1px 0;
+  border-radius: 6px;
+  background: rgba(8, 14, 24, 0.8);
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  color: #cfe0ff;
+  pointer-events: none;
 }
 
 /* Clicking a picture keeps it inside this window — no stray browser tab. */

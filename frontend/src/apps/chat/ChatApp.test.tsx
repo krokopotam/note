@@ -2,11 +2,12 @@
  * The chat window, driven like a person: read the list, answer, fix a typo inside
  * the five minutes, start a thread with one person or with several.
  */
-import { fireEvent, screen, within } from '@testing-library/dom';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { pickRowAction } from '../../test/rowMenu';
-import { CHAT_ATTACHMENT_MAX_MB } from '@note/shared/manifest';
+import { pretendSize, stubImagePipeline } from '../../test/images';
+import { CHAT_ATTACHMENT_MAX_MB, CHAT_PICTURE_MAX_SIDE, CHAT_PICK_MAX_MB } from '@note/shared/manifest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatApi } from './chatApi';
 import { ChatApp } from './ChatApp';
@@ -535,6 +536,10 @@ describe('emotikonki', () => {
 describe('zdjęcia', () => {
   const picture = () => new File([new Uint8Array([1, 2, 3])], 'kot.png', { type: 'image/png' });
 
+/** A file that only claims to weigh that much — nobody needs those bytes for real. */
+const oversized = (name: string, type: string, size: number) =>
+  pretendSize(new File([new Uint8Array(4)], name, { type }), size);
+
   it('draws a thumbnail for a picture that came with a message', async () => {
     api.messages.mockResolvedValue(
       page([message(1, { body: '', attachments: [{ id: 5, file_name: 'kot.png', mime: 'image/png', size: 3, created_at: MARK }] })]),
@@ -638,13 +643,11 @@ describe('zdjęcia', () => {
     expect(screen.queryByTestId('pending-pictures')).not.toBeInTheDocument();
   });
 
-  it('stops a picture that is too big before it leaves the browser', async () => {
+  it('stops a file the browser could not shrink even if it tried', async () => {
     renderChat();
     await screen.findByTestId('message-1');
 
-    const huge = new File([new Uint8Array(CHAT_ATTACHMENT_MAX_MB * 1024 * 1024 + 1)], 'olbrzym.png', {
-      type: 'image/png',
-    });
+    const huge = oversized('olbrzym.png', 'image/png', CHAT_PICK_MAX_MB * 1024 * 1024 + 1);
     fireEvent.change(screen.getByLabelText('Wybierz zdjęcie'), { target: { files: [huge] } });
 
     expect(await screen.findByRole('status')).toHaveTextContent('olbrzym.png');
@@ -656,15 +659,56 @@ describe('zdjęcia', () => {
     renderChat();
     await screen.findByTestId('message-1');
 
-    const huge = new File([new Uint8Array(CHAT_ATTACHMENT_MAX_MB * 1024 * 1024 + 1)], 'olbrzym.png', {
-      type: 'image/png',
-    });
+    const huge = oversized('olbrzym.png', 'image/png', CHAT_PICK_MAX_MB * 1024 * 1024 + 1);
     fireEvent.change(screen.getByLabelText('Wybierz zdjęcie'), {
       target: { files: [huge, picture()] },
     });
 
     expect(await screen.findByRole('status')).toHaveTextContent('olbrzym.png');
     expect(within(screen.getByTestId('pending-pictures')).getByRole('img', { name: 'kot.png' })).toBeInTheDocument();
+  });
+
+  it('refuses a GIF over the limit instead of flattening its animation', async () => {
+    renderChat();
+    await screen.findByTestId('message-1');
+
+    const gif = oversized('taniec.gif', 'image/gif', CHAT_ATTACHMENT_MAX_MB * 1024 * 1024 + 1);
+    fireEvent.change(screen.getByLabelText('Wybierz zdjęcie'), { target: { files: [gif] } });
+
+    expect(await screen.findByRole('status')).toHaveTextContent('taniec.gif');
+    expect(screen.queryByTestId('pending-pictures')).not.toBeInTheDocument();
+  });
+
+  it('shrinks a phone photo before a byte of it leaves', async () => {
+    const pipeline = stubImagePipeline({ encodedSize: 320 * 1024 });
+    api.uploadAttachment.mockResolvedValue({
+      id: 11,
+      file_name: 'IMG_0042.jpg',
+      mime: 'image/jpeg',
+      size: 320 * 1024,
+      created_at: MARK,
+    });
+
+    renderChat();
+    await screen.findByTestId('message-1');
+
+    const photo = pretendSize(new File([new Uint8Array(8)], 'IMG_0042.HEIC', { type: 'image/heic' }), 5 * 1024 * 1024);
+    fireEvent.change(screen.getByLabelText('Wybierz zdjęcie'), { target: { files: [photo] } });
+
+    // While the browser is still working, the send button waits: nobody should be
+    // able to push five raw megabytes onto the wire by being faster than the resizer.
+    expect(screen.getByTestId('pending-shrinking')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Wyślij' })).toBeDisabled();
+
+    await waitFor(() => expect(screen.queryByTestId('pending-shrinking')).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'Wyślij' }));
+
+    expect(pipeline.sizes[0][1]).toBe(CHAT_PICTURE_MAX_SIDE);
+    expect(api.uploadAttachment).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ name: 'IMG_0042.jpg', type: 'image/jpeg', size: 320 * 1024 }),
+    );
+    pipeline.restore();
   });
 
   it('shows each picked picture once and forgets only the one taken away', async () => {
@@ -729,5 +773,38 @@ describe('zdjęcia', () => {
     await userEvent.click(within(lightbox).getByRole('button', { name: 'Zamknij' }));
 
     expect(screen.queryByTestId('lightbox')).not.toBeInTheDocument();
+  });
+});
+
+describe('adresy w wiadomości', () => {
+  it('opens an address in a new browser tab', async () => {
+    api.messages.mockResolvedValue(page([message(1, { body: 'sprawdź https://note.wincyj.pl i daj znak' })]));
+
+    renderChat();
+    const link = await screen.findByRole('link', { name: 'https://note.wincyj.pl' });
+
+    expect(link).toHaveAttribute('href', 'https://note.wincyj.pl');
+    // A new tab, and no way back to this window for the page that was opened.
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('gives an address written without a scheme one to travel on', async () => {
+    api.messages.mockResolvedValue(page([message(1, { body: 'www.example.pl' })]));
+
+    renderChat();
+
+    expect(await screen.findByRole('link', { name: 'www.example.pl' })).toHaveAttribute(
+      'href',
+      'https://www.example.pl',
+    );
+  });
+
+  it('leaves words that are not an address alone', async () => {
+    renderChat();
+    const row = await screen.findByTestId('message-1');
+
+    expect(within(row).queryAllByRole('link')).toHaveLength(0);
+    expect(row).toHaveTextContent('wiadomość 1');
   });
 });

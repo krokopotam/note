@@ -204,12 +204,11 @@ export const useChat = create<ChatStore>((set, get) => ({
 
     set({ sending: true, error: null });
     try {
-      // Pictures first: the message names the uploads it carries.
-      const ids: number[] = [];
-      for (const file of files) {
-        const uploaded = await chatApi.uploadAttachment(activeId, file);
-        ids.push(uploaded.id);
-      }
+      // Pictures first: the message names the uploads it carries. They travel
+      // together — four of them one after another is four round trips on a wire
+      // that is already the slowest part of sending.
+      const uploaded = await Promise.all(files.map((file) => chatApi.uploadAttachment(activeId, file)));
+      const ids = uploaded.map((attachment) => attachment.id);
       const message = await chatApi.send(activeId, trimmed, ids);
       set({
         messages: merge(get().messages, [message]),

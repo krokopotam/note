@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { CHAT_ATTACHMENT_MAX_MB, CHAT_ATTACHMENTS_PER_MESSAGE, CHAT_POLL_MS, MESSAGE_EDIT_MINUTES, MESSAGE_MAX_LENGTH } from '@note/shared/manifest';
+import {
+  CHAT_ATTACHMENT_MAX_MB,
+  CHAT_ATTACHMENTS_PER_MESSAGE,
+  CHAT_PICK_MAX_MB,
+  CHAT_POLL_MS,
+  MESSAGE_EDIT_MINUTES,
+  MESSAGE_MAX_LENGTH,
+} from '@note/shared/manifest';
 import { formatCountdown, formatStamp } from '../../shared/format';
 import { RowMenu } from '../../shared/RowMenu';
 import { attachmentUrl } from './chatApi';
 import { EmojiPicker } from './EmojiPicker';
+import { splitLinks } from './links';
+import { formatKilo, shrinkPicture, shouldShrink } from './pictures';
 import { useChat } from './chatStore';
 import { insertAtCaret } from './emoji';
 import { avatarHue, avatarInitial, startsGroup } from './chatView';
@@ -13,6 +22,20 @@ import styles from './ChatApp.module.css';
 
 /** Below this width the list of conversations folds behind a button. */
 const NARROW_QUERY = '(max-width: 620px)';
+
+/** Bytes a single picture may reach on the way to the server. */
+const PICTURE_LIMIT = CHAT_ATTACHMENT_MAX_MB * 1024 * 1024;
+
+/** Bytes a file may have before we will not even try to open it. */
+const PICK_CEILING = CHAT_PICK_MAX_MB * 1024 * 1024;
+
+/**
+ * A file that cannot end up in a message: past the ceiling the browser could not
+ * shrink it anyway, and a picture we do not shrink (an animated GIF) has to fit
+ * the limit as it is.
+ */
+const isBeyondReach = (file: File): boolean =>
+  file.size > PICK_CEILING || (!shouldShrink(file) && file.size > PICTURE_LIMIT);
 
 /**
  * Chat: conversations with other accounts, and the five minutes in which what you
@@ -478,7 +501,7 @@ function MessageRow({
         ) : message.body === '' ? null : (
           <p className={styles.bubble} title={formatStamp(message.created_at)}>
             {grouped && <span className={styles.srOnly}>{message.author_name}</span>}
-            {message.body}
+            <MessageText body={message.body} />
           </p>
         )}
       </div>
@@ -505,12 +528,43 @@ function MessageRow({
   );
 }
 
+/**
+ * The words of a message, with every address in them clickable.
+ *
+ * A link opens a new browser tab: the desktop pretends to be a machine on a desk,
+ * and a person who taps an address expects the browser to open it somewhere else,
+ * not to lose the conversation they were reading.
+ */
+function MessageText({ body }: { body: string }) {
+  return (
+    <>
+      {splitLinks(body).map((segment, index) =>
+        segment.href === null ? (
+          <span key={`text-${index}`}>{segment.text}</span>
+        ) : (
+          <a
+            key={`link-${index}`}
+            className={styles.link}
+            href={segment.href}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {segment.text}
+          </a>
+        ),
+      )}
+    </>
+  );
+}
+
 function Composer({ conversation }: { conversation: Conversation }) {
   const send = useChat((state) => state.send);
   const sending = useChat((state) => state.sending);
   const [draft, setDraft] = useState('');
   const [pictures, setPictures] = useState<Picked[]>([]);
   const picked = useRef(0);
+  /** The shrinking still running for a pending picture, kept by its key. */
+  const jobs = useRef(new Map<number, Promise<File>>());
   const [refused, setRefused] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -539,35 +593,83 @@ function Composer({ conversation }: { conversation: Conversation }) {
   };
 
   /**
-   * What the person picked, kept: pictures only, each within the limit, up to the
-   * number a message can carry. Too big is said out loud and stopped here — a 40 MB
-   * file has no business traveling to the server just to be refused.
+   * What the person picked, kept: pictures only, up to the number a message can
+   * carry. Every one of them goes through the browser's resizer first, so a five
+   * megabyte frame from a phone leaves as a couple of hundred kilobytes — that is
+   * what makes sending feel immediate on a phone uplink.
+   *
+   * Only a picture we cannot shrink (an animated GIF, which a canvas would flatten
+   * to one frame) can be refused before it is even looked at.
    */
   const addPictures = (files: FileList | null) => {
     if (!files) return;
-    const limit = CHAT_ATTACHMENT_MAX_MB * 1024 * 1024;
     const images = [...files].filter((file) => file.type.startsWith('image/'));
-    const tooBig = images.filter((file) => file.size > limit);
+    const tooBig = images.filter(isBeyondReach);
 
     setRefused(
-      tooBig.length > 0
-        ? `${tooBig.map((file) => file.name).join(', ')} — zdjęcie może mieć do ${CHAT_ATTACHMENT_MAX_MB} MB`
-        : null,
+      tooBig.length === 0
+        ? null
+        : tooBig
+            .map((file) =>
+              file.size > PICK_CEILING
+                ? `${file.name} — ${formatKilo(file.size)} to za dużo, nawet dla zmniejszania (do ${CHAT_PICK_MAX_MB} MB)`
+                : `${file.name} — zdjęcie może mieć do ${CHAT_ATTACHMENT_MAX_MB} MB`,
+            )
+            .join('; '),
     );
+
+    const room = Math.max(0, CHAT_ATTACHMENTS_PER_MESSAGE - pictures.length);
+    images
+      .filter((file) => !tooBig.includes(file))
+      .slice(0, room)
+      .forEach(attach);
+  };
+
+  /** One picture onto the shelf, shrunk in the background as we speak. */
+  const attach = (file: File) => {
+    const key = picked.current++;
     setPictures((current) =>
-      [...current, ...images.filter((file) => file.size <= limit).map((file) => ({ key: picked.current++, file }))].slice(
-        0,
-        CHAT_ATTACHMENTS_PER_MESSAGE,
-      ),
+      [...current, { key, file, shrinking: shouldShrink(file) }].slice(0, CHAT_ATTACHMENTS_PER_MESSAGE),
     );
+
+    const job = shrinkPicture(file).then((shrunk) => {
+      setPictures((current) =>
+        current.map((entry) => (entry.key === key ? { ...entry, file: shrunk, shrinking: false } : entry)),
+      );
+      return shrunk;
+    });
+    jobs.current.set(key, job);
+  };
+
+  /**
+   * Pictures in the shape they will be sent in: a file still on the drawing board
+   * is waited for rather than shipped in its raw bytes. A picture that stays over
+   * the limit stops the send — quietly dropping it would not be honest.
+   */
+  const readyPictures = async (): Promise<File[] | null> => {
+    const files: File[] = [];
+    for (const entry of pictures) {
+      const file = await (jobs.current.get(entry.key) ?? Promise.resolve(entry.file));
+      if (file.size > PICTURE_LIMIT) {
+        setRefused(
+          `${file.name} — nawet zmniejszone ma ${formatKilo(file.size)}, a limit to ${CHAT_ATTACHMENT_MAX_MB} MB`,
+        );
+        return null;
+      }
+      files.push(file);
+    }
+    return files;
   };
 
   const submit = async () => {
-    const ok = await send(draft, pictures.map((entry) => entry.file));
+    const files = await readyPictures();
+    if (files === null) return;
+    const ok = await send(draft, files);
     // Only a delivered message empties the field; a failed one keeps text and pictures.
     if (ok) {
       setDraft('');
       setPictures([]);
+      jobs.current.clear();
       setEmojiOpen(false);
     }
   };
@@ -585,12 +687,20 @@ function Composer({ conversation }: { conversation: Conversation }) {
       {pictures.length > 0 && (
         <ul className={styles.pending} data-testid="pending-pictures">
           {pictures.map((entry) => (
-            <li key={entry.key} className={styles.pendingItem}>
+            <li key={entry.key} className={styles.pendingItem} data-busy={entry.shrinking || undefined}>
               <PendingThumb file={entry.file} />
+              {entry.shrinking && (
+                <span className={styles.pendingNote} data-testid="pending-shrinking">
+                  zmniejszam…
+                </span>
+              )}
               <button
                 type="button"
                 aria-label={`Usuń ${entry.file.name}`}
-                onClick={() => setPictures((current) => current.filter((one) => one.key !== entry.key))}
+                onClick={() => {
+                  jobs.current.delete(entry.key);
+                  setPictures((current) => current.filter((one) => one.key !== entry.key));
+                }}
               >
                 ✕
               </button>
@@ -619,7 +729,7 @@ function Composer({ conversation }: { conversation: Conversation }) {
           type="button"
           className={styles.tool}
           aria-label="Dodaj zdjęcie"
-          title={`Zdjęcie do ${CHAT_ATTACHMENT_MAX_MB} MB, maksymalnie ${CHAT_ATTACHMENTS_PER_MESSAGE} na wiadomość`}
+          title={`Zdjęcie do ${CHAT_ATTACHMENT_MAX_MB} MB, maksymalnie ${CHAT_ATTACHMENTS_PER_MESSAGE} na wiadomość. Duże są zmniejszane w przeglądarce.`}
           onClick={() => fileInput.current?.click()}
         >
           <ClipIcon />
@@ -665,7 +775,11 @@ function Composer({ conversation }: { conversation: Conversation }) {
           type="submit"
           className={styles.send}
           aria-label="Wyślij"
-          disabled={sending || (draft.trim() === '' && pictures.length === 0)}
+          disabled={
+            sending ||
+            pictures.some((entry) => entry.shrinking) ||
+            (draft.trim() === '' && pictures.length === 0)
+          }
         >
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
             <path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.3 10l12.6 2-12.6 2 .1 6.4Z" />
@@ -676,10 +790,15 @@ function Composer({ conversation }: { conversation: Conversation }) {
   );
 }
 
-/** A picked file with a number of its own, so removing one leaves the others alone. */
+/**
+ * A picked file with a number of its own, so removing one leaves the others alone.
+ * `shrinking` is the moment between picking and ready: the file is still the raw
+ * one the camera produced, and it would be rude to send that.
+ */
 interface Picked {
   key: number;
   file: File;
+  shrinking: boolean;
 }
 
 /**
