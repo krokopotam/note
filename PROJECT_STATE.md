@@ -659,3 +659,27 @@ Do tego `proxy_request_buffering off`, żeby wolne wrzucanie nie leżało bufore
   5 s po przeczytaniu, bo pulpit pyta własnym rytmem — okno czatu mu o tym nie mówi.
 - Usunięta wiadomość znika bez powrotu (brak kosza), a edytowana nie zachowuje poprzedniej wersji.
   Notatki też nie mają historii — patrz decyzja poniżej.
+
+## Decyzje (Graveyard — pinball w jednym pliku HTML, serwowany obok pulpitu)
+
+- **Jeden plik, zero zależności.** `graveyard-pinball.html` (89 kB) ma własny `<style>` i `<script>`:
+  canvas, Web Audio i `localStorage`. Nie importuje niczego, więc da się go otworzyć z dysku,
+  wysłać mailem i wrzucić na dowolny serwer — dlatego nie jest komponentem Reacta jak pozostałe gry.
+- **Buduje się go razem z frontem, ale osobno od niego żyje.** `deploy/copy-standalone.js` kopiuje
+  plik do `frontend/dist`, a `express.static` oddaje go przed fallbackiem SPA. Nie ma vhosta, nie ma
+  logina, nie ma zapisów w bazie: rekord stołu zna tylko przeglądarka, dokładnie jak w Arkanoidzie.
+- **Fizyka nie ma prawa wypuścić kuli.** Geometria to zamknięte polilieinie (koniec odcinka jest
+  początkiem następnego), a każdy z dziesięciu podkroków kończy się twardym klampem do wnętrza
+  obwodu. Audyt: 75 zrzutów kuli w 75 miejscach stołu — zero klinów, zero ucieczek; 120 s soaku przy
+  realnych wejściach — zero ucieczek.
+- **Półki są zakazane.** Test `polki` wylicza nachylenie każdej krawędzi stołu; poziome dno prosników
+  i prosty bank tarcz zamieniły się w pochylenia, żeby kula zjeżdżała, a nie leżała. Flippery
+  przenoszą na kulę prędkość kątową (`ω × r`), więc czubek wystrzeliwuje ją ~1200 px/s — dawniej
+  znak `ω` był odwrócony i uderzenie miało 200 px/s.
+- **Sterowanie dotykowe liczy palce, nie ekrany.** Każdy dotyk śledzi własny `touch.identifier`:
+  lewa połowa to lewy flipper, prawa to prawy, puszczenie jednego palca nie zwalnia drugiego,
+  `touchcancel` sprząta oba, a `visibilitychange` pauzuje partię. Spacja i strzałki idą w
+  `preventDefault`, więc strona nie skacze podczas gry.
+- **Ekrany są po angielsku, kod po polsku.** Napisy HUD (`SCORE`, `BALL 1/3`, `MULT`, `HIGH`,
+  `NUDGE`, `PAUSE`, `MUTE`, `HOLD TO LAUNCH`, `TILT`, `GAME OVER`) są arcade'owe zgodnie z
+  zamówieniem; identyfikatory i komentarze zostają polskie jak w reszcie repozytorium.

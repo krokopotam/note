@@ -305,6 +305,11 @@ frontend/src/apps/games/<gra>/
   skaluje je pudełkiem planszy (`--ratio: 0.75`), więc palec nigdy nie musi sięgać poza ekran.
   Dotyk strzela sam, `F` dokłada autocel, `P` i `M` to pauza i cisza — guziki obok wyników.
 
+- **Graveyard jest obok, nie w środku.** `graveyard-pinball.html` to samodzielny plik (89 kB,
+  zero zależności) z pinballowym stołem „Nightmare”. Świat 480 × 1080, okno 480 × 760 jadące za
+  kulą, dziesięć podkroków fizyki na klatkę i obrotowe flippery przenoszące prędkość kątową.
+  Skrypt `deploy/copy-standalone.js` dokłada go do `frontend/dist`, więc strona działa też pod
+  `note.wincyj.pl/graveyard-pinball.html` — otwiera się bez logina i bez reszty pulpitu.
 - **Fantazja jest w widoku.** Lot kuli, pękające bąbelki, iskry z band i liczby punktów rysuje
   widok na podstawie tego, co logika zapisała w wyniku strzału (`ShotOutcome` w bąbelkach,
   raport `last` w bilardzie). Animacja nie ma więc własnych stanów do zepsucia i nie zmienia
@@ -349,6 +354,10 @@ odzetnieć dawne notatki bez logowania się "w czyjeś konto".
 Ikona wskazująca na usuniętą aplikację nie wywali pulpitu — dostajesz okno z komunikatem.
 
 ## Wdrożenie
+
+`npm run build` buduje pulpit, a potem `deploy/copy-standalone.js` dokłada samodzielne gry (jeden
+plik HTML) do `frontend/dist` — backend serwuje je jak każdy inny zasób statyczny, więc trafiają
+na serwer razem z resztą frontu i nie potrzebują własnego vhosta.
 
 `deploy/` zawiera jednostkę systemd, vhost nginx i `install.sh`. Podstawowe hasło nginxa
 zostało wyłączone razem z wprowadzeniem kont — bramką jest teraz ekran logowania.
