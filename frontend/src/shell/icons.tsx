@@ -207,6 +207,29 @@ export function GalagaIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function GraveyardIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      {plate()}
+      <rect x="9" y="9" width="30" height="30" rx="3" fill="#0a1620" />
+      {/* Księżyc w nowiu — to on trzyma blask nad całym stołem. */}
+      <circle cx="31" cy="16" r="4.2" fill="#e8f0d8" />
+      <circle cx="29" cy="14.6" r="3.6" fill="#0a1620" />
+      {/* Nagrobek z krzyzem. */}
+      <path d="M14 36.5V23.5a6.4 6.4 0 0 1 12.8 0v13z" fill="#93a7b6" stroke="#25333e" strokeWidth="1.4" />
+      <path d="M20.4 25.6v6.2M17.8 28.2h5.2" stroke="#3a4c5c" strokeWidth="1.7" strokeLinecap="round" />
+      {/* Suchy krzak po prawej — ten sam motyw co w tle planszy. */}
+      <path
+        d="M32.6 36.5v-7m0 2.4 2.8-2.4m-2.8 4.2-2.8-2.6"
+        stroke="#5f7686"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+      <rect x="10" y="36" width="28" height="3.2" rx="1.4" fill="#435665" />
+    </svg>
+  );
+}
+
 export function Billiard2dIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>

@@ -683,3 +683,22 @@ Do tego `proxy_request_buffering off`, żeby wolne wrzucanie nie leżało bufore
 - **Ekrany są po angielsku, kod po polsku.** Napisy HUD (`SCORE`, `BALL 1/3`, `MULT`, `HIGH`,
   `NUDGE`, `PAUSE`, `MUTE`, `HOLD TO LAUNCH`, `TILT`, `GAME OVER`) są arcade'owe zgodnie z
   zamówieniem; identyfikatory i komentarze zostają polskie jak w reszcie repozytorium.
+
+## Decyzje (Graveyard jako aplikacja note — plik HTML w ramce, nie port na Reacta)
+
+- **Gierka jest tym samym plikiem, nie jego kopią.** `GraveyardApp` nie przepisuje stołu na
+  komponent: pobiera `/graveyard-pinball.html` i wstawia go do ramki. Fizyka, HUD i audio są więc
+  dokładnie te same co w pliku otwieranym z dyska — nie ma drugiego źródła prawdy, które by
+  rozjechało przy pierwszej poprawce.
+- **`srcDoc`, nie `src`.** Współdzielony `/etc/nginx/sites-enabled/wincyj-services.conf` dokłada
+  `X-Frame-Options: DENY`, a to blokuje osadzenie nawet tego samego źródła — sprawdzone na
+  produkcji: `src` dostaje „Refused to display", `srcdoc` odpala grę i `localStorage` działa.
+  Nie ruszamy cudzego vhosta dla jednej gierki.
+- **Ramka dostaje fokus po załadowaniu.** Inaczej podwójne kliknięcie w ikonę zostawia klawiaturę
+  na pulpicie i pierwsze sekundy gry są głuche. Pod stopką wisi przypomnienie, a na telefonie
+  stopki nie ma (`@media (hover: none)`), bo tam startuje sam dotyk.
+- **Okno 520 × 780, nie 560 × 900.** Plik skaluje się sam do ramki (480 : 910), więc okno tylko
+  decyduje, jak dużo czerni zostanie po bokach; 900 px nie mieściło się na biurku 900 px razem
+  z paskiem tytułu.
+- **Migracja 018 siada obok pozostałych gierek**, na pierwszym wolnym miejscu w folderze „Gry",
+  tak jak 013/014/016/017 — nowe konto dostaje ją z `GAMES` w manifeście przy zakładaniu pulpitu.

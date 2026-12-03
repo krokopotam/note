@@ -100,6 +100,9 @@ export const GAMES = [
   // Pionowe arcade 3:4. Okno jest wysokie, bo plansza 600x800 skaluje się tylko
   // przez CSS — w oknie 620 px szerokości zostaje jeszcze pasek wyników.
   { id: 'galaga', title: 'Galaga', width: 620, height: 860 },
+  // Stol pinballowy z osobnego pliku HTML. Okno jest wysokie i wąskie, bo plik
+  // sam skaluje stół do rozmiaru ramki — jego proporcja to 480 : 910.
+  { id: 'graveyard', title: 'Graveyard', width: 520, height: 780 },
 ];
 
 /** @param {string} id */

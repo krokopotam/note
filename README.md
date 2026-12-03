@@ -268,8 +268,8 @@ buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RA
 
 ## Gry
 
-Dwanaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
-Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga — plus
+Trzynaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
+Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard — plus
 Hexagon, który grą nie jest: to piaskownica fizyczna (dwadzieścia numerowanych kół w
 obracającym się sześciokącie), bez wyniku i bez końca.
 
@@ -305,11 +305,13 @@ frontend/src/apps/games/<gra>/
   skaluje je pudełkiem planszy (`--ratio: 0.75`), więc palec nigdy nie musi sięgać poza ekran.
   Dotyk strzela sam, `F` dokłada autocel, `P` i `M` to pauza i cisza — guziki obok wyników.
 
-- **Graveyard jest obok, nie w środku.** `graveyard-pinball.html` to samodzielny plik (89 kB,
-  zero zależności) z pinballowym stołem „Nightmare”. Świat 480 × 1080, okno 480 × 760 jadące za
-  kulą, dziesięć podkroków fizyki na klatkę i obrotowe flippery przenoszące prędkość kątową.
-  Skrypt `deploy/copy-standalone.js` dokłada go do `frontend/dist`, więc strona działa też pod
-  `note.wincyj.pl/graveyard-pinball.html` — otwiera się bez logina i bez reszty pulpitu.
+- **Graveyard jest plikiem, okno jest ramką.** `graveyard-pinball.html` (89 kB, zero zależności)
+  to stół pinballowy w stylu „Nightmare”: świat 480 × 1080, okno 480 × 760 jadące za kulą, dziesięć
+  podkroków fizyki na klatkę i obrotowe flippery przenoszące prędkość kątową. Ten sam plik otwiera
+  się z dysku, wisi pod `note.wincyj.pl/graveyard-pinball.html` i stoi w folderze **Gry** jako
+  aplikacja note — okno renderuje ramkę, a ramka dostaje `srcDoc`, bo współdzielony nginx na
+  serwerze dokłada `X-Frame-Options: DENY`, który odcinałby zwykłe `src`. Origin zostaje ta sama,
+  więc rekord stołu przeżywa w `localStorage`.
 - **Fantazja jest w widoku.** Lot kuli, pękające bąbelki, iskry z band i liczby punktów rysuje
   widok na podstawie tego, co logika zapisała w wyniku strzału (`ShotOutcome` w bąbelkach,
   raport `last` w bilardzie). Animacja nie ma więc własnych stanów do zepsucia i nie zmienia
