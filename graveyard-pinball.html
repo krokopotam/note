@@ -1,0 +1,2605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05080c">
+<title>GRAVEYARD — pinball</title>
+<style>
+  /*
+   * GRAVEYARD — pinball w jednym pliku, zero zasobow z zewnatrz.
+   *
+   * Ekran to 480 x 910 pikseli logicznych (150 paska DMD + 760 okna stolu),
+   * skalowany caly do okna przegladarki — wiec fizyka nie zna pojecia DPI.
+   * Zero przewijania, zero podswietlen dotyku, zero pinch-zoomu.
+   */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #05070a;
+    color: #cfe3ee;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+
+  #ramka {
+    display: block;
+    touch-action: none;
+  }
+
+</style>
+</head>
+<body>
+<canvas id="ramka"></canvas>
+<script>
+"use strict";
+
+/* ============================================================================
+ * GRAVEYARD — pinball w stylu Amigi (Nightmare z Pinball Dreams)
+ *
+ * Swiat ma 480 x 1080, okno pokazuje 480 x 760 i jedzie za kula. Fizyka liczy
+ * 10 pod krokow na klatke, a geometria stołu to zamkniete polilinje: kazdy
+ * punkt koncowy odcinka jest dokladnie poczatkiem nastepnego, wiec kula nie ma
+ * pedzy uciec. Na wszelki wypadek jest jeszcze twarde ograniczenie po obwodzie.
+ * ========================================================================== */
+
+/* ---------------------------------- swiat --------------------------------- */
+
+const SW = 480;            // szerokosc swiata stolu
+const SH = 1080;           // wysokosc swiata stolu
+const VW = 480;            // szerokosc okna stołu
+const VH = 760;            // wysokosc okna stolu
+const DMD_H = 150;         // pasek wyswietlacza LED
+const EGW = VW;            // szerokosc okna aplikacji
+const EGH = DMD_H + VH;    // wysokosc okna aplikacji
+
+const R_KULA = 9;          // promien kuli
+const PODKROKI = 10;       // pod kroków fizyki na klatke
+const GRAWITACJA = 1250;   // px/s^2 w dol
+const TARCIE_POW = 0.11;   // tlumienie tarcia o spag (na sekunde)
+const SCIANA_E = 0.5;      // sprzystosc stali
+const MAX_PREDK = 2600;    // limit — przy 10 podkrokach to 4,3 px na podkrok, zadnego przelotu przez sciane
+const KRAWEDZ_R = 5;       // polowa grubosci szyny, po ktorej toczy sie kula
+const GRUBOSC_RAMKI = 2;   // grubosc stali przy obwodzie (liczona od linii polilinii)
+
+// Wewnetrzna stala: sciany pionowe do y=150, powyzej kopula (elipsa).
+const KOPULA_CX = 240, KOPULA_CY = 150, KOPULA_A = 228, KOPULA_B = 140;
+const SCIANA_L = 12, SCIANA_P = 468;
+const PRZEGRODA_X = 430;   // lewa sciana wyrzutni
+const BRAMA_Y = 300;       // gora przegrody — tu kula wpada na gore i nie wraca
+
+/**
+ * Dozwolone polozenie SRODKA kuli dla danego y: [lewo, prawo]. Zgadza sie z
+ * gruboscia szyn narysowanych w Stole, wiec jest sieciabezpieczna, a nie
+ * luiniowa — kula nie wcisnie sie w stali.
+ */
+function granicaObwodu(y) {
+  const wewn = R_KULA + GRUBOSC_RAMKI;
+  if (y >= KOPULA_CY) return [SCIANA_L + wewn, SCIANA_P - wewn];
+  const a = KOPULA_A - wewn;
+  const b = KOPULA_B - wewn;
+  const t = (KOPULA_CY - y) / b;
+  if (t >= 1) return [KOPULA_CX, KOPULA_CX];
+  const pol = a * Math.sqrt(Math.max(0, 1 - t * t));
+  return [KOPULA_CX - pol, KOPULA_CX + pol];
+}
+
+/* -------------------------------- narzedzia ------------------------------- */
+
+const clamp = (w, a, b) => (w < a ? a : w > b ? b : w);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function mulberry32(ziarno) {
+  let a = ziarno >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const losuj = (rng, a, b) => a + (b - a) * rng();
+
+function plotno(w, h) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(h));
+  return c;
+}
+
+function liczba(v) { return Math.round(v).toLocaleString('pl-PL'); }
+
+/* --------------------------------- dzwiek --------------------------------- */
+
+/**
+ * Efekty skladane z oscylatorow i szumu — zadnych plikow audio. Context rodzi
+ * sie uspiony; budzi go pierwsze dotkniecie albo klawisz.
+ */
+class SoundFX {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.szum = null;
+    this.wyciszony = false;
+  }
+
+  budzij() {
+    if (!this.ctx) {
+      const Wezel = window.AudioContext || window.webkitAudioContext;
+      if (!Wezel) return;
+      try {
+        this.ctx = new Wezel();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.wyciszony ? 0 : 0.5;
+        this.master.connect(this.ctx.destination);
+        const dl = Math.floor(this.ctx.sampleRate * 0.7);
+        const bufor = this.ctx.createBuffer(1, dl, this.ctx.sampleRate);
+        const dane = bufor.getChannelData(0);
+        for (let i = 0; i < dl; i += 1) dane[i] = Math.random() * 2 - 1;
+        this.szum = bufor;
+      } catch (e) {
+        this.ctx = null;
+        return;
+      }
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+  }
+
+  get gotowy() { return Boolean(this.ctx) && Boolean(this.master) && !this.wyciszony; }
+
+  przelacz() {
+    this.wyciszony = !this.wyciszony;
+    if (this.master) this.master.gain.value = this.wyciszony ? 0 : 0.5;
+    return this.wyciszony;
+  }
+
+  ton(o) {
+    if (!this.gotowy) return;
+    const ctx = this.ctx;
+    const czas = o.czas || 0.12;
+    const t = ctx.currentTime + (o.opoznienie || 0);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = o.typ || 'sine';
+    osc.frequency.setValueAtTime(Math.max(20, o.f0), t);
+    if (o.f1 && o.f1 !== o.f0) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.f1), t + czas);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(o.glos || 0.25, t + Math.min(0.012, czas * 0.3));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + czas);
+    osc.connect(gain).connect(this.master);
+    osc.start(t);
+    osc.stop(t + czas + 0.03);
+  }
+
+  trzask(o) {
+    if (!this.gotowy) return;
+    const ctx = this.ctx;
+    const czas = o.czas || 0.05;
+    const t = ctx.currentTime + (o.opoznienie || 0);
+    const zrodlo = ctx.createBufferSource();
+    zrodlo.buffer = this.szum;
+    const filtr = ctx.createBiquadFilter();
+    filtr.type = o.filtr || 'bandpass';
+    filtr.frequency.value = o.ciecie || 2400;
+    filtr.Q.value = o.Q === undefined ? 1 : o.Q;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(o.glos || 0.3, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + czas);
+    zrodlo.connect(filtr).connect(gain).connect(this.master);
+    zrodlo.start(t, Math.random() * 0.3);
+    zrodlo.stop(t + czas + 0.03);
+  }
+
+  flipper() {
+    this.trzask({ czas: 0.03, glos: 0.3, ciecie: 2800, Q: 1.4 });
+    this.ton({ typ: 'square', f0: 180, f1: 90, czas: 0.05, glos: 0.12 });
+  }
+
+  zderzenie(sila) {
+    const g = clamp(sila / 900, 0.03, 0.3);
+    this.trzask({ czas: 0.028, glos: g, ciecie: 1500 + sila, Q: 0.9 });
+  }
+
+  zderzenieSciana(sila) {
+    this.trzask({ czas: 0.02, glos: clamp(sila / 1600, 0.02, 0.2), ciecie: 4200, Q: 0.7 });
+  }
+
+  bumper() {
+    this.ton({ typ: 'triangle', f0: 220, f1: 60, czas: 0.16, glos: 0.34 });
+    this.trzask({ czas: 0.06, glos: 0.3, ciecie: 900, filtr: 'lowpass' });
+    this.ton({ typ: 'sawtooth', f0: 760, f1: 320, czas: 0.09, glos: 0.1, opoznienie: 0.01 });
+  }
+
+  prosnik() {
+    this.trzask({ czas: 0.045, glos: 0.34, ciecie: 3200, Q: 2.2 });
+    this.ton({ typ: 'square', f0: 520, f1: 160, czas: 0.07, glos: 0.14 });
+  }
+
+  tarcza() {
+    this.trzask({ czas: 0.03, glos: 0.26, ciecie: 5200, Q: 3 });
+    this.ton({ typ: 'triangle', f0: 1400, f1: 700, czas: 0.06, glos: 0.14 });
+  }
+
+  rollover() {
+    this.ton({ typ: 'triangle', f0: 900, f1: 900, czas: 0.07, glos: 0.16 });
+    this.ton({ typ: 'triangle', f0: 1350, f1: 1350, czas: 0.09, glos: 0.14, opoznienie: 0.06 });
+  }
+
+  dzwon() {
+    this.ton({ typ: 'sine', f0: 660, f1: 660, czas: 0.5, glos: 0.16 });
+    this.ton({ typ: 'sine', f0: 990, f1: 988, czas: 0.7, glos: 0.1, opoznienie: 0.04 });
+    this.ton({ typ: 'sine', f0: 330, f1: 329, czas: 1.1, glos: 0.09, opoznienie: 0.02 });
+  }
+
+  odprowadza() {
+    this.ton({ typ: 'sawtooth', f0: 300, f1: 48, czas: 1.1, glos: 0.2, krzywa: 'exp' });
+    this.ton({ typ: 'sine', f0: 150, f1: 40, czas: 1.4, glos: 0.14, opoznienie: 0.05 });
+    this.trzask({ czas: 0.5, glos: 0.1, ciecie: 420, filtr: 'lowpass', opoznienie: 0.05 });
+  }
+
+  jackpot() {
+    const nuty = [523, 659, 784, 1047, 1319];
+    nuty.forEach((f, i) => {
+      this.ton({ typ: 'square', f0: f, f1: f, czas: 0.14, glos: 0.16, opoznienie: i * 0.07 });
+      this.ton({ typ: 'triangle', f0: f / 2, f1: f / 2, czas: 0.2, glos: 0.1, opoznienie: i * 0.07 });
+    });
+    this.trzask({ czas: 0.4, glos: 0.14, ciecie: 6000, Q: 0.6, opoznienie: 0.34 });
+  }
+
+  tilt() {
+    this.ton({ typ: 'square', f0: 200, f1: 195, czas: 0.22, glos: 0.2 });
+    this.ton({ typ: 'square', f0: 150, f1: 145, czas: 0.26, glos: 0.2, opoznienie: 0.24 });
+  }
+
+  start() {
+    [392, 523, 659].forEach((f, i) => this.ton({ typ: 'triangle', f0: f, f1: f, czas: 0.16, glos: 0.14, opoznienie: i * 0.09 }));
+  }
+
+  wyrzutnia(sila) {
+    this.trzask({ czas: 0.16, glos: clamp(sila, 0.08, 0.34), ciecie: 1200, filtr: 'highpass', Q: 0.6 });
+    this.ton({ typ: 'sawtooth', f0: 110, f1: 40, czas: 0.12, glos: 0.1 });
+  }
+}
+
+/* ============================== FIZYKA I GEOMETRIA ========================= */
+
+/** Odcinek stalowej szyny. `klapa.przepust` = wolny kierunek przez bramke. */
+function odcinek(x1, y1, x2, y2, w) {
+  const o = {
+    x1, y1, x2, y2,
+    e: w && w.e !== undefined ? w.e : SCIANA_E,
+    grubosc: w && w.grubosc ? w.grubosc : KRAWEDZ_R,
+    typ: (w && w.typ) || 'sciana',
+    przepust: null,
+    zapadnieta: false,
+    stan: 1,
+  };
+  if (w && w.klapa) {
+    const dx = x2 - x1; const dy = y2 - y1;
+    const d = Math.hypot(dx, dy) || 1;
+    o.przepust = { x: -dy / d, y: dx / d };
+    if (w.klapa === 'odwrócona') { o.przepust.x *= -1; o.przepust.y *= -1; }
+  }
+  return o;
+}
+
+/** Polilinia w ciag odcinkow — konie kazdego trafia dokladnie w poczatek nastepnego. */
+function polilinia(punkty, w) {
+  const wysz = [];
+  for (let i = 0; i < punkty.length - 1; i += 1) {
+    wysz.push(odcinek(punkty[i][0], punkty[i][1], punkty[i + 1][0], punkty[i + 1][1], w));
+  }
+  return wysz;
+}
+
+/** Punkt na kopuli: kopia elipsy o srodku (KOPULA_CX, KOPULA_CY). */
+function punktKopuły(theta, wA = 0, wB = 0) {
+  return [
+    KOPULA_CX + (KOPULA_A + wA) * Math.cos(theta),
+    KOPULA_CY - (KOPULA_B + wB) * Math.sin(theta),
+  ];
+}
+
+/** Kolko vs odcinek: wypycha, odbija, zwraca sile uderzenia (0 = nic). */
+function trafOdcinek(kula, o) {
+  if (o.zapadnieta) return 0;
+  const dx = o.x2 - o.x1;
+  const dy = o.y2 - o.y1;
+  const l2 = dx * dx + dy * dy || 1e-6;
+  let t = ((kula.x - o.x1) * dx + (kula.y - o.y1) * dy) / l2;
+  t = clamp(t, 0, 1);
+  const px = o.x1 + t * dx;
+  const py = o.y1 + t * dy;
+  let nx = kula.x - px;
+  let ny = kula.y - py;
+  let d = Math.hypot(nx, ny);
+  if (d > R_KULA + o.grubosc) return 0;
+  if (d < 1e-6) {
+    nx = -dy; ny = dx;
+    d = Math.hypot(nx, ny) || 1;
+  }
+  nx /= d; ny /= d;
+
+  // Bramka zwrotna: przepuszcza tylko w jednym kierunku.
+  if (o.przepust) {
+    const v = kula.vx * o.przepust.x + kula.vy * o.przepust.y;
+    if (v > 0) return 0;
+  }
+
+  const glebia = R_KULA + o.grubosc - d;
+  kula.x += nx * glebia;
+  kula.y += ny * glebia;
+
+  const vn = kula.vx * nx + kula.vy * ny;
+  if (vn >= 0) return 0;
+  const sila = -vn;
+  kula.vx -= (1 + o.e) * vn * nx;
+  kula.vy -= (1 + o.e) * vn * ny;
+  // Tarcie styczne — kula nie sciga po szynie w nieskonczonosc.
+  const tx = -ny; const ty = nx;
+  const vt = kula.vx * tx + kula.vy * ty;
+  kula.vx -= vt * 0.06 * tx;
+  kula.vy -= vt * 0.06 * ty;
+  return sila;
+}
+
+/* --------------------------------- kula ----------------------------------- */
+
+class Kula {
+  constructor(x, y, rng) {
+    this.x = x; this.y = y;
+    this.vx = 0; this.vy = 0;
+    this.r = R_KULA;
+    this.wGrze = true;
+    this.slad = [];
+    this.rng = rng || Math.random;
+    this.chwilowa = 0;      // kula z multiballa, nie liczy sie do odprowadzenia
+    this.odKiedy = 0;
+  }
+
+  kopnij(vx, vy) {
+    this.vx += vx; this.vy += vy;
+  }
+
+  predkosc() { return Math.hypot(this.vx, this.vy); }
+
+  sciernPredkosc(dt) {
+    const op = Math.pow(1 - TARCIE_POW, dt);
+    this.vx *= op;
+    this.vy *= op;
+    const v = this.predkosc();
+    if (v > MAX_PREDK) {
+      this.vx *= MAX_PREDK / v;
+      this.vy *= MAX_PREDK / v;
+    }
+  }
+
+  krok(dt) {
+    this.vy += GRAWITACJA * dt;
+    this.sciernPredkosc(dt);
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+  }
+
+  /** Twarda obudowa: kula nie przejdzie stali ani kopuly. Dren tylko na dole. */
+  obudowa() {
+    let otarte = false;
+    const [l, p] = granicaObwodu(this.y);
+    if (this.x < l) { this.x = l; if (this.vx < 0) { this.vx = -this.vx * SCIANA_E; otarte = true; } }
+    if (this.x > p) { this.x = p; if (this.vx > 0) { this.vx = -this.vx * SCIANA_E; otarte = true; } }
+    const gora = KOPULA_CY - (KOPULA_B - GRUBOSC_RAMKI) + R_KULA;
+    if (this.y < gora) { this.y = gora; if (this.vy < 0) { this.vy = -this.vy * SCIANA_E; otarte = true; } }
+    if (this.y > SH + 900) this.y = SH + 900;
+    return otarte;
+  }
+}
+
+/* -------------------------------- flipper --------------------------------- */
+
+class Flipper {
+  constructor(x, y, strona, o) {
+    this.x = x; this.y = y;
+    this.strona = strona;                 // -1 lewy, +1 prawy
+    this.dlugosc = (o && o.dlugosc) || 80;
+    this.promP = 8.5;                     // grubosc przy zawiasie
+    this.promT = 7;                       // grubosc na koncowce
+    this.spocz = 0.62;                    // rad, w dol
+    this.aktyw = -0.47;                   // rad, w gore
+    this.kat = this.spocz;
+    this.omega = 0;
+    this.trzymany = false;
+    this.czasPrzechyłu = 0.075;
+    this.czasPowrotu = 0.115;
+  }
+
+  krok(dt) {
+    const cel = this.trzymany ? this.aktyw : this.spocz;
+    const tempo = this.trzymany ? 1 / this.czasPrzechyłu : 1 / this.czasPowrotu;
+    const poprzednio = this.kat;
+    if (this.kat < cel) this.kat = Math.min(cel, this.kat + tempo * dt * 1.6);
+    else if (this.kat > cel) this.kat = Math.max(cel, this.kat - tempo * dt * 1.6);
+    this.omega = (this.kat - poprzednio) / Math.max(dt, 1e-5);
+  }
+
+  get koniec() {
+    const a = this.strona < 0 ? this.kat : Math.PI - this.kat;
+    return { x: this.x + Math.cos(a) * this.dlugosc, y: this.y + Math.sin(a) * this.dlugosc, kat: a };
+  }
+
+  /** Kapsula obrotowa: przenosi predkosc katowa na kule. */
+  traf(kula) {
+    const k = this.koniec;
+    const dx = k.x - this.x;
+    const dy = k.y - this.y;
+    const l2 = dx * dx + dy * dy || 1e-6;
+    let t = ((kula.x - this.x) * dx + (kula.y - this.y) * dy) / l2;
+    t = clamp(t, 0, 1);
+    const px = this.x + t * dx;
+    const py = this.y + t * dy;
+    let nx = kula.x - px;
+    let ny = kula.y - py;
+    let d = Math.hypot(nx, ny);
+    const prom = lerp(this.promP, this.promT, t);
+    if (d > R_KULA + prom) return 0;
+    if (d < 1e-6) { nx = 0; ny = -1; d = 1; }
+    nx /= d; ny /= d;
+
+    const glebia = R_KULA + prom - d;
+    kula.x += nx * glebia;
+    kula.y += ny * glebia;
+
+    // Predkosc punktu kontaktu = omega x wektor od zawiasu.
+    // Lewy flipper liczy kat wprost, prawy odbity (PI - kat), stad przeciwny zwrot.
+    const rx = px - this.x;
+    const ry = py - this.y;
+    const zwrot = this.strona < 0 ? 1 : -1;
+    const vsx = -this.omega * ry * zwrot;
+    const vsy = this.omega * rx * zwrot;
+    const vn = (kula.vx - vsx) * nx + (kula.vy - vsy) * ny;
+    if (vn >= 0) return 0;
+    const e = 0.36 + 0.34 * t;            // koncowka bije mocniej
+    const wzg = -vn;
+    kula.vx -= (1 + e) * vn * nx;
+    kula.vy -= (1 + e) * vn * ny;
+    // Tarcie: kula chwyta sie flippera i daje sie trzymac.
+    const tx = -ny; const ty = nx;
+    const vt = (kula.vx - vsx) * tx + (kula.vy - vsy) * ty;
+    kula.vx -= vt * 0.22 * tx;
+    kula.vy -= vt * 0.22 * ty;
+    return wzg;
+  }
+}
+
+/* ---------------------------- elementy stolu ------------------------------ */
+
+class PopBumper {
+  constructor(x, y, r) {
+    this.x = x; this.y = y; this.r = r;
+    this.blysk = 0;
+    this.skala = 1;
+    this.tempo = 0;
+  }
+
+  krok(dt) {
+    this.blysk = Math.max(0, this.blysk - dt * 4.4);
+    this.skala = lerp(this.skala, 1, Math.min(1, dt * 9));
+    this.tempo += dt;
+  }
+
+  traf(kula) {
+    let nx = kula.x - this.x;
+    let ny = kula.y - this.y;
+    let d = Math.hypot(nx, ny);
+    if (d > this.r + R_KULA) return false;
+    if (d < 1e-6) { nx = 0; ny = -1; d = 1; }
+    nx /= d; ny /= d;
+    kula.x = this.x + nx * (this.r + R_KULA + 0.4);
+    kula.y = this.y + ny * (this.r + R_KULA + 0.4);
+    const vn = kula.vx * nx + kula.vy * ny;
+    if (vn < 0) {
+      kula.vx -= 1.55 * vn * nx;
+      kula.vy -= 1.55 * vn * ny;
+    }
+    kula.kopnij(nx * 430, ny * 430 - 90);
+    this.blysk = 1;
+    this.skala = 1.32;
+    return true;
+  }
+}
+
+/** Tarcza zrzutna — jedna sciana, ktora znika po trafieniu. */
+class Tarcza {
+  constructor(x1, y1, x2, y2, etykieta) {
+    this.od = { x: x1, y: y1 };
+    this.do = { x: x2, y: y2 };
+    this.et = etykieta;
+    this.stoi = true;
+    this.opadnie = 0;        // 0 = stoi, 1 = lezy
+    this.blysk = 0;
+    this.mx = (x1 + x2) / 2;
+    this.my = (y1 + y2) / 2;
+  }
+
+  krok(dt) {
+    this.blysk = Math.max(0, this.blysk - dt * 3);
+    this.opadnie = this.stoi ? Math.max(0, this.opadnie - dt * 6) : Math.min(1, this.opadnie + dt * 7);
+  }
+
+  uderz() {
+    if (!this.stoi) return false;
+    this.stoi = false;
+    this.blysk = 1;
+    return true;
+  }
+
+  podnies() {
+    this.stoi = true;
+  }
+
+  get szyna() {
+    return {
+      x1: this.od.x, y1: this.od.y, x2: this.do.x, y2: this.do.y,
+      e: 0.42, grubosc: 4, typ: 'tarcza', tarcza: this, zapadnieta: !this.stoi, przepust: null,
+    };
+  }
+}
+
+/** Prosnik — trojkat z jedna krawedzia kopniaca. */
+class Prosnik {
+  constructor(a, b, c, strona) {
+    this.a = a; this.b = b; this.c = c;
+    this.strona = strona;
+    this.blysk = 0;
+    this.chlodzenie = 0;
+    // sciana kopniaca to a-b (przeciwprostokatna), dwie pozostale to prowadnice
+    this.krawedz = odcinek(a.x, a.y, b.x, b.y, { e: 0.42, grubosc: 4, typ: 'prosnik' });
+    this.prowadnice = [
+      odcinek(b.x, b.y, c.x, c.y, { e: 0.3, grubosc: 4, typ: 'prowadnica' }),
+      odcinek(c.x, c.y, a.x, a.y, { e: 0.3, grubosc: 4, typ: 'prowadnica' }),
+    ];
+  }
+
+  krok(dt) {
+    this.blysk = Math.max(0, this.blysk - dt * 5);
+    this.chlodzenie = Math.max(0, this.chlodzenie - dt);
+  }
+
+  traf(kula, sila) {
+    if (this.chlodzenie > 0 || sila < 60) return false;
+    let nx = this.a.x + this.b.x - 2 * this.c.x;
+    let ny = this.a.y + this.b.y - 2 * this.c.y;
+    const d = Math.hypot(nx, ny) || 1;
+    nx /= d; ny /= d;
+    kula.kopnij(nx * 520, ny * 520 - 120);
+    this.blysk = 1;
+    this.chlodzenie = 0.12;
+    return true;
+  }
+}
+
+/** Czujnik przejazdu (rollover / orbita). */
+class Rollover {
+  constructor(x, y, etykieta, r) {
+    this.x = x; this.y = y;
+    this.et = etykieta;
+    this.r = r || 17;
+    this.swieci = false;
+    this.blysk = 0;
+    this.chlodzenie = 0;
+  }
+
+  krok(dt) {
+    this.blysk = Math.max(0, this.blysk - dt * 3.2);
+    this.chlodzenie = Math.max(0, this.chlodzenie - dt);
+  }
+
+  traf(kula) {
+    if (this.chlodzenie > 0) return false;
+    if (Math.hypot(kula.x - this.x, kula.y - this.y) > this.r) return false;
+    this.chlodzenie = 0.55;
+    this.blysk = 1;
+    return true;
+  }
+}
+
+/** Wyrzutnia — splaszczana sprezyne, puszczona wystrzeli kule. */
+class Wyrzutnia {
+  constructor() {
+    this.x = PRZEGRODA_X + 19;
+    this.spoczynek = 1032;
+    this.y = this.spoczynek;
+    this.docisk = 0;         // 0..1
+    this.trzymany = false;
+    this.odjazd = 0;
+  }
+
+  krok(dt, kulaW) {
+    if (this.trzymany) this.docisk = Math.min(1, this.docisk + dt * 0.95);
+    else if (this.docisk > 0) this.docisk = Math.max(0, this.docisk - dt * 4);
+    this.odjazd = this.docisk * 46;
+    this.y = this.spoczynek + this.odjazd * 0.34;
+    void kulaW;
+  }
+
+  sciana() {
+    return { x1: this.x - 17, y1: this.y, x2: this.x + 17, y2: this.y, e: 0.06, grubosc: 6, typ: 'wyrzutnia', przepust: null };
+  }
+
+  wypusc() {
+    const siła = this.docisk;
+    this.docisk = 0;
+    this.odjazd = 0;
+    return 620 + siła * 1080;
+  }
+}
+
+/* --------------------------------- stół ----------------------------------- */
+
+const SZER_TARCZY = 40;
+
+class Stół {
+  constructor(gra) {
+    this.gra = gra;
+    this.ściany = [];
+    this.bumpery = [];
+    this.tarcze = [];
+    this.tarczeRIP = [];
+    this.prosniki = [];
+    this.rollovery = [];
+    this.orbity = [];
+    this.lampy = [];          // dekoracyjne swiatelki na spagu
+    this.flippery = [];
+    this.wyrzutnia = new Wyrzutnia();
+    this.zbuduj();
+  }
+
+  /* ---- geometria: same zamkniete polilinije, zero przerw miedzy punktami --- */
+  zbuduj() {
+    const kopula = [];
+    const N = 46;
+    for (let i = 0; i <= N; i += 1) kopula.push(punktKopuły(Math.PI * (1 - i / N)));
+
+    // Obwod: lewa sciana -> kopula -> prawa sciana. Punkty styku sa wspólne.
+    this.ściany.push(...polilinia(
+      [[SCIANA_L, SH], [SCIANA_L, KOPULA_CY], ...kopula, [SCIANA_P, KOPULA_CY], [SCIANA_P, SH]],
+      { e: 0.5, grubosc: GRUBOSC_RAMKI },
+    ));
+
+    // Przegroda wyrzutni + klapa zwrotna (wpuszcza na gore, nie puszczaz w dol).
+    this.ściany.push(...polilinia([[PRZEGRODA_X, SH], [PRZEGRODA_X, BRAMA_Y]], { e: 0.44, grubosc: GRUBOSC_RAMKI }));
+    this.ściany.push(odcinek(SCIANA_P - 2, 234, PRZEGRODA_X, BRAMA_Y, { klapa: true, e: 0.3, grubosc: 4, typ: 'brama' }));
+
+    // Grzebien gornych torow D-I-E: zeby wisi z kopuli, przerwy miedzy nimi to tory.
+    const zeby = [108, 168, 228, 288];
+    for (const x of zeby) {
+      const yKopuły = KOPULA_CY - KOPULA_B * Math.sqrt(Math.max(0, 1 - ((x - KOPULA_CX) / KOPULA_A) ** 2));
+      this.ściany.push(...polilinia([[x, yKopuły], [x, 152]], { e: 0.42, grubosc: 4 }));
+    }
+
+    /* Doly: dluga prowadnica do drenu (outlane) i szyna do flippera (inlane).
+     * Przerwa miedzy prowadnica a prosnikiem jest wieksza niz srednica kuli,
+     * wiec kula nie ma gdzie usiasc na dwóch stykach naraz — patrz test
+     * „gklijow": od naroznika (104,878) do linii prowadnicy jest 40 px. */
+    this.ściany.push(...polilinia([[SCIANA_L, 762], [72, 906], [108, 1032]], { e: 0.42, grubosc: 4 }));
+    this.ściany.push(...polilinia([[128, 884], [150, 944]], { e: 0.34, grubosc: 4 }));
+    // Prawy dol: lustrzany, ale startuje od przegrody, nie od sciany (wyrzutnia!).
+    this.ściany.push(...polilinia([[PRZEGRODA_X, 762], [408, 906], [372, 1032]], { e: 0.42, grubosc: 4 }));
+    this.ściany.push(...polilinia([[352, 884], [330, 944]], { e: 0.34, grubosc: 4 }));
+
+    /* ---- bumpery ---- */
+    this.bumpery.push(new PopBumper(146, 452, 25));
+    this.bumpery.push(new PopBumper(252, 414, 27));
+    this.bumpery.push(new PopBumper(338, 476, 24));
+
+    /* ---- bank 5 tarcz zrzutnych (lewy) ---- */
+    // bank lekko pochylony — kula zjedze po nim na prawa i spada, nie lezy na plaskim
+    for (let i = 0; i < 5; i += 1) {
+      const x = 44 + i * SZER_TARCZY;
+      const y = 544 + i * 6.4;
+      this.tarcze.push(new Tarcza(x, y, x + SZER_TARCZY, y + 6.4, ['VIII', 'IX', 'X', 'XI', 'XII'][i]));
+    }
+
+    /* ---- drabinka R-I-P (prawy) ---- */
+    this.tarczeRIP.push(new Tarcza(400, 600, 424, 628, 'R'));
+    this.tarczeRIP.push(new Tarcza(400, 668, 424, 696, 'I'));
+    this.tarczeRIP.push(new Tarcza(400, 736, 424, 764, 'P'));
+
+    /* ---- prosniki ---- */
+    this.prosniki.push(new Prosnik({ x: 104, y: 790 }, { x: 152, y: 880 }, { x: 100, y: 904 }, -1));
+    this.prosniki.push(new Prosnik({ x: 376, y: 790 }, { x: 328, y: 880 }, { x: 380, y: 904 }, 1));
+
+    /* ---- rollovery D-I-E w torach ---- */
+    this.rollovery.push(new Rollover(138, 122, 'D'));
+    this.rollovery.push(new Rollover(198, 122, 'I'));
+    this.rollovery.push(new Rollover(258, 122, 'E'));
+    // ten sam list liczy sie raz na sekunde — gorny i dolny czujnik to jedna brama
+    this.rollovery.push(new Rollover(138, 206, 'D', 19));
+    this.rollovery.push(new Rollover(198, 206, 'I', 19));
+    this.rollovery.push(new Rollover(258, 206, 'E', 19));
+
+    /* ---- orbity (rampa druciana po bokach) ---- */
+    this.orbity.push(new Rollover(34, 540, 'L1', 18));
+    this.orbity.push(new Rollover(40, 660, 'L2', 18));
+    this.orbity.push(new Rollover(406, 540, 'R1', 18));
+    this.orbity.push(new Rollover(400, 660, 'R2', 18));
+
+    /* ---- swiatelki bonusowe (dekoracja, zapalaja sie w trakcie gry) ---- */
+    const poPrawej = [['250K', 372, 300], ['500K', 388, 356], ['750K', 396, 412], ['1M', 400, 468]];
+    const poLewej = [['EXTRA HOUR', 74, 300], ['SCORE BONUS', 66, 356], ['HOLD BONUS', 62, 412], ['EXTRA BALL', 66, 468]];
+    poPrawej.forEach((l, i) => this.lampy.push({ et: l[0], x: l[1], y: l[2], prostokat: true, swieci: false, r: 0, i }));
+    poLewej.forEach((l, i) => this.lampy.push({ et: l[0], x: l[1], y: l[2], prostokat: true, swieci: false, r: 0, i: i + 4 }));
+
+    /* ---- flippery ---- */
+    this.flippery.push(new Flipper(150, 946, -1, { dlugosc: 82 }));
+    this.flippery.push(new Flipper(330, 946, 1, { dlugosc: 82 }));
+  }
+
+  get scianyZElementami() {
+    const lista = this.ściany.slice();
+    for (const t of this.tarcze.concat(this.tarczeRIP)) lista.push(t.szyna);
+    for (const p of this.prosniki) {
+      lista.push(p.krawedz);
+      lista.push(...p.prowadnice);
+    }
+    lista.push(this.wyrzutnia.sciana());
+    return lista;
+  }
+
+  krok(dt) {
+    for (const b of this.bumpery) b.krok(dt);
+    for (const t of this.tarcze.concat(this.tarczeRIP)) t.krok(dt);
+    for (const p of this.prosniki) p.krok(dt);
+    for (const r of this.rollovery.concat(this.orbity)) r.krok(dt);
+    for (const f of this.flippery) f.krok(dt);
+    this.wyrzutnia.krok(dt);
+  }
+
+  /** Kolizje jednej kuli w jednym pod kroku. Zwraca 'dren', jesli kula zniknela. */
+  kolizje(kula, h, gra) {
+    const sciany = this.scianyZElementami;
+    for (let i = 0; i < sciany.length; i += 1) {
+      const o = sciany[i];
+      const przed = kula.predkosc();
+      const sila = trafOdcinek(kula, o);
+      if (this.logKolizji && sila > 0) {
+        this.logKolizji.push({ i, typ: o.typ, sila: Math.round(sila), strata: Math.round(przed - kula.predkosc()), x: Math.round(kula.x), y: Math.round(kula.y) });
+      }
+      if (sila > 24) {
+        if (o.tarcza) {
+          if (o.tarcza.uderz()) gra.tarczaTrafiona(o.tarcza);
+        } else if (o.typ === 'prosnik') {
+          for (const p of this.prosniki) if (p.krawedz === o && p.traf(kula, sila)) gra.prosnikTrafiony(p, kula);
+        } else {
+          gra.dzwiek('zderzenieSciana', sila);
+        }
+      } else if (sila > 0 && o.tarcza && o.tarcza.stoi) {
+        if (o.tarcza.uderz()) gra.tarczaTrafiona(o.tarcza);
+      }
+    }
+
+    for (const b of this.bumpery) {
+      if (b.traf(kula)) gra.bumperTrafiony(b, kula);
+    }
+
+    for (const f of this.flippery) {
+      const sila = f.traf(kula);
+      if (sila > 30) gra.flipperTrafiony(f, sila);
+    }
+
+    for (const r of this.rollovery) {
+      if (r.traf(kula)) gra.rolloverTrafiony(r);
+    }
+    for (const o of this.orbity) {
+      if (o.traf(kula)) gra.orbitTrafiony(o);
+    }
+
+    kula.obudowa();
+
+    if (kula.y > SH + 26) return 'dren';
+    void h;
+    return null;
+  }
+
+  /* ---- pomocnicze dla gry ---- */
+
+  bankLewySta() { return this.tarcze.filter((t) => t.stoi).length; }
+
+  bankRIPZaliczone() { return this.tarczeRIP.filter((t) => !t.stoi).length; }
+
+  podnieśBanki() { this.tarcze.forEach((t) => t.podnies()); }
+
+  resetRIP() { this.tarczeRIP.forEach((t) => t.podnies()); }
+
+  /** Miejsce, w ktorym pojawia sie kula po starcie / zapisie. */
+  static pozycjaWyrzutni() { return { x: PRZEGRODA_X + 19, y: 1018 }; }
+}
+
+/* ---------------------------- czastki i pierścienie ----------------------- */
+
+class Cząstka {
+  constructor(x, y, vx, vy, życie, kolor, rozmiar) {
+    this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+    this.życie = życie; this.max = życie;
+    this.kolor = kolor; this.r = rozmiar;
+  }
+  krok(dt) {
+    this.vy += 620 * dt;
+    this.vx *= 0.985; this.vy *= 0.985;
+    this.x += this.vx * dt; this.y += this.vy * dt;
+    this.życie -= dt;
+    return this.życie > 0;
+  }
+}
+
+class Pierścień {
+  constructor(x, y, maxR, kolor, szerokość) {
+    this.x = x; this.y = y; this.r = 4; this.maxR = maxR;
+    this.kolor = kolor; this.życie = 1; this.szer = szerokość || 3;
+  }
+  krok(dt) {
+    this.r += (this.maxR - this.r) * Math.min(1, dt * 9);
+    this.życie -= dt * 2.6;
+    return this.życie > 0;
+  }
+}
+
+/* --------------------------------- DMD ------------------------------------ */
+
+/**
+ * Wyswietlacz kropekowy w stylu Amigi: tekst idzie do malej buforowej siatki,
+ * potem kazwe zapalona piksel staje sie bursztynowa kropka z bloomem.
+ */
+class DMD {
+  constructor(szer, wys) {
+    this.szer = szer; this.wys = wys;
+    this.oczko = 6;
+    this.probka = 3;                                  // ile pikselow mini na jedno oczko
+    this.kx = Math.floor(szer / this.oczko);
+    this.ky = Math.floor(wys / this.oczko);
+    this.mini = plotno(this.kx * this.probka, this.ky * this.probka);
+    this.mctx = this.mini.getContext('2d', { willReadFrequently: true });
+  }
+
+  /** @param {Array} napisy  {tekst, x, y, rozmiar, jasne} — wspolrzedne i rozmiar w PIKSELACH MINI */
+  rysuj(ctx, ox, oy, napisy) {
+    const m = this.mctx;
+    const sk = this.probka;
+    m.clearRect(0, 0, this.mini.width, this.mini.height);
+    m.fillStyle = '#fff';
+    m.textBaseline = 'top';
+    m.textAlign = 'left';
+    for (const n of napisy) {
+      if (!n.tekst) continue;
+      m.globalAlpha = n.jasne === undefined ? 1 : n.jasne;
+      m.font = `bold ${n.rozmiar || 15}px ui-monospace, monospace`;
+      m.fillText(String(n.tekst), n.x * sk, n.y * sk);
+    }
+    m.globalAlpha = 1;
+
+    let dane;
+    try {
+      dane = m.getImageData(0, 0, this.mini.width, this.mini.height).data;
+    } catch (e) {
+      return;
+    }
+    const p = this.probka;
+    for (let y = 0; y < this.ky; y += 1) {
+      for (let x = 0; x < this.kx; x += 1) {
+        let suma = 0;
+        for (let dy = 0; dy < p; dy += 1) {
+          const w = ((y * p + dy) * this.mini.width + x * p) * 4 + 3;
+          for (let dx = 0; dx < p; dx += 1) suma += dane[w + dx * 4];
+        }
+        const a = suma / (p * p);
+        if (a < 30) continue;
+        const v = clamp(a / 255, 0.28, 1);
+        const px = ox + x * this.oczko;
+        const py = oy + y * this.oczko;
+        // poświata + rdzeń: dwa prostokąty, więc kropka zostaje ostra przy każdej skali
+        ctx.fillStyle = 'rgba(255,132,20,' + (0.30 * v).toFixed(3) + ')';
+        ctx.fillRect(px, py, this.oczko, this.oczko);
+        ctx.fillStyle = 'rgba(255,206,104,' + v.toFixed(3) + ')';
+        ctx.fillRect(px + 1.7, py + 1.7, this.oczko - 3.4, this.oczko - 3.4);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ------------------------------ rysunek stolu ----------------------------- */
+
+const KOLORY = {
+  tloGora: '#173a4a',
+  tloDol: '#0e2836',
+  stali: '#6c7d8c',
+  stalCiemna: '#3b4854',
+  nit: '#232d36',
+  mietowa: '#68b88a',
+  bursztyn: '#ffb43c',
+  krew: '#b8232b',
+  kosciel: '#08131c',
+  ksiezyc: '#dfe9e2',
+  mgla: 'rgba(150, 200, 210, 0.10)',
+};
+
+/** Pozycje amberowych pol w dwoch kolumnach — zapalaja sie w trakcie gry. */
+const WSTAWKI = [];
+for (let i = 0; i < 5; i += 1) {
+  const t = i / 4;
+  WSTAWKI.push({ x: 176 - 26 * Math.sin(t * 1.5), y: 306 + i * 46, et: ['VIII', 'IX', 'X', 'XI', 'XII'][i] });
+  WSTAWKI.push({ x: 304 + 26 * Math.sin(t * 1.5), y: 306 + i * 46, et: ['VII', 'VI', 'V', 'IV', 'III'][i] });
+}
+
+class Art {
+  /** Rysuje cala statyczna dekoracje raz, do plotna 480 x 1080. */
+  static tlo() {
+    const c = plotno(SW, SH);
+    const g = c.getContext('2d');
+
+    // spag: gradient + amigowy dither
+    const grd = g.createLinearGradient(0, 0, 0, SH);
+    grd.addColorStop(0, KOLORY.tloGora);
+    grd.addColorStop(0.55, '#12303f');
+    grd.addColorStop(1, KOLORY.tloDol);
+    g.fillStyle = grd;
+    g.fillRect(0, 0, SW, SH);
+
+    g.globalAlpha = 0.05;
+    g.fillStyle = '#000';
+    for (let y = 0; y < SH; y += 4) {
+      for (let x = (y / 4) % 2 ? 0 : 2; x < SW; x += 4) g.fillRect(x, y, 2, 2);
+    }
+    g.globalAlpha = 1;
+
+    Art.dol(g);
+    Art.srodek(g);
+    Art.gora(g);
+    Art.scianyStali(g);
+    return c;
+  }
+
+  /* --- ramka ze stali z nitami --- */
+  static scianyStali(g) {
+    g.save();
+    g.lineWidth = 12;
+    g.strokeStyle = KOLORY.stali;
+    g.beginPath();
+    g.moveTo(SCIANA_L - 6, SH);
+    g.lineTo(SCIANA_L - 6, KOPULA_CY);
+    g.ellipse(KOPULA_CX, KOPULA_CY, KOPULA_A + 6, KOPULA_B + 6, 0, Math.PI, 0, false);
+    g.lineTo(SCIANA_P + 6, SH);
+    g.stroke();
+
+    // szczotkowana stala: cienkie pasy
+    g.save();
+    g.globalAlpha = 0.22;
+    g.strokeStyle = '#aebdc9';
+    g.lineWidth = 1;
+    for (let i = 0; i < 40; i += 1) {
+      const y = (i * 29) % SH;
+      g.beginPath(); g.moveTo(1, y); g.lineTo(6, y + 6); g.stroke();
+      g.beginPath(); g.moveTo(SW - 6, y + 12); g.lineTo(SW - 1, y + 18); g.stroke();
+    }
+    g.restore();
+
+    // nity
+    g.fillStyle = KOLORY.nit;
+    for (let y = 40; y < SH - 20; y += 46) {
+      for (const x of [6, SCIANA_P + 6]) {
+        g.beginPath(); g.arc(x, y, 3.1, 0, 7); g.fill();
+        g.fillStyle = 'rgba(210,225,235,0.5)';
+        g.beginPath(); g.arc(x - 0.9, y - 0.9, 1.1, 0, 7); g.fill();
+        g.fillStyle = KOLORY.nit;
+      }
+    }
+    for (let i = 2; i <= 44; i += 3) {
+      const p = punktKopuły(Math.PI * (1 - i / 46), 6, 6);
+      g.fillStyle = KOLORY.nit;
+      g.beginPath(); g.arc(p[0], p[1], 3, 0, 7); g.fill();
+      g.fillStyle = 'rgba(210,225,235,0.45)';
+      g.beginPath(); g.arc(p[0] - 0.8, p[1] - 0.8, 1, 0, 7); g.fill();
+    }
+
+    // cieien wewnatrz ramki
+    g.lineWidth = 3;
+    g.strokeStyle = 'rgba(0,0,0,0.55)';
+    g.beginPath();
+    g.moveTo(SCIANA_L + 1.5, SH);
+    g.lineTo(SCIANA_L + 1.5, KOPULA_CY);
+    g.ellipse(KOPULA_CX, KOPULA_CY, KOPULA_A - 1.5, KOPULA_B - 1.5, 0, Math.PI, 0, false);
+    g.lineTo(SCIANA_P - 1.5, SH);
+    g.stroke();
+    g.restore();
+
+    // przegroda wyrzutni
+    g.save();
+    g.strokeStyle = KOLORY.stali;
+    g.lineWidth = 7;
+    g.beginPath(); g.moveTo(PRZEGRODA_X, SH); g.lineTo(PRZEGRODA_X, BRAMA_Y); g.stroke();
+    g.strokeStyle = 'rgba(200,215,225,0.35)';
+    g.lineWidth = 1.4;
+    g.beginPath(); g.moveTo(PRZEGRODA_X - 2.4, SH); g.lineTo(PRZEGRODA_X - 2.4, BRAMA_Y + 4); g.stroke();
+    g.fillStyle = KOLORY.nit;
+    for (let y = BRAMA_Y + 40; y < SH - 20; y += 54) {
+      g.beginPath(); g.arc(PRZEGRODA_X, y, 2.6, 0, 7); g.fill();
+    }
+    g.restore();
+  }
+
+  /* --- dól: kosciol, groby, drzewa, ksiezyc, mgla --- */
+  static dol(g) {
+    g.save();
+    g.beginPath(); g.rect(0, 560, SW, 520); g.clip();
+
+    // ksiezyc
+    const kx = 240, ky = 636, kr = 46;
+    const halo = g.createRadialGradient(kx, ky, kr * 0.4, kx, ky, kr * 3.1);
+    halo.addColorStop(0, 'rgba(210,230,235,0.30)');
+    halo.addColorStop(1, 'rgba(210,230,235,0)');
+    g.fillStyle = halo;
+    g.beginPath(); g.arc(kx, ky, kr * 3.1, 0, 7); g.fill();
+    g.fillStyle = KOLORY.ksiezyc;
+    g.beginPath(); g.arc(kx, ky, kr, 0, 7); g.fill();
+    g.fillStyle = 'rgba(120,140,145,0.35)';
+    [[-16, -10, 9], [8, 6, 12], [18, -16, 6], [-6, 20, 7], [-24, 12, 5]].forEach(([dx, dy, r]) => {
+      g.beginPath(); g.arc(kx + dx, ky + dy, r, 0, 7); g.fill();
+    });
+
+    // kosciol — sylwetka
+    g.fillStyle = KOLORY.kosciel;
+    g.beginPath();
+    g.moveTo(150, 742); g.lineTo(150, 686); g.lineTo(168, 686); g.lineTo(168, 662);
+    g.lineTo(178, 662); g.lineTo(178, 620); g.lineTo(186, 596); g.lineTo(194, 620);
+    g.lineTo(194, 662); g.lineTo(204, 662); g.lineTo(204, 686); g.lineTo(300, 686);
+    g.lineTo(300, 660); g.lineTo(310, 660); g.lineTo(310, 636); g.lineTo(322, 660);
+    g.lineTo(322, 700); g.lineTo(336, 700); g.lineTo(336, 742);
+    g.closePath(); g.fill();
+    // okna kosciola
+    g.fillStyle = 'rgba(255,178,60,0.55)';
+    [[176, 640, 6, 14], [188, 640, 6, 14], [214, 704, 7, 16], [232, 704, 7, 16], [250, 704, 7, 16], [268, 704, 7, 16]].forEach(([x, y, w, h]) => {
+      g.beginPath();
+      g.moveTo(x, y + h); g.lineTo(x, y + w / 2); g.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0); g.lineTo(x + w, y + h);
+      g.closePath(); g.fill();
+    });
+    // krzyz na wiezy
+    g.strokeStyle = KOLORY.kosciel; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(186, 596); g.lineTo(186, 576); g.moveTo(179, 583); g.lineTo(193, 583); g.stroke();
+
+    // drzewa
+    Art.drzewo(g, 58, 762, 1.05, -1);
+    Art.drzewo(g, 420, 776, 0.9, 1);
+
+    // plyty nagrobne
+    Art.grob(g, 96, 800, 26, 40, -0.12, 'RIP');
+    Art.grob(g, 150, 812, 20, 30, 0.16, null);
+    Art.grob(g, 300, 806, 24, 36, -0.2, 'RIP');
+    Art.grob(g, 356, 816, 18, 26, 0.1, null);
+    Art.grob(g, 246, 826, 22, 28, 0.06, null);
+
+    // mgla
+    for (let i = 0; i < 9; i += 1) {
+      const y = 690 + i * 26;
+      const w = 120 + ((i * 71) % 160);
+      const x = 40 + ((i * 137) % 300);
+      g.fillStyle = KOLORY.mgla;
+      g.beginPath();
+      g.ellipse(x, y, w, 13 + (i % 3) * 4, 0, 0, 7);
+      g.fill();
+    }
+    g.restore();
+  }
+
+  static drzewo(g, x, y, s, str) {
+    g.save();
+    g.translate(x, y);
+    g.scale(str * s, s);
+    g.strokeStyle = '#0a1a24';
+    g.lineCap = 'round';
+    const gal = (x0, y0, kat, len, grub, gl) => {
+      if (gl > 4 || len < 5) return;
+      const x1 = x0 + Math.cos(kat) * len;
+      const y1 = y0 + Math.sin(kat) * len;
+      g.lineWidth = grub;
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      gal(x1, y1, kat - 0.5, len * 0.72, grub * 0.62, gl + 1);
+      gal(x1, y1, kat + 0.42, len * 0.66, grub * 0.6, gl + 1);
+      if (gl < 2) gal(x1, y1, kat + 1.1, len * 0.5, grub * 0.5, gl + 2);
+    };
+    gal(0, 0, -Math.PI / 2, 46, 8, 0);
+    g.restore();
+  }
+
+  static grob(g, x, y, w, h, kat, napis) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(kat);
+    g.fillStyle = '#16293a';
+    g.beginPath();
+    g.moveTo(-w / 2, 0);
+    g.lineTo(-w / 2, -h + w / 2);
+    g.arc(0, -h + w / 2, w / 2, Math.PI, 0);
+    g.lineTo(w / 2, 0);
+    g.closePath();
+    g.fill();
+    g.fillStyle = 'rgba(180,205,220,0.13)';
+    g.fillRect(-w / 2, -h + w / 2, 3, h - w / 2);
+    if (napis) {
+      g.fillStyle = 'rgba(190,215,225,0.35)';
+      g.font = 'bold 9px ui-monospace, monospace';
+      g.textAlign = 'center';
+      g.fillText(napis, 0, -h * 0.45);
+    }
+    g.restore();
+  }
+
+  /* --- srodek: tytul, kolumny insertow, lampy bonusowe --- */
+  static srodek(g) {
+    g.save();
+    g.textAlign = 'center';
+    // tytul GRAVEYARD — gotycki, crimson z obwodka
+    const tytul = (x, y, skal, kolor, line) => {
+      g.save();
+      g.translate(x, y);
+      g.scale(1, skal);
+      g.font = 'bold 34px ui-monospace, monospace';
+      g.lineWidth = line;
+      g.strokeStyle = '#3a0a10';
+      g.strokeText('GRAVEYARD', 0, 0);
+      g.fillStyle = kolor;
+      g.fillText('GRAVEYARD', 0, 0);
+      g.restore();
+    };
+    tytul(240, 552, 1.24, KOLORY.krew, 7);
+    g.save();
+    g.globalAlpha = 0.5;
+    tytul(240, 549, 1.24, '#e8536a', 1);
+    g.restore();
+
+    // kolumny insertow z cyframi rzymskimi
+    for (const w of WSTAWKI) {
+      g.fillStyle = '#20140a';
+      g.beginPath(); g.arc(w.x, w.y, 13, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(255,180,60,0.28)';
+      g.lineWidth = 1.6;
+      g.beginPath(); g.arc(w.x, w.y, 13, 0, 7); g.stroke();
+      g.fillStyle = 'rgba(255,190,90,0.42)';
+      g.font = 'bold 8px ui-monospace, monospace';
+      g.fillText(w.et, w.x, w.y + 24);
+    }
+
+    // lampy prostokatne bonusowe
+    for (const l of Art.LAMPY) {
+      g.fillStyle = '#2a0b10';
+      Art.roundRect(g, l.x - 30, l.y - 9, 60, 18, 4);
+      g.fill();
+      g.strokeStyle = 'rgba(220,60,70,0.35)';
+      g.lineWidth = 1.4;
+      Art.roundRect(g, l.x - 30, l.y - 9, 60, 18, 4);
+      g.stroke();
+      g.fillStyle = 'rgba(240,120,130,0.5)';
+      g.font = `bold ${l.et.length > 7 ? 7 : 9}px ui-monospace, monospace`;
+      g.fillText(l.et, l.x, l.y + 3);
+    }
+    g.restore();
+  }
+
+  /* --- gora: bumpery, pajeczyna, rampy druciane, tory --- */
+  static gora(g) {
+    g.save();
+
+    // krwawy ochlapy pod bumperami
+    Art.rozprysk(g, 245, 452, 132, 96);
+
+    // rampy druciane (orbity) po bokach
+    Art.rampa(g, [[26, 402], [22, 560], [34, 700], [58, 790]], -1);
+    Art.rampa(g, [[454, 402], [458, 540], [440, 690], [418, 786]], 1);
+    // rampa po wewnetrznej stronie — druga szyna
+    Art.rampa(g, [[52, 410], [48, 556], [58, 686], [78, 772]], -1);
+    Art.rampa(g, [[428, 410], [432, 536], [416, 676], [396, 762]], 1);
+
+    // pajeczyna w lewym gornym rogu
+    Art.pajeczyna(g, 30, 176, 92);
+
+    // tor wyrzutni
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.fillRect(PRZEGRODA_X + 3, BRAMA_Y, SCIANA_P - PRZEGRODA_X - 5, SH - BRAMA_Y);
+    g.strokeStyle = 'rgba(104,184,138,0.35)';
+    g.lineWidth = 2;
+    g.setLineDash([8, 10]);
+    g.beginPath(); g.moveTo(PRZEGRODA_X + 19, 1010); g.lineTo(PRZEGRODA_X + 19, 380); g.stroke();
+    g.setLineDash([]);
+
+    // zielone tory dojsciowa do flipperow (inlane)
+    g.strokeStyle = 'rgba(104,184,138,0.5)';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(132, 900); g.lineTo(154, 934);
+    g.moveTo(348, 900); g.lineTo(326, 934);
+    g.stroke();
+    g.fillStyle = 'rgba(104,184,138,0.5)';
+    Art.strzalka(g, 150, 928, -0.5);
+    Art.strzalka(g, 330, 928, 0.5);
+
+    // opisy D I E nad torami
+    g.textAlign = 'center';
+    g.font = 'bold 15px ui-monospace, monospace';
+    ['D', 'I', 'E'].forEach((e, i) => {
+      g.fillStyle = 'rgba(255,190,90,0.4)';
+      g.fillText(e, 138 + i * 60, 172);
+    });
+
+    g.restore();
+  }
+
+  static rozprysk(g, x, y, w, h) {
+    g.save();
+    g.translate(x, y);
+    g.fillStyle = 'rgba(150,20,28,0.5)';
+    g.beginPath();
+    const n = 22;
+    for (let i = 0; i <= n; i += 1) {
+      const a = (i / n) * Math.PI * 2;
+      const rr = (i % 2 ? 0.52 : 1) * (0.72 + 0.28 * Math.sin(i * 2.3));
+      const px = Math.cos(a) * w * 0.5 * rr;
+      const py = Math.sin(a) * h * 0.5 * rr;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.closePath();
+    g.fill();
+    g.fillStyle = 'rgba(190,30,40,0.42)';
+    for (let i = 0; i < 26; i += 1) {
+      const a = i * 2.399;
+      const r = 34 + (i % 7) * 13;
+      g.beginPath();
+      g.arc(Math.cos(a) * r * 1.15, Math.sin(a) * r * 0.8, 1.5 + (i % 3), 0, 7);
+      g.fill();
+    }
+    g.restore();
+  }
+
+  static rampa(g, punkty, str) {
+    g.save();
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(150,168,182,0.85)';
+    g.lineWidth = 3.4;
+    g.beginPath();
+    g.moveTo(punkty[0][0], punkty[0][1]);
+    for (let i = 1; i < punkty.length - 1; i += 1) {
+      const xc = (punkty[i][0] + punkty[i + 1][0]) / 2;
+      const yc = (punkty[i][1] + punkty[i + 1][1]) / 2;
+      g.quadraticCurveTo(punkty[i][0], punkty[i][1], xc, yc);
+    }
+    g.stroke();
+    g.strokeStyle = 'rgba(235,245,250,0.55)';
+    g.lineWidth = 1.1;
+    g.stroke();
+    // slupki
+    g.fillStyle = '#2b3844';
+    for (let i = 0; i < punkty.length; i += 1) {
+      g.beginPath(); g.arc(punkty[i][0], punkty[i][1], 3.6, 0, 7); g.fill();
+      g.fillStyle = 'rgba(220,232,240,0.5)';
+      g.beginPath(); g.arc(punkty[i][0] - 1, punkty[i][1] - 1, 1.2, 0, 7); g.fill();
+      g.fillStyle = '#2b3844';
+    }
+    void str;
+    g.restore();
+  }
+
+  static pajeczyna(g, x, y, r) {
+    g.save();
+    g.translate(x, y);
+    g.strokeStyle = 'rgba(200,220,230,0.30)';
+    g.lineWidth = 1;
+    const katy = [-0.2, 0.35, 0.9, 1.45, 2.0];
+    for (const a of katy) {
+      g.beginPath(); g.moveTo(0, 0);
+      g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      g.stroke();
+    }
+    for (let s = 1; s <= 5; s += 1) {
+      const rr = (r * s) / 5.4;
+      g.beginPath();
+      for (let i = 0; i <= katy.length; i += 1) {
+        const a = katy[Math.min(i, katy.length - 1)];
+        const a2 = katy[Math.min(i + 1, katy.length - 1)];
+        const am = (a + a2) / 2;
+        const px = Math.cos(a) * rr;
+        const py = Math.sin(a) * rr;
+        if (i === 0) g.moveTo(px, py);
+        else g.quadraticCurveTo(Math.cos(am) * rr * 0.86, Math.sin(am) * rr * 0.86, px, py);
+      }
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  static strzalka(g, x, y, kat) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(kat);
+    g.beginPath();
+    g.moveTo(-6, 6); g.lineTo(0, -6); g.lineTo(6, 6);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+
+  static roundRect(g, x, y, w, h, r) {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.lineTo(x + w - r, y);
+    g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r);
+    g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r);
+    g.quadraticCurveTo(x, y, x + r, y);
+    g.closePath();
+  }
+}
+
+Art.LAMPY = [
+  { et: '250K', x: 372, y: 300 }, { et: '500K', x: 388, y: 356 },
+  { et: '750K', x: 396, y: 412 }, { et: '1 MILLION', x: 396, y: 468 },
+  { et: 'EXTRA HOUR', x: 82, y: 300 }, { et: 'SCORE BONUS', x: 78, y: 356 },
+  { et: 'HOLD BONUS', x: 74, y: 412 }, { et: 'EXTRA BALL', x: 78, y: 468 },
+];
+
+/* ---------------------------------- gra ----------------------------------- */
+
+const STANY = { TYTUŁ: 'TITLE_SCREEN', GRA: 'PLAYING', PAUZA: 'PAUSED', KONIEC: 'GAME_OVER' };
+const PUNKTY = {
+  rollover: 25000, bumper: 24000, prosnik: 12000, tarcza: 40000, orbit: 75000,
+  rip: 60000, ripKomplet: 350000, bank: 250000, jackpot: 500000, bonusKrok: 250000,
+};
+const KLUCZ_REKORDU = 'graveyard.highscore';
+
+function czytajRekord() {
+  try {
+    return Number(window.localStorage.getItem(KLUCZ_REKORDU)) || 0;
+  } catch (e) {
+    return 0;
+  }
+}
+function zapiszRekord(v) {
+  try {
+    window.localStorage.setItem(KLUCZ_REKORDU, String(Math.round(v)));
+  } catch (e) { /* tryb prywatny — rekord nie przezyje karty */ }
+}
+
+class Game {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.rng = mulberry32(Date.now() & 0xffffff);
+    this.dzw = new SoundFX();
+    this.sto = new Stół(this);
+    this.dmd = new DMD(VW - 150, DMD_H - 26);
+    this.art = Art.tlo();
+
+    this.stan = STANY.TYTUŁ;
+    this.rekord = czytajRekord();
+    this.kule = [];
+    this.czastki = [];
+    this.pierścienie = [];
+    this.kamera = { y: SH - VH, wstrzas: 0, dx: 0, dy: 0 };
+    this.czas = 0;
+    this.skalaEkr = 1;
+    this.hinty = 1;
+    this.nowyRekord = false;
+    this.guziki = [
+      { et: 'PAUSE', x: 340, y: 12, w: 62, h: 30, akcja: () => this.pauza() },
+      { et: 'MUTE', x: 408, y: 12, w: 62, h: 30, akcja: () => { this.dzw.budzij(); this.wyciszony = this.dzw.przelacz(); } },
+      { et: 'NUDGE', x: 340, y: 50, w: 130, h: 34, akcja: () => this.trać(0) },
+      { et: 'LAUNCH', x: 340, y: 92, w: 130, h: 34, akcja: () => { this.wyrzutniaStart(); }, ciemny: true },
+    ];
+    this.wyciszony = false;
+    this.tally = { czas: 0, bonus: 0, pokaz: 0 };
+    this.resetPartii(true);
+  }
+
+  resetPartii(cicho) {
+    this.wynik = 0;
+    this.bilans = 0;
+    this.mnoznik = 1;
+    this.numKuli = 1;
+    this.kuleWGrze = 0;
+    this.litery = { D: false, I: false, E: false };
+    this.bonusKroki = 0;
+    this.riStep = 0;
+    this.extraBallOddany = false;
+    this.czasZapisu = 0;
+    this.tilt = false;
+    this.tracenia = [];
+    this.napis = { tekst: '', czas: 0 };
+    this.swiatlaWstawek = 0;
+    this.orbitChlodzenie = 0;
+    this.kulaCzeka = false;
+    this.kule = [];
+    this.kuleWGrze = 0;
+    this.czastki.length = 0;
+    this.pierścienie.length = 0;
+    this.sto.podnieśBanki();
+    this.sto.resetRIP();
+    this.sto.wyrzutnia.docisk = 0;
+    this.nowyRekord = false;
+    this.tally = { czas: 0, bonus: 0, pokaz: 0 };
+    this.dodajKulę(Stół.pozycjaWyrzutni(), true);
+    this.kamera.y = SH - VH;
+    void cicho;
+  }
+
+  /* ------------------------------ kule ------------------------------ */
+
+  dodajKulę(p, czeka) {
+    const k = new Kula(p.x, p.y, this.rng);
+    k.czeka = Boolean(czeka);
+    this.kule.push(k);
+    this.kuleWGrze = this.kule.filter((b) => !b.usunieta).length;
+    if (czeka) this.kulaCzeka = true;
+    return k;
+  }
+
+  get kulaGłówna() {
+    return this.kule.find((k) => !k.usunieta) || null;
+  }
+
+  /* --------------------------- sterowanie gra --------------------------- */
+
+  start() {
+    this.dzw.budzij();
+    if (this.stan === STANY.GRA) return;
+    if (this.stan === STANY.PAUZA) { this.stan = STANY.GRA; return; }
+    this.resetPartii();
+    this.stan = STANY.GRA;
+    this.napisz('GRAVEYARD');
+    this.dzw.start();
+  }
+
+  pauza() {
+    if (this.stan === STANY.GRA) this.stan = STANY.PAUZA;
+    else if (this.stan === STANY.PAUZA) this.stan = STANY.GRA;
+  }
+
+  flipper(strona, wciśnięty) {
+    if (this.stan !== STANY.GRA || this.tilt) {
+      if (this.stan === STANY.TYTUŁ || this.stan === STANY.KONIEC) this.start();
+      return;
+    }
+    const f = this.sto.flippery[strona === 'L' ? 0 : 1];
+    if (f.trzymany !== wciśnięty) {
+      f.trzymany = wciśnięty;
+      if (wciśnięty) this.dzw.flipper();
+    }
+    this.hinty = Math.max(0, this.hinty - 0.34);
+  }
+
+  wyrzutniaStart() {
+    if (this.stan === STANY.TYTUŁ || this.stan === STANY.KONIEC) { this.start(); return; }
+    if (this.stan !== STANY.GRA) return;
+    const k = this.kule.find((b) => b.czeka && !b.usunieta);
+    if (!k) return;
+    this.sto.wyrzutnia.trzymany = true;
+  }
+
+  wyrzutniaStop() {
+    const w = this.sto.wyrzutnia;
+    if (!w.trzymany) return;
+    w.trzymany = false;
+    const k = this.kule.find((b) => b.czeka && !b.usunieta);
+    if (!k) { w.docisk = 0; return; }
+    // Zawsze wystarczajaco mocno, zeby kula przeszla kopula; docisk daje sile.
+    k.vy = -(1980 + w.docisk * 400);
+    k.vx = -18 - w.docisk * 26;
+    k.czeka = false;
+    this.kulaCzeka = false;
+    this.czasZapisu = 8;
+    w.docisk = 0;
+    this.dzw.wyrzutnia(0.6);
+    this.napisz('BALL SAVE');
+  }
+
+  trać(strona) {
+    if (this.stan !== STANY.GRA) return;
+    const k = this.kulaGłówna;
+    this.tracenia.push(this.czas);
+    this.tracenia = this.tracenia.filter((t) => this.czas - t < 12);
+    this.kamera.wstrzas = Math.max(this.kamera.wstrzas, 9);
+    if (this.tracenia.length >= 3 && !this.tilt) {
+      this.tilt = true;
+      this.napisz('TILT!');
+      this.dzw.tilt();
+      this.sto.flippery.forEach((f) => { f.trzymany = false; });
+      return;
+    }
+    if (k && !k.czeka) k.kopnij(strona * 150, -110);
+    this.dzw.trzask({ czas: 0.06, glos: 0.18, ciecie: 300, filtr: 'lowpass' });
+  }
+
+  /* ---------------------------- punkty i tryby ---------------------------- */
+
+  dodajPunkty(v) {
+    this.wynik += Math.round(v * this.mnoznik);
+    if (this.wynik > this.rekord) {
+      this.rekord = this.wynik;
+      this.nowyRekord = true;
+      zapiszRekord(this.rekord);
+    }
+    if (!this.extraBallOddany && this.wynik >= 2500000) {
+      this.extraBallOddany = true;
+      this.numKuli -= 1;
+      this.napisz('EXTRA BALL!');
+      this.dzw.jackpot();
+    }
+  }
+
+  napisz(tekst, czas) {
+    this.napis = { tekst, czas: czas || 1.9 };
+  }
+
+  dzwiek(nazwa, siła) {
+    if (typeof this.dzw[nazwa] === 'function') this.dzw[nazwa](siła);
+  }
+
+  iskry(x, y, kolor, ile, moc) {
+    for (let i = 0; i < ile; i += 1) {
+      const a = this.rng() * Math.PI * 2;
+      const v = losuj(this.rng, 60, 260) * (moc || 1);
+      this.czastki.push(new Cząstka(x, y, Math.cos(a) * v, Math.sin(a) * v - 60, losuj(this.rng, 0.24, 0.6), kolor, losuj(this.rng, 1.2, 2.8)));
+    }
+  }
+
+  bumperTrafiony(b, kula) {
+    this.dodajPunkty(PUNKTY.bumper);
+    this.dzw.bumper();
+    this.iskry(kula.x, kula.y, '#ffd88a', 10, 1.2);
+    this.pierścienie.push(new Pierścień(b.x, b.y, b.r * 2.6, 'rgba(255,190,90,0.9)', 3));
+    this.kamera.wstrzas = Math.max(this.kamera.wstrzas, 2.2);
+  }
+
+  prosnikTrafiony(p, kula) {
+    this.dodajPunkty(PUNKTY.prosnik);
+    this.dzw.prosnik();
+    this.iskry((p.a.x + p.b.x) / 2, (p.a.y + p.b.y) / 2, '#9fe8bd', 8, 0.9);
+  }
+
+  flipperTrafiony(f, siła) {
+    if (siła > 240) this.dzw.trzask({ czas: 0.025, glos: 0.2, ciecie: 3400, Q: 1.2 });
+    else this.dzw.zderzenie(siła * 0.5);
+  }
+
+  rolloverTrafiony(r) {
+    this.lastRoll = this.lastRoll || {};
+    if (this.czas - (this.lastRoll[r.et] || -9) < 1.1) return;
+    this.lastRoll[r.et] = this.czas;
+    this.dodajPunkty(PUNKTY.rollover);
+    this.dzw.rollover();
+    this.iskry(r.x, r.y, '#ffcf6a', 6, 0.7);
+    if (!this.litery[r.et]) {
+      this.litery[r.et] = true;
+      if (this.litery.D && this.litery.I && this.litery.E) {
+        this.mnoznik = Math.min(8, this.mnoznik + 2);
+        this.litery = { D: false, I: false, E: false };
+        this.napisz('D-I-E BONUS! ' + this.mnoznik + 'X');
+        this.dzw.dzwon();
+        this.bonusKroki = Math.min(4, this.bonusKroki + 1);
+      }
+    }
+  }
+
+  orbitTrafiony(o) {
+    if (this.orbitChlodzenie > 0) return;
+    this.orbitChlodzenie = 1.6;
+    this.dodajPunkty(PUNKTY.orbit);
+    this.dzw.rollover();
+    this.iskry(o.x, o.y, '#bfe9ff', 7, 0.8);
+  }
+
+  tarczaTrafiona(t) {
+    const wBanku = this.sto.tarcze.indexOf(t);
+    if (wBanku >= 0) {
+      this.dodajPunkty(PUNKTY.tarcza * (1 + wBanku * 0.5));
+      this.swiatlaWstawek = Math.min(WSTAWKI.length, this.swiatlaWstawek + 1);
+    } else {
+      this.dodajPunkty(PUNKTY.rip);
+      this.riStep = this.sto.bankRIPZaliczone();
+    }
+    this.dzw.tarcza();
+    this.iskry(t.mx, t.my, '#ff8f9a', 9, 1);
+    this.pierścienie.push(new Pierścień(t.mx, t.my, 44, 'rgba(255,120,130,0.8)', 2.4));
+
+    if (wBanku >= 0 && this.sto.bankLewySta() === 0) this.bankWyczyszczony();
+    if (wBanku < 0 && this.sto.bankRIPZaliczone() === 3) this.ripKomplet();
+  }
+
+  bankWyczyszczony() {
+    this.sto.podnieśBanki();
+    this.dodajPunkty(PUNKTY.bank);
+    this.bonusKroki = Math.min(4, this.bonusKroki + 1);
+    if (this.kule.filter((k) => !k.usunieta).length < 2 && !this.wielkaPilka) {
+      this.wielkaPilka = true;
+      this.napisz('GRAVEYARD JACKPOT!');
+      this.dzw.jackpot();
+      this.dodajPunkty(PUNKTY.jackpot);
+      const k = this.dodajKulę({ x: 198, y: 200 }, false);
+      k.vy = 180;
+      this.iskry(198, 200, '#ffd88a', 26, 1.6);
+      this.pierścienie.push(new Pierścień(198, 200, 190, 'rgba(255,200,90,0.9)', 4));
+    } else {
+      this.czasZapisu = Math.max(this.czasZapisu, 8);
+      this.napisz('BALL SAVED!');
+      this.dzw.dzwon();
+    }
+  }
+
+  ripKomplet() {
+    this.sto.resetRIP();
+    this.riStep = 0;
+    this.dodajPunkty(PUNKTY.ripKomplet);
+    this.bonusKroki = Math.min(4, this.bonusKroki + 1);
+    this.napisz('R-I-P!');
+    this.dzw.jackpot();
+  }
+
+  /* ---------------------------- odprowadzenie ---------------------------- */
+
+  odpro(w_kula) {
+    const k = w_kula;
+    k.usunieta = true;
+    this.kule = this.kule.filter((b) => !b.usunieta);
+    this.kuleWGrze = this.kule.length;
+    this.wielkaPilka = this.kule.length >= 2;
+
+    if (this.czasZapisu > 0) {
+      this.napisz('BALL SAVED!');
+      this.dzw.dzwon();
+      const nowa = this.dodajKulę(Stół.pozycjaWyrzutni(), true);
+      nowa.vy = -1500;
+      this.czasZapisu = Math.max(this.czasZapisu, 2.5);
+      return;
+    }
+    if (this.kule.length > 0) {
+      this.dzw.odprowadza();
+      return;
+    }
+    this.dzw.odprowadza();
+    this.tilt = false;
+    this.numKuli += 1;
+    if (this.numKuli > 3) {
+      this.koniecGry();
+    } else {
+      this.dodajKulę(Stół.pozycjaWyrzutni(), true);
+      this.czasZapisu = 0;
+      this.napisz('BALL ' + this.numKuli);
+    }
+  }
+
+  koniecGry() {
+    this.stan = STANY.KONIEC;
+    this.tally.bonus = this.bonusKroki * PUNKTY.bonusKrok * this.mnoznik;
+    this.tally.czas = 0;
+    this.tally.pokaz = 0;
+    if (this.wynik + this.tally.bonus > this.rekord) {
+      this.rekord = this.wynik + this.tally.bonus;
+      zapiszRekord(this.rekord);
+    }
+    this.dzw.odprowadza();
+  }
+
+  /* ------------------------------- krok ------------------------------- */
+
+  krok(dt) {
+    this.czas += dt;
+    this.kamera.wstrzas *= Math.pow(0.05, dt);
+    if (this.kamera.wstrzas < 0.05) this.kamera.wstrzas = 0;
+    this.kamera.dx = (this.rng() * 2 - 1) * this.kamera.wstrzas;
+    this.kamera.dy = (this.rng() * 2 - 1) * this.kamera.wstrzas;
+
+    for (let i = this.czastki.length - 1; i >= 0; i -= 1) {
+      if (!this.czastki[i].krok(dt)) this.czastki.splice(i, 1);
+    }
+    for (let i = this.pierścienie.length - 1; i >= 0; i -= 1) {
+      if (!this.pierścienie[i].krok(dt)) this.pierścienie.splice(i, 1);
+    }
+    if (this.napis.czas > 0) this.napis.czas -= dt;
+    if (this.orbitChlodzenie > 0) this.orbitChlodzenie -= dt;
+    this.hinty = Math.max(0, this.hinty - dt * 0.05);
+
+    if (this.stan === STANY.KONIEC) {
+      this.tally.czas += dt;
+      this.tally.pokaz = Math.min(this.tally.bonus, (this.tally.bonus * Math.max(0, this.tally.czas - 0.4)) / 1.4);
+      this.sto.krok(dt);
+      return;
+    }
+    if (this.stan !== STANY.GRA) {
+      this.sto.krok(dt);
+      return;
+    }
+
+    if (this.czasZapisu > 0) this.czasZapisu = Math.max(0, this.czasZapisu - dt);
+
+    const h = Math.min(dt, 0.05) / PODKROKI;
+    this.sto.krok(dt);
+
+    for (const k of this.kule.slice()) {
+      if (k.usunieta) continue;
+      for (let s = 0; s < PODKROKI; s += 1) {
+        if (k.czeka) {
+          // kula lezy na tloku wyrzutni
+          k.vy = 0; k.vx = 0;
+          k.y = Math.min(k.y, this.sto.wyrzutnia.y - R_KULA - 6);
+          break;
+        }
+        if (k.y > 880 && k.x > PRZEGRODA_X && Math.abs(k.vy) < 40) {
+          // wpadla z powrotem w kanal — ponowny wyrzut, zadnej blokady
+          k.czeka = true;
+          this.kulaCzeka = true;
+          k.vx = 0;
+          break;
+        }
+        k.krok(h);
+        const wynik = this.sto.kolizje(k, h, this);
+        if (wynik === 'dren') {
+          this.iskry(k.x, SH - 6, '#7fd0e8', 14, 1.1);
+          this.pierścienie.push(new Pierścień(k.x, SH - 10, 90, 'rgba(120,210,235,0.7)', 3));
+          this.odpro(k);
+          break;
+        }
+      }
+      if (!k.usunieta) {
+        // Antyzaklinowanie: kazda nisza, ktora zatrzyma kule na 1.6 s, ja wypuszcza.
+        if (k.predkosc() < 16 && !k.czeka) {
+          k.stojak = (k.stojak || 0) + dt;
+          if (k.stojak > 1.6) {
+            k.stojak = 0;
+            k.kopnij(losuj(this.rng, -70, 70), -150);
+            this.kamera.wstrzas = Math.max(this.kamera.wstrzas, 2);
+          }
+        } else k.stojak = 0;
+        k.slad.push({ x: k.x, y: k.y });
+        if (k.slad.length > 7) k.slad.shift();
+      }
+    }
+
+    // kamera jedzie za kula, a przy wyrzucie patrzy w gore
+    const cel = this.kulaGłówna;
+    if (cel) {
+      const docelowe = clamp(cel.y - VH * 0.52, 0, SH - VH);
+      this.kamera.y = lerp(this.kamera.y, docelowe, Math.min(1, dt * 6.5));
+    }
+  }
+}
+
+/* ============================== RYSOWANIE ================================== */
+
+Object.assign(Game.prototype, {
+ rysuj() {
+    const ctx = this.ctx;
+    ctx.setTransform(this.skalaEkr, 0, 0, this.skalaEkr, 0, 0);
+    ctx.fillStyle = '#05070a';
+    ctx.fillRect(0, 0, EGW, EGH);
+    this.rysujDMD(ctx);
+    this.rysujStół(ctx);
+    this.rysujNakładki(ctx);
+  },
+
+  rysujDMD(ctx) {
+    // obudowa
+    const g = ctx.createLinearGradient(0, 0, 0, DMD_H);
+    g.addColorStop(0, '#141d26');
+    g.addColorStop(1, '#0a1117');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, EGW, DMD_H);
+    ctx.fillStyle = '#04070a';
+    Art.roundRect(ctx, 10, 8, EGW - 20, DMD_H - 16, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(120,140,155,0.35)';
+    ctx.lineWidth = 2;
+    Art.roundRect(ctx, 10, 8, EGW - 20, DMD_H - 16, 8);
+    ctx.stroke();
+
+    // siatka LED w tle
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = '#5a3a10';
+    for (let y = 0; y < this.dmd.ky; y += 1) {
+      for (let x = 0; x < this.dmd.kx; x += 1) {
+        ctx.fillRect(14 + x * 6 + 1, 12 + y * 6 + 1, 1.2, 1.2);
+      }
+    }
+    ctx.globalAlpha = 1;
+    // blok wyswietlacza odgrodzony od przyciskow
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    Art.roundRect(ctx, 10, 10, VW - 150 + 8, DMD_H - 20, 6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(120,140,155,0.25)';
+    ctx.lineWidth = 1;
+    Art.roundRect(ctx, 10, 10, VW - 150 + 8, DMD_H - 20, 6);
+    ctx.stroke();
+
+    const puls = 0.55 + 0.45 * Math.sin(this.czas * 9);
+    const napisy = [];
+    if (this.stan === STANY.TYTUŁ) {
+      napisy.push({ tekst: 'GRAVEYARD', x: 2, y: 2, rozmiar: 27 });
+      napisy.push({ tekst: 'HS ' + liczba(this.rekord).replace(/\D/g, ''), x: 2, y: 14, rozmiar: 15, jasne: 0.8 });
+      if (Math.sin(this.czas * 3) > -0.2) napisy.push({ tekst: 'TOUCH', x: 32, y: 14, rozmiar: 15 });
+    } else if (this.stan === STANY.PAUZA) {
+      napisy.push({ tekst: 'PAUSED', x: 11, y: 5, rozmiar: 27, jasne: puls });
+    } else {
+      napisy.push({ tekst: 'HIGH' + String(this.rekord).replace(/\D/g, '').slice(-8), x: 1, y: 0, rozmiar: 11, jasne: 0.72 });
+      napisy.push({ tekst: 'BALL ' + Math.min(3, this.numKuli) + '/3', x: 34, y: 0, rozmiar: 11, jasne: 0.92 });
+      napisy.push({ tekst: liczba(this.wynik + this.tally.pokaz), x: 1, y: 4, rozmiar: 27 });
+      if (this.stan === STANY.KONIEC) {
+        napisy.push({ tekst: 'GAME OVER', x: 16, y: 14, rozmiar: 15, jasne: puls });
+      } else {
+        const wezwanie = this.napis.czas > 0 && (this.napis.czas > 0.4 || Math.floor(this.czas * 8) % 2 === 0)
+          ? this.napis.tekst : null;
+        if (wezwanie) {
+          napisy.push({ tekst: wezwanie, x: 1, y: 14, rozmiar: wezwanie.length > 13 ? 12 : 15 });
+        } else {
+          const stop = ['MULT ' + this.mnoznik + 'X'];
+          if (this.czasZapisu > 0) stop.push('SAVE ' + Math.ceil(this.czasZapisu));
+          if (this.kule.length > 1) stop.push(this.kule.length + ' BALLS');
+          if (this.tilt) stop.push('TILT');
+          const tekst = stop.join(' ');
+          napisy.push({ tekst, x: 1, y: 14, rozmiar: tekst.length > 15 ? 12 : 15, jasne: 0.85 });
+        }
+      }
+    }
+    this.dmd.rysuj(ctx, 14, 12, napisy);
+    this.rysujGuziki(ctx);
+  },
+
+  /** Malutkie przyciski nad wyswietlaczem — na dotk i mysz. */
+  rysujGuziki(ctx) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const g of this.guziki) {
+      const stan = this.stanGuzika(g) || {};
+      ctx.fillStyle = stan.tlo || (g.ciemny ? 'rgba(10,16,22,0.92)' : 'rgba(24,36,46,0.92)');
+      Art.roundRect(ctx, g.x, g.y, g.w, g.h, 6);
+      ctx.fill();
+      ctx.strokeStyle = stan.ramka || 'rgba(140,170,190,0.42)';
+      ctx.lineWidth = stan.ramka ? 2 : 1.4;
+      Art.roundRect(ctx, g.x, g.y, g.w, g.h, 6);
+      ctx.stroke();
+      ctx.fillStyle = stan.kolor || '#bcd3e2';
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.fillText(g.et, g.x + g.w / 2, g.y + g.h / 2 + 1);
+    }
+    ctx.textBaseline = 'alphabetic';
+  },
+
+  rysujStół(ctx) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, DMD_H, VW, VH);
+    ctx.clip();
+    ctx.translate(this.kamera.dx, DMD_H - this.kamera.y + this.kamera.dy);
+
+    ctx.drawImage(this.art, 0, 0);
+
+    this.rysujSwiatla(ctx);
+    this.rysujTarcze(ctx);
+    this.rysujBumpery(ctx);
+    this.rysujProsniki(ctx);
+    this.rysujRollovery(ctx);
+    this.rysujWyrzutnie(ctx);
+    this.rysujFlippery(ctx);
+    this.rysujCząstki(ctx);
+    for (const k of this.kule) if (!k.usunieta) this.rysujKulę(ctx, k);
+    this.rysujHints(ctx);
+    ctx.restore();
+  },
+
+  /** Zapalone bursztynowe pole i krwawe lampy — postep gracza. */
+  rysujSwiatla(ctx) {
+    for (let i = 0; i < WSTAWKI.length; i += 1) {
+      const w = WSTAWKI[i];
+      const on = i < this.swiatlaWstawek;
+      if (!on) continue;
+      const puls = 0.72 + 0.28 * Math.sin(this.czas * 5 + i);
+      const g = ctx.createRadialGradient(w.x, w.y, 1, w.x, w.y, 26);
+      g.addColorStop(0, 'rgba(255,225,150,' + (0.95 * puls).toFixed(3) + ')');
+      g.addColorStop(0.45, 'rgba(255,168,40,' + (0.5 * puls).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(255,140,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(w.x, w.y, 26, 0, 7); ctx.fill();
+    }
+    for (let i = 0; i < Art.LAMPY.length; i += 1) {
+      const l = Art.LAMPY[i];
+      const prawo = i < 4;
+      const ile = prawo ? this.bonusKroki : Math.max(0, this.bonusKroki - 0);
+      const ranga = prawo ? i : i - 4;
+      const on = ranga < ile;
+      if (!on) continue;
+      const puls = 0.7 + 0.3 * Math.sin(this.czas * 6 + i);
+      ctx.save();
+      ctx.shadowColor = 'rgba(255,60,70,0.9)';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = 'rgba(226,' + Math.round(40 + 40 * puls) + ',' + Math.round(48 + 30 * puls) + ',' + (0.85 * puls).toFixed(3) + ')';
+      Art.roundRect(ctx, l.x - 29, l.y - 8, 58, 16, 4);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = 'rgba(255,235,235,0.92)';
+      ctx.textAlign = 'center';
+      ctx.font = `bold ${l.et.length > 7 ? 7 : 9}px ui-monospace, monospace`;
+      ctx.fillText(l.et, l.x, l.y + 3);
+    }
+    // D-I-E — swiecace litery w torach
+    ctx.textAlign = 'center';
+    ['D', 'I', 'E'].forEach((e, i) => {
+      const on = this.litery[e];
+      ctx.save();
+      if (on) {
+        ctx.shadowColor = 'rgba(255,190,60,0.95)';
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#ffd98a';
+      } else {
+        ctx.fillStyle = 'rgba(255,190,90,0.28)';
+      }
+      ctx.font = 'bold 15px ui-monospace, monospace';
+      ctx.fillText(e, 138 + i * 60, 172);
+      ctx.restore();
+    });
+  },
+
+  rysujTarcze(ctx) {
+    for (const t of this.sto.tarcze.concat(this.sto.tarczeRIP)) {
+      const opad = t.opadnie;
+      const wx = t.do.x - t.od.x;
+      const wy = t.do.y - t.od.y;
+      const dl = Math.hypot(wx, wy) || 1;
+      const kx = wx / dl;
+      const ky = wy / dl;
+      const nx = -ky;
+      const ny = kx;
+      const skos = 4;                                   // okienko w plytce jest wezasze niz kolizja
+      const bx = t.od.x + kx * skos;
+      const by = t.od.y + ky * skos;
+      const dlug = dl - 2 * skos;
+      ctx.save();
+      ctx.globalAlpha = 1 - opad * 0.72;
+      ctx.translate(bx + nx * opad * 6, by + ny * opad * 6);
+      ctx.rotate(Math.atan2(wy, wx));
+      // korpus
+      const g = ctx.createLinearGradient(0, -7, 0, 7);
+      g.addColorStop(0, t.stoi ? '#eef4f8' : '#59697a');
+      g.addColorStop(0.5, t.stoi ? '#a8bac7' : '#3c4956');
+      g.addColorStop(1, t.stoi ? '#5f7183' : '#28323c');
+      ctx.fillStyle = g;
+      Art.roundRect(ctx, 0, -6.5, dlug, 13, 3);
+      ctx.fill();
+      // licowanie
+      ctx.strokeStyle = 'rgba(12,20,26,0.75)';
+      ctx.lineWidth = 1.2;
+      Art.roundRect(ctx, 0, -6.5, dlug, 13, 3);
+      ctx.stroke();
+      ctx.fillStyle = t.stoi ? 'rgba(184,35,43,0.9)' : 'rgba(90,20,26,0.6)';
+      Art.roundRect(ctx, 3, -3.2, dlug - 6, 6.4, 2);
+      ctx.fill();
+      if (t.et && dlug > 18) {
+        ctx.fillStyle = 'rgba(255,240,240,0.92)';
+        ctx.font = 'bold 7px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(t.et, dlug / 2, 2.6);
+      }
+      if (t.blysk > 0) {
+        ctx.globalAlpha = t.blysk;
+        ctx.strokeStyle = '#fff2c0';
+        ctx.lineWidth = 3;
+        Art.roundRect(ctx, -1, -8, dlug + 2, 16, 4);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  },
+
+  rysujBumpery(ctx) {
+    for (const b of this.sto.bumpery) {
+      const r = b.r * b.skala;
+      ctx.save();
+      // cieien
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath(); ctx.ellipse(b.x + 3, b.y + 5, r * 1.02, r * 0.96, 0, 0, 7); ctx.fill();
+      // tarcza fasetowana
+      const g = ctx.createLinearGradient(b.x - r, b.y - r, b.x + r, b.y + r);
+      g.addColorStop(0, '#e9f1f6');
+      g.addColorStop(0.42, '#8fa2b1');
+      g.addColorStop(0.62, '#5d6f7d');
+      g.addColorStop(1, '#c8d6e0');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      const faset = 9;
+      for (let i = 0; i <= faset; i += 1) {
+        const a = (i / faset) * Math.PI * 2;
+        const rr = r * (i % 2 ? 0.9 : 1);
+        const px = b.x + Math.cos(a) * rr;
+        const py = b.y + Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      // pierscien srodkowy
+      ctx.fillStyle = b.blysk > 0 ? 'rgba(255,240,190,0.98)' : 'rgba(255,170,60,0.6)';
+      ctx.beginPath(); ctx.arc(b.x, b.y, r * 0.42, 0, 7); ctx.fill();
+      if (b.blysk > 0) {
+        ctx.globalAlpha = b.blysk;
+        const gg = ctx.createRadialGradient(b.x, b.y, 2, b.x, b.y, r * 3.4);
+        gg.addColorStop(0, 'rgba(255,235,170,0.85)');
+        gg.addColorStop(1, 'rgba(255,180,60,0)');
+        ctx.fillStyle = gg;
+        ctx.beginPath(); ctx.arc(b.x, b.y, r * 3.4, 0, 7); ctx.fill();
+      }
+      ctx.restore();
+    }
+  },
+
+  rysujProsniki(ctx) {
+    for (const p of this.sto.prosniki) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(p.a.x, p.a.y); ctx.lineTo(p.b.x, p.b.y); ctx.lineTo(p.c.x, p.c.y);
+      ctx.closePath();
+      const g = ctx.createLinearGradient(p.c.x, p.c.y, p.b.x, p.a.y);
+      g.addColorStop(0, p.blysk > 0 ? '#eafff4' : '#255a41');
+      g.addColorStop(0.6, p.blysk > 0 ? '#b8f7d4' : '#5fa87f');
+      g.addColorStop(1, p.blysk > 0 ? '#f4fff9' : '#8fd7ad');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(190,225,210,0.9)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // warga kopniaca — jasna krawedz na a-b
+      ctx.beginPath();
+      ctx.moveTo(p.a.x, p.a.y);
+      ctx.lineTo(p.b.x, p.b.y);
+      ctx.strokeStyle = p.blysk > 0 ? '#ffffff' : 'rgba(226,255,240,0.85)';
+      ctx.lineWidth = 3.4;
+      ctx.stroke();
+      if (p.blysk > 0) {
+        ctx.globalAlpha = p.blysk * 0.8;
+        ctx.shadowColor = 'rgba(150,255,200,0.9)';
+        ctx.shadowBlur = 18;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  },
+
+  rysujRollovery(ctx) {
+    for (const r of this.sto.rollovery) {
+      const on = this.litery[r.et];
+      ctx.save();
+      ctx.beginPath(); ctx.arc(r.x, r.y, 13, 0, 7);
+      ctx.fillStyle = on ? 'rgba(255,190,70,0.85)' : 'rgba(20,32,42,0.85)';
+      ctx.fill();
+      ctx.strokeStyle = on ? 'rgba(255,225,150,0.95)' : 'rgba(255,180,60,0.3)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      if (r.blysk > 0) {
+        ctx.globalAlpha = r.blysk;
+        const gg = ctx.createRadialGradient(r.x, r.y, 2, r.x, r.y, 34);
+        gg.addColorStop(0, 'rgba(255,225,150,0.8)');
+        gg.addColorStop(1, 'rgba(255,180,60,0)');
+        ctx.fillStyle = gg;
+        ctx.beginPath(); ctx.arc(r.x, r.y, 34, 0, 7); ctx.fill();
+      }
+      ctx.restore();
+    }
+    for (const o of this.sto.orbity) {
+      ctx.save();
+      ctx.globalAlpha = 0.35 + o.blysk * 0.65;
+      ctx.strokeStyle = o.blysk > 0 ? '#d7f2ff' : 'rgba(150,190,210,0.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(o.x, o.y, 9, 0, 7); ctx.stroke();
+      ctx.restore();
+    }
+  },
+
+  rysujWyrzutnie(ctx) {
+    const w = this.sto.wyrzutnia;
+    ctx.save();
+    // sprezyne
+    ctx.strokeStyle = '#7f8f9d';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    const y0 = w.y;
+    for (let i = 0; i <= 8; i += 1) {
+      const y = y0 + i * 5.4;
+      const x = w.x + (i % 2 ? 12 : -12);
+      if (i === 0) ctx.moveTo(w.x, y); else ctx.lineTo(x, y);
+    }
+    ctx.lineTo(w.x, y0 + 46);
+    ctx.stroke();
+    // glowica
+    const g = ctx.createLinearGradient(w.x - 17, 0, w.x + 17, 0);
+    g.addColorStop(0, '#4e5e6c');
+    g.addColorStop(0.5, '#cdd9e2');
+    g.addColorStop(1, '#4e5e6c');
+    ctx.fillStyle = g;
+    Art.roundRect(ctx, w.x - 17, w.y - 7, 34, 12, 4);
+    ctx.fill();
+    // pasek napiecia
+    if (w.docisk > 0.01 || w.trzymany) {
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      Art.roundRect(ctx, w.x - 40, w.y - 30, 80, 10, 4);
+      ctx.fill();
+      ctx.fillStyle = w.docisk > 0.85 ? '#ff6a4a' : '#ffb43c';
+      Art.roundRect(ctx, w.x - 38, w.y - 28, 76 * w.docisk, 6, 3);
+      ctx.fill();
+    }
+    ctx.restore();
+  },
+
+  rysujFlippery(ctx) {
+    for (const f of this.sto.flippery) {
+      const k = f.koniec;
+      ctx.save();
+      // cieien
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = f.promP * 2;
+      ctx.beginPath(); ctx.moveTo(f.x + 3, f.y + 4); ctx.lineTo(k.x + 3, k.y + 4); ctx.stroke();
+
+      const g = ctx.createLinearGradient(f.x, f.y - 10, k.x, k.y + 10);
+      g.addColorStop(0, '#f0f6fa');
+      g.addColorStop(0.35, '#b9c8d4');
+      g.addColorStop(0.7, '#6d7f8d');
+      g.addColorStop(1, '#d8e4ec');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = f.promP * 2;
+      ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(k.x, k.y); ctx.stroke();
+      ctx.lineWidth = f.promT * 2;
+      ctx.beginPath(); ctx.moveTo(f.x + (k.x - f.x) * 0.45, f.y + (k.y - f.y) * 0.45); ctx.lineTo(k.x, k.y); ctx.stroke();
+      // os
+      ctx.fillStyle = '#1b242c';
+      ctx.beginPath(); ctx.arc(f.x, f.y, 4.2, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,215,120,0.85)';
+      ctx.beginPath(); ctx.arc(f.x, f.y, 2, 0, 7); ctx.fill();
+      ctx.restore();
+    }
+  },
+
+  rysujKulę(ctx, k) {
+    ctx.save();
+    // smuga
+    for (let i = 0; i < k.slad.length; i += 1) {
+      const p = k.slad[i];
+      ctx.globalAlpha = (i / k.slad.length) * 0.18;
+      ctx.fillStyle = '#cfe6f2';
+      ctx.beginPath(); ctx.arc(p.x, p.y, R_KULA * (0.5 + 0.5 * (i / k.slad.length)), 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // cieien na padzie
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.beginPath(); ctx.ellipse(k.x + 4, k.y + 6, R_KULA * 1.05, R_KULA * 0.9, 0, 0, 7); ctx.fill();
+    // kula
+    const g = ctx.createRadialGradient(k.x - 3.4, k.y - 4, 0.8, k.x, k.y, R_KULA * 1.25);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.22, '#e6eef5');
+    g.addColorStop(0.55, '#9fb0bd');
+    g.addColorStop(0.82, '#5d6c78');
+    g.addColorStop(1, '#2c363e');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(k.x, k.y, R_KULA, 0, 7); ctx.fill();
+    // reflektor
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.beginPath(); ctx.ellipse(k.x - 3.2, k.y - 3.8, 2.5, 1.9, -0.6, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(k.x, k.y, R_KULA - 0.6, 2.1, 4.2); ctx.stroke();
+    ctx.restore();
+  },
+
+  rysujCząstki(ctx) {
+    for (const c of this.czastki) {
+      ctx.globalAlpha = clamp(c.życie / c.max, 0, 1);
+      ctx.fillStyle = c.kolor;
+      ctx.fillRect(c.x - c.r / 2, c.y - c.r / 2, c.r, c.r);
+    }
+    for (const p of this.pierścienie) {
+      ctx.globalAlpha = clamp(p.życie, 0, 1) * 0.8;
+      ctx.strokeStyle = p.kolor;
+      ctx.lineWidth = p.szer;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  },
+
+  /** Polprzezroczyste podpiski < L / R > i duzy guzik wyrzutni. */
+  rysujHints(ctx) {
+    if (this.stan !== STANY.GRA) return;
+    const a = 0.1 + this.hinty * 0.3;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#cfe6f2';
+    ctx.font = 'bold 26px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('< L', 16, SH - 24);
+    ctx.textAlign = 'right';
+    ctx.fillText('R >', SW - 16, SH - 24);
+    ctx.restore();
+
+    if (this.kulaCzeka) {
+      const r = this.rektStart();
+      const puls = 0.72 + 0.28 * Math.sin(this.czas * 5);
+      ctx.save();
+      ctx.globalAlpha = puls;
+      ctx.fillStyle = 'rgba(24,44,58,0.92)';
+      Art.roundRect(ctx, r.x, r.y, r.w, r.h, 12);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,180,60,0.9)';
+      ctx.lineWidth = 2.4;
+      Art.roundRect(ctx, r.x, r.y, r.w, r.h, 12);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd98a';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 13px ui-monospace, monospace';
+      ctx.fillText('HOLD TO', r.x + r.w / 2, r.y + 23);
+      ctx.fillText('LAUNCH', r.x + r.w / 2, r.y + 43);
+      ctx.restore();
+    }
+  },
+
+  rysujNakładki(ctx) {
+    if (this.stan === STANY.GRA) return;
+    ctx.save();
+    ctx.fillStyle = 'rgba(4,8,12,0.87)';
+    ctx.fillRect(0, DMD_H, VW, VH);
+    ctx.textAlign = 'center';
+
+    if (this.stan === STANY.TYTUŁ) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(200,30,40,0.8)';
+      ctx.shadowBlur = 26;
+      ctx.fillStyle = '#c22433';
+      ctx.font = 'bold 52px ui-monospace, monospace';
+      ctx.fillText('GRAVEYARD', VW / 2, 250);
+      ctx.restore();
+      ctx.fillStyle = '#8fb4c8';
+      ctx.font = 'bold 14px ui-monospace, monospace';
+      ctx.fillText('pinball · night in the graveyard', VW / 2, 282);
+      ctx.fillStyle = '#ffd98a';
+      ctx.font = 'bold 16px ui-monospace, monospace';
+      if (Math.sin(this.czas * 3.4) > -0.3) ctx.fillText('TAP OR PRESS SPACE', VW / 2, 468);
+      ctx.fillStyle = '#9fb8c8';
+      ctx.font = '11px ui-monospace, monospace';
+      ctx.fillText('left half = left flipper, right half = right flipper', VW / 2, 516);
+      ctx.fillText('hold the LAUNCH pad to shoot · NUDGE / PAUSE / MUTE up top', VW / 2, 538);
+      ctx.fillText('HIGH ' + liczba(this.rekord), VW / 2, 588);
+    } else if (this.stan === STANY.PAUZA) {
+      ctx.fillStyle = '#e6f1f8';
+      ctx.font = 'bold 40px ui-monospace, monospace';
+      ctx.fillText('PAUSED', VW / 2, 470);
+      ctx.fillStyle = '#9fb8c8';
+      ctx.font = '12px ui-monospace, monospace';
+      ctx.fillText('P or a tap resumes', VW / 2, 506);
+    } else if (this.stan === STANY.KONIEC) {
+      ctx.fillStyle = '#c22433';
+      ctx.font = 'bold 40px ui-monospace, monospace';
+      ctx.fillText('GAME OVER', VW / 2, 320);
+      ctx.fillStyle = '#e6f1f8';
+      ctx.font = 'bold 20px ui-monospace, monospace';
+      ctx.fillText(liczba(this.wynik), VW / 2, 372);
+      ctx.fillStyle = '#ffd98a';
+      ctx.font = 'bold 14px ui-monospace, monospace';
+      ctx.fillText('BONUS ' + liczba(this.tally.pokaz), VW / 2, 404);
+      ctx.fillStyle = '#9fb8c8';
+      ctx.font = '12px ui-monospace, monospace';
+      ctx.fillText('TOTAL ' + liczba(this.wynik + this.tally.bonus) + '   HIGH ' + liczba(this.rekord), VW / 2, 434);
+      if (this.nowyRekord) {
+        ctx.fillStyle = '#ffd98a';
+        if (Math.sin(this.czas * 5) > -0.2) ctx.fillText('NEW HIGH SCORE!', VW / 2, 468);
+      }
+      ctx.fillStyle = '#e6f1f8';
+      ctx.font = 'bold 15px ui-monospace, monospace';
+      if (Math.sin(this.czas * 3.4) > -0.3) ctx.fillText('TAP OR PRESS SPACE TO PLAY AGAIN', VW / 2, 524);
+    }
+    ctx.restore();
+  },
+});
+
+/* ============================ STEROWANIE I PETLA =========================== */
+
+Object.assign(Game.prototype, {
+  /** Prostokat guzika „TRZYMAJ ABY WYRZUCIC" w ukladzie swiata. */
+  rektStart() {
+    const g = this.sto.wyrzutnia;
+    return { x: clamp(g.x - 62, 8, SW - 132), y: clamp(g.y - 130, 40, SH - 90), w: 124, h: 56 };
+  },
+
+  /** Które przyciski HUD sa teraz czynne (do podswietlenia). */
+  stanGuzika(g) {
+    if (g.et === 'MUTE' && this.wyciszony) return { kolor: '#7f95a5', ramka: 'rgba(120,140,155,0.35)' };
+    if (g.et === 'PAUSE' && this.stan === STANY.PAUZA) return { kolor: '#ffd98a', ramka: 'rgba(255,180,60,0.8)' };
+    if (g.et === 'LAUNCH') return this.kulaCzeka ? { kolor: '#ffd98a', ramka: 'rgba(255,180,60,0.8)' } : { kolor: '#5d7180', ramka: 'rgba(90,110,125,0.3)' };
+    return null;
+  },
+});
+
+/**
+ * Klawiatura + dotyk wielopunktowy.
+ *
+ * Kazdy palec ma własny identyfikator i wlasne przeznaczenie ustalone w momencie
+ * dotkniecia. Flipper puszczamy dopiero gdy zniknie ostatni palec przypisany do
+ * tej strony — wiec trzymanie lewego i stukanie prawym nie zacina niczego.
+ */
+class Sterowanie {
+  constructor(gra, canvas) {
+    this.gra = gra;
+    this.canvas = canvas;
+    this.palcowe = new Map();      // id -> 'L' | 'R' | 'start'
+    this.trzymaneL = new Set();
+    this.trzymaneR = new Set();
+    this.startIds = new Set();
+    this.mysz = null;
+    this.klawisze = new Set();
+    this.podpin();
+  }
+
+  /* ---- przeliczenie punktu na uklad aplikacji ---- */
+  punkt(clientX, clientY) {
+    const r = this.canvas.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return null;
+    return {
+      x: ((clientX - r.left) / r.width) * EGW,
+      y: ((clientY - r.top) / r.height) * EGH,
+    };
+  }
+
+  /** Do czego sluzy ten punkt: przycisk HUD, guzik wyrzutni czy polowa ekranu. */
+  przeznaczenie(p) {
+    if (!p) return null;
+    const gra = this.gra;
+    if (p.y < DMD_H) {
+      for (const g of gra.guziki) {
+        if (p.x >= g.x && p.x <= g.x + g.w && p.y >= g.y && p.y <= g.y + g.h) return { typ: 'guzik', g };
+      }
+      return { typ: 'puste' };
+    }
+    if (gra.stan !== STANY.GRA) return { typ: 'start' };
+    const wX = p.x;
+    const wY = gra.kamera.y + (p.y - DMD_H);
+    const r = gra.rektStart();
+    if (gra.kulaCzeka && wX >= r.x - 14 && wX <= r.x + r.w + 14 && wY >= r.y - 14 && wY <= r.y + r.h + 14) {
+      return { typ: 'wypelnij' };
+    }
+    if (gra.kulaCzeka) return { typ: 'wypelnij' };   // skoro kula czeka — kazdy dotyk trzyma tlok
+    return { typ: 'flipper', strona: p.x < EGW / 2 ? 'L' : 'R' };
+  }
+
+  dotykStart(id, p) {
+    const gra = this.gra;
+    gra.dzw.budzij();
+    const cel = this.przeznaczenie(p);
+    if (!cel) return;
+    if (cel.typ === 'guzik') {
+      this.palcowe.set(id, 'guzik:' + cel.g.et);
+      if (cel.g.et === 'LAUNCH') gra.wyrzutniaStart();
+      else cel.g.akcja();
+      return;
+    }
+    if (cel.typ === 'puste') return;
+    if (cel.typ === 'start') {
+      this.palcowe.set(id, 'start');
+      gra.start();
+      return;
+    }
+    if (cel.typ === 'wypelnij') {
+      this.palcowe.set(id, 'start');
+      this.startIds.add(id);
+      gra.wyrzutniaStart();
+      return;
+    }
+    this.palcowe.set(id, cel.strona);
+    if (cel.strona === 'L') { this.trzymaneL.add(id); gra.flipper('L', true); }
+    else { this.trzymaneR.add(id); gra.flipper('R', true); }
+  }
+
+  dotykKoniec(id) {
+    const gra = this.gra;
+    const co = this.palcowe.get(id);
+    if (!co) return;
+    this.palcowe.delete(id);
+    if (co === 'L') {
+      this.trzymaneL.delete(id);
+      if (this.trzymaneL.size === 0) gra.flipper('L', false);
+    } else if (co === 'R') {
+      this.trzymaneR.delete(id);
+      if (this.trzymaneR.size === 0) gra.flipper('R', false);
+    } else if (co === 'start' || co === 'guzik:LAUNCH') {
+      this.startIds.delete(id);
+      if (this.startIds.size === 0) gra.wyrzutniaStop();
+    }
+  }
+
+  podpin() {
+    const canvas = this.canvas;
+
+    /* ---- dotyk:pieczolowicie po identyfikatorach ---- */
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.cancelable) e.preventDefault();
+      for (const t of e.changedTouches) this.dotykStart('t' + t.identifier, this.punkt(t.clientX, t.clientY));
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', (e) => {
+      if (e.cancelable) e.preventDefault();
+      for (const t of e.changedTouches) this.dotykKoniec('t' + t.identifier);
+    }, { passive: false });
+
+    // touchcancel bywa nieanulowalny — tu tylko sprzatamy palce
+    canvas.addEventListener('touchcancel', (e) => {
+      for (const t of e.changedTouches) this.dotykKoniec('t' + t.identifier);
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+
+    /* ---- mysz (desktop bez klawiatury) ---- */
+    canvas.addEventListener('mousedown', (e) => {
+      const p = this.punkt(e.clientX, e.clientY);
+      const cel = this.przeznaczenie(p);
+      this.gra.dzw.budzij();
+      if (!cel || cel.typ === 'puste') return;
+      this.mysz = cel.typ === 'flipper' ? cel.strona
+        : (cel.typ === 'wypelnij' || cel.typ === 'start') ? 'start' : 'guzik:' + cel.g.et;
+      if (cel.typ === 'guzik') { if (cel.g.et === 'LAUNCH') this.gra.wyrzutniaStart(); else cel.g.akcja(); }
+      else if (cel.typ === 'start') this.gra.start();
+      else if (cel.typ === 'wypelnij') this.gra.wyrzutniaStart();
+      else this.gra.flipper(cel.strona, true);
+    });
+
+    const puscMysz = () => {
+      if (this.mysz === 'L' || this.mysz === 'R') this.gra.flipper(this.mysz, false);
+      else if (this.mysz === 'start') this.gra.wyrzutniaStop();
+      this.mysz = null;
+    };
+    canvas.addEventListener('mouseup', puscMysz);
+    canvas.addEventListener('mouseleave', puscMysz);
+    window.addEventListener('blur', () => {
+      puscMysz();
+      this.palcowe.forEach((v, id) => this.dotykKoniec(id));
+      this.gra.sto.flippery.forEach((f) => { f.trzymany = false; });
+    });
+
+    /* ---- klawiatura ----
+     * Rozpoznajemy po e.code (kladnie rozroznia lewy i prawy Shift), a gdy
+     * kode nie ma — po e.key + e.location. Spacja i strzalki ida w
+     * preventDefault, zeby strona nie skakala.
+     */
+    const rozpoznej = (e) => {
+      const kod = e.code || '';
+      const k = e.key;
+      const lok = e.location;
+      if (kod === 'ShiftLeft' || (k === 'Shift' && lok === 1)) return 'flipL';
+      if (kod === 'ShiftRight' || (k === 'Shift' && lok === 2)) return 'flipR';
+      switch (kod) {
+        case 'ArrowLeft': case 'KeyZ': return 'flipL';
+        case 'ArrowRight': case 'Slash': return 'flipR';
+        case 'ArrowUp': case 'KeyX': return 'trac';
+        case 'ArrowDown': case 'Space': return 'tlok';
+        case 'KeyP': return 'pauza';
+        case 'KeyM': return 'cisza';
+        case 'Enter': return 'enter';
+        default: break;
+      }
+      switch (k) {
+        case 'ArrowLeft': case 'z': case 'Z': return 'flipL';
+        case 'ArrowRight': case '/': return 'flipR';
+        case 'ArrowUp': case 'x': case 'X': return 'trac';
+        case 'ArrowDown': case ' ': return 'tlok';
+        case 'p': case 'P': return 'pauza';
+        case 'm': case 'M': return 'cisza';
+        case 'Enter': return 'enter';
+        default: return null;
+      }
+    };
+    const DO_ZABLOKOWANIA = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', '/', 'Shift']);
+
+    window.addEventListener('keydown', (e) => {
+      if (DO_ZABLOKOWANIA.has(e.key) || /^Arrow/.test(e.code || '')) e.preventDefault();
+      if (e.repeat) return;
+      this.gra.dzw.budzij();
+      const co = rozpoznej(e);
+      if (!co) return;
+      const gra = this.gra;
+      if (co === 'flipL') gra.flipper('L', true);
+      else if (co === 'flipR') gra.flipper('R', true);
+      else if (co === 'tlok') {
+        if (gra.stan === STANY.TYTUŁ || gra.stan === STANY.KONIEC) { gra.start(); gra.wyrzutniaStart(); }
+        else if (gra.stan === STANY.PAUZA) gra.pauza();
+        else gra.wyrzutniaStart();
+      } else if (co === 'trac') gra.trać(0);
+      else if (co === 'pauza') gra.pauza();
+      else if (co === 'cisza') gra.wyciszony = gra.dzw.przelacz();
+      else if (co === 'enter' && gra.stan !== STANY.GRA) gra.start();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const co = rozpoznej(e);
+      if (co === 'flipL') this.gra.flipper('L', false);
+      else if (co === 'flipR') this.gra.flipper('R', false);
+      else if (co === 'tlok') this.gra.wyrzutniaStop();
+    });
+
+    /* Wyjscie z karty: pauza i spuszczenie flipperow, zeby nic nie wislo. */
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return;
+      this.palcowe.clear();
+      this.startIds.clear();
+      this.trzymaneL = false;
+      this.trzymaneR = false;
+      this.gra.flipper('L', false);
+      this.gra.flipper('R', false);
+      if (this.gra.stan === STANY.GRA) this.gra.pauza();
+    });
+
+    window.addEventListener('blur', () => {
+      this.gra.flipper('L', false);
+      this.gra.flipper('R', false);
+    });
+  }
+}
+
+/* --------------------------------- start ---------------------------------- */
+
+function odpal() {
+  const canvas = document.getElementById('ramka');
+  const gra = new Game(canvas);
+  const ster = new Sterowanie(gra, canvas);
+
+  const dopasuj = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const sk = Math.min(window.innerWidth / EGW, window.innerHeight / EGH);
+    canvas.style.width = (EGW * sk) + 'px';
+    canvas.style.height = (EGH * sk) + 'px';
+    canvas.style.position = 'fixed';
+    canvas.style.left = ((window.innerWidth - EGW * sk) / 2) + 'px';
+    canvas.style.top = ((window.innerHeight - EGH * sk) / 2) + 'px';
+    canvas.width = Math.round(EGW * sk * dpr);
+    canvas.height = Math.round(EGH * sk * dpr);
+    gra.skalaEkr = sk * dpr;
+  };
+  dopasuj();
+  window.addEventListener('resize', dopasuj);
+  window.addEventListener('orientationchange', () => setTimeout(dopasuj, 120));
+
+  let ostatnia = performance.now();
+  function petla(teraz) {
+    requestAnimationFrame(petla);
+    let dt = (teraz - ostatnia) / 1000;
+    ostatnia = teraz;
+    if (dt > 0.05) dt = 0.05;
+    if (dt < 0) dt = 0;
+    gra.krok(dt);
+    gra.rysuj();
+  }
+  requestAnimationFrame(petla);
+
+  // budzimy audio przy pierwszym gestie, nawet poza plótnem
+  const budz = () => gra.dzw.budzij();
+  window.addEventListener('keydown', budz, { once: true });
+  window.addEventListener('touchstart', budz, { once: true, passive: true });
+  window.addEventListener('pointerdown', budz, { once: true, passive: true });
+
+  window.GRAVEYARD = { gra, ster, dopasuj, STANY };
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', odpal);
+} else {
+  odpal();
+}
+
+</script>
+</body>
+</html>
