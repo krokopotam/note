@@ -702,3 +702,37 @@ Do tego `proxy_request_buffering off`, żeby wolne wrzucanie nie leżało bufore
   z paskiem tytułu.
 - **Migracja 018 siada obok pozostałych gierek**, na pierwszym wolnym miejscu w folderze „Gry",
   tak jak 013/014/016/017 — nowe konto dostaje ją z `GAMES` w manifeście przy zakładaniu pulpitu.
+
+## Decyzje (Graveyard — szata graficzna wg obrazka i co z niej wynikło w fizyce)
+
+- **Rysunek jest licencją dla geometrii.** Na obrazku są dwie jasne szyby po bokach, czerwone koło
+  zębate w środku, zielone gumowe bandy na dole, pierścień rzymskich cyfr i wieś pod spodem — stół
+  przeniesiono 1:1 na płótno 480 × 1080: `Art.korytarze`, `Art.kołoZębate`, `Art.bandy`,
+  `Art.wieś`, `Art.plama`. Warstwa statyczna jest raz rysowana do offscreenu, więc animacja nic nie
+  kosztuje w pętli.
+- **Koło zębate to przeszkoda, nie tapeta.** `KołoZębate` liczy zderzenie kuliste (zasięg = zęby +
+  kula), a przy trafieniu dodaje kuli prędkość styczną `ω · (r + 9)`: kula oblizująca koło zostaje
+  wyrzucona zgodnie z obrotem. Po uderzeniu koło dostaje `przyspieszenie`, które samo gaśnie —
+  sprawia wrażenie, że żre, kiedy jest bite.
+- **Kolizja to promień kuli plus grubość szyny.** `R_KULA + grubość` (tarcza: 9 + 4 = 13). Bank
+  GRAIL oparty wcześniej o przegrodę wyrzutni przy x = 428 dotykał kuli toczonej korytarzem (środek
+  kuli x ≈ 441) i wyżerał z niej energię — kula nie przełamywała bramy i wracała na korytarz.
+  Tarcze kończą się teraz w 404, R-I-P w 406; luz do kuli w kanale jest większy niż dwie grubości.
+- **Słupki gumowe trzyma się na linii bandy**, nie w lustrzanym odbiciu lewej strony: prawa banda
+  startuje od przegrody (x = 430), nie od ściany, więc słupek przy x = 440 stawał w samym korytarzu
+  wyrzutni i zbijał strzał. Teraz (420, 827), (411, 895), (395, 956).
+- **Banki nie zamykają torów.** Lewy bank zaczyna się 48 px od ściany (x = 60), żeby tor orbitalny
+  po lewej (czujniki 36/472 i 32/382) pozostał przejezdny, i jest pochylony 18° w dół — kula
+  zjeżdża po nim do środka, nie leży na nim.
+- **Szukanie kuli (`stojak` > 2 s).** Kieszeń między uniesionym flipperem a bandą trzyma kulę w
+  równowadze: dwie powierzchnie o normalnych ze składową do góry dają punkt spoczynku. Zamiast
+  układać geometrię w nieskończoność, kula po dwóch sekundach bezruchu dostaje kopnięcie w dół —
+  jak ball search w prawdziwym automacie. Audyt 75 zrzutów: zero wiszenia, zero postojów, średnie
+  odprowadzenie 3,3 s.
+- **Mnożnik bonusa (`mnożnikBonusa`) to osobna ścieżka od `mnożnik` (D-I-E).** Wkłady ½ ⅓ ¼ zgarnia
+  się rolloverami w środku stołu; komplet zwiększa mnożnik do ×4 i zapala lampy od nowa. Przelicznik
+  partii (`tally.bonus`) idzie przez `bonusKroki · bonusKrok · mnożnikBonusa`, żeby D-I-E pozostało
+  mnożnikiem punktów, a GRAIL — mnożnikiem bonusa.
+- **Sprawdzone lokalnie po zmianie:** biurko 1280 × 900 i telefon 390 × 844 w oknie note (ramka
+  518 × 706 i 390 × 512), start klawiaturą i dotykiem, `PLAYING` z rosnącym wynikiem, 75 zrzutów
+  kuli bez kieszeni, trzy wsady = `BONUS ×2` na DMD.

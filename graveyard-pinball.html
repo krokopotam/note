@@ -73,6 +73,9 @@ const GRUBOSC_RAMKI = 2;   // grubosc stali przy obwodzie (liczona od linii poli
 const KOPULA_CX = 240, KOPULA_CY = 150, KOPULA_A = 228, KOPULA_B = 140;
 const SCIANA_L = 12, SCIANA_P = 468;
 const PRZEGRODA_X = 430;   // lewa sciana wyrzutni
+const KOŁO_X = 240;        // srodek czerwonego kola zebatego
+const KOŁO_Y = 322;
+const KOŁO_R = 40;
 const BRAMA_Y = 300;       // gora przegrody — tu kula wpada na gore i nie wraca
 
 /**
@@ -195,6 +198,19 @@ class SoundFX {
     zrodlo.connect(filtr).connect(gain).connect(this.master);
     zrodlo.start(t, Math.random() * 0.3);
     zrodlo.stop(t + czas + 0.03);
+  }
+
+  /** Kolo zebate: metaliczny zgrzyt — piła + tluczony szum. */
+  kolo(siła) {
+    const g = clamp((siła || 300) / 900, 0.15, 0.8);
+    this.ton({ typ: 'sawtooth', f0: 168, f1: 96, czas: 0.2, glos: 0.15 * g, ciecie: 1800, Q: 6 });
+    this.trzask({ czas: 0.09, glos: 0.15 * g, ciecie: 2600, Q: 0.9 });
+  }
+
+  /** Slupka gumowa: tlusty, niski puk. */
+  guma(siła) {
+    const g = clamp((siła || 200) / 700, 0.1, 0.6);
+    this.ton({ typ: 'sine', f0: 240, f1: 96, czas: 0.09, glos: 0.13 * g, ciecie: 900, Q: 2 });
   }
 
   flipper() {
@@ -514,6 +530,86 @@ class PopBumper {
   }
 }
 
+/**
+ * Czerwone kolo zebate — przeszkoda, ktora sie kreci. Zderzenie jest kuliste,
+ * ale kolnieza dodaje kuli predkosc styczna obrzeza: kula oblizujaca kolo
+ * zostaje wyrzucona tam, gdzie wiezie ja obrot. Pedzel kreci sie szybciej po
+ * uderzeniu i wolno wraca do tempa — kolo zzyje, kiedy jest bite.
+ */
+class KołoZębate {
+  constructor(x, y, r) {
+    this.x = x; this.y = y; this.r = r;
+    this.kat = 0;
+    this.tempem = 1.9;              // rad/s w spoczynku
+    this.przyspieszenie = 0;
+    this.blysk = 0;
+  }
+
+  get obrzeze() { return this.tempem + this.przyspieszenie; }
+
+  krok(dt) {
+    this.kat += this.obrzeze * dt;
+    this.przyspieszenie = Math.max(0, this.przyspieszenie - dt * 2.6);
+    this.blysk = Math.max(0, this.blysk - dt * 3.4);
+  }
+
+  /** @returns {number} sile uderzenia albo 0 */
+  traf(kula) {
+    let nx = kula.x - this.x;
+    let ny = kula.y - this.y;
+    let d = Math.hypot(nx, ny);
+    const zasieg = this.r + 9 + 9;               // zebaty + kula
+    if (d > zasieg) return 0;
+    if (d < 1e-6) { nx = 0; ny = -1; d = 1; }
+    nx /= d; ny /= d;
+    kula.x = this.x + nx * (zasieg + 0.4);
+    kula.y = this.y + ny * (zasieg + 0.4);
+
+    const vn = kula.vx * nx + kula.vy * ny;
+    if (vn < 0) {
+      kula.vx -= 1.5 * vn * nx;
+      kula.vy -= 1.5 * vn * ny;
+    }
+    // predkosc styczna obrzeza: prostopadle do promienia, zgodnie z obrotem
+    const tx = -ny;
+    const ty = nx;
+    const krawedz = this.obrzeze * (this.r + 9);
+    kula.vx += tx * krawedz * 0.42;
+    kula.vy += ty * krawedz * 0.42;
+    this.przyspieszenie = Math.min(6.5, this.przyspieszenie + 2.4);
+    this.blysk = 1;
+    return Math.abs(vn) + krawedz * 0.3;
+  }
+}
+
+/** Slupka gumowa na endzie — odbija zywo, punktow nie daje. */
+class Guma {
+  constructor(x, y, r = 7.5) {
+    this.x = x; this.y = y; this.r = r;
+    this.blysk = 0;
+  }
+
+  krok(dt) { this.blysk = Math.max(0, this.blysk - dt * 6); }
+
+  traf(kula) {
+    let nx = kula.x - this.x;
+    let ny = kula.y - this.y;
+    let d = Math.hypot(nx, ny);
+    const zasieg = this.r + 9;
+    if (d > zasieg) return 0;
+    if (d < 1e-6) { nx = 0; ny = -1; d = 1; }
+    nx /= d; ny /= d;
+    kula.x = this.x + nx * (zasieg + 0.3);
+    kula.y = this.y + ny * (zasieg + 0.3);
+    const vn = kula.vx * nx + kula.vy * ny;
+    if (vn >= 0) return 0;
+    kula.vx -= 1.86 * vn * nx;
+    kula.vy -= 1.86 * vn * ny;
+    this.blysk = 1;
+    return -vn;
+  }
+}
+
 /** Tarcza zrzutna — jedna sciana, ktora znika po trafieniu. */
 class Tarcza {
   constructor(x1, y1, x2, y2, etykieta) {
@@ -651,9 +747,13 @@ class Stół {
     this.bumpery = [];
     this.tarcze = [];
     this.tarczeRIP = [];
+    this.tarczeGrail = [];
     this.prosniki = [];
     this.rollovery = [];
     this.orbity = [];
+    this.gumy = [];           // slupki gumowe na endach
+    this.wklady = [];         // wklady mnoznika bonusa (srodek stolu)
+    this.kolo = new KołoZębate(KOŁO_X, KOŁO_Y, KOŁO_R);
     this.lampy = [];          // dekoracyjne swiatelki na spagu
     this.flippery = [];
     this.wyrzutnia = new Wyrzutnia();
@@ -698,37 +798,60 @@ class Stół {
     this.bumpery.push(new PopBumper(252, 414, 27));
     this.bumpery.push(new PopBumper(338, 476, 24));
 
-    /* ---- bank 5 tarcz zrzutnych (lewy) ---- */
-    // bank lekko pochylony — kula zjedze po nim na prawa i spada, nie lezy na plaskim
+    /* ---- bank pieciu tarcz: zaczyna sie 48 px od sciany, zeby lewy tor (orbity)
+     * zostal przejezdny, i pochylony 18° w dol — kula zjezdza po nim do srodka.
+     */
     for (let i = 0; i < 5; i += 1) {
-      const x = 44 + i * SZER_TARCZY;
-      const y = 544 + i * 6.4;
-      this.tarcze.push(new Tarcza(x, y, x + SZER_TARCZY, y + 6.4, ['VIII', 'IX', 'X', 'XI', 'XII'][i]));
+      const t = i / 5;
+      const t2 = (i + 1) / 5;
+      this.tarcze.push(new Tarcza(
+        60 + (224 - 60) * t, 566 + (626 - 566) * t,
+        60 + (224 - 60) * t2, 566 + (626 - 566) * t2,
+        ['10M', '5M', '2M', '1M', '500K'][i]));
     }
 
-    /* ---- drabinka R-I-P (prawy) ---- */
-    this.tarczeRIP.push(new Tarcza(400, 600, 424, 628, 'R'));
-    this.tarczeRIP.push(new Tarcza(400, 668, 424, 696, 'I'));
-    this.tarczeRIP.push(new Tarcza(400, 736, 424, 764, 'P'));
+    /* ---- bank GRAIL: trzy tarcze, koncza sie 26 px od przegrody wyrzutni ---- */
+    for (let i = 0; i < 3; i += 1) {
+      const t = i / 3;
+      const t2 = (i + 1) / 3;
+      this.tarczeGrail.push(new Tarcza(
+        404 - (404 - 316) * t, 556 + (604 - 556) * t,
+        404 - (404 - 316) * t2, 556 + (604 - 556) * t2,
+        ['1M', 'GRAIL', 'BONUS'][i]));
+    }
+
+    /* ---- drabinka R-I-P: trzy okragle lampy na prawym koszu ---- */
+    this.tarczeRIP.push(new Tarcza(404, 650, 384, 676, 'R'));
+    this.tarczeRIP.push(new Tarcza(406, 702, 386, 728, 'I'));
+    this.tarczeRIP.push(new Tarcza(404, 754, 384, 780, 'P'));
 
     /* ---- prosniki ---- */
     this.prosniki.push(new Prosnik({ x: 104, y: 790 }, { x: 152, y: 880 }, { x: 100, y: 904 }, -1));
     this.prosniki.push(new Prosnik({ x: 376, y: 790 }, { x: 328, y: 880 }, { x: 380, y: 904 }, 1));
+
+    /* ---- slupki gumowe wsadzone w bandy ---- */
+    [[40, 828], [63, 892], [85, 950]].forEach((g) => this.gumy.push(new Guma(g[0], g[1])));
+    [[420, 827], [411, 895], [395, 956]].forEach((g) => this.gumy.push(new Guma(g[0], g[1])));
 
     /* ---- rollovery D-I-E w torach ---- */
     this.rollovery.push(new Rollover(138, 122, 'D'));
     this.rollovery.push(new Rollover(198, 122, 'I'));
     this.rollovery.push(new Rollover(258, 122, 'E'));
     // ten sam list liczy sie raz na sekunde — gorny i dolny czujnik to jedna brama
-    this.rollovery.push(new Rollover(138, 206, 'D', 19));
-    this.rollovery.push(new Rollover(198, 206, 'I', 19));
-    this.rollovery.push(new Rollover(258, 206, 'E', 19));
+    this.rollovery.push(new Rollover(138, 218, 'D', 19));
+    this.rollovery.push(new Rollover(198, 218, 'I', 19));
+    this.rollovery.push(new Rollover(258, 218, 'E', 19));
 
-    /* ---- orbity (rampa druciana po bokach) ---- */
-    this.orbity.push(new Rollover(34, 540, 'L1', 18));
-    this.orbity.push(new Rollover(40, 660, 'L2', 18));
-    this.orbity.push(new Rollover(406, 540, 'R1', 18));
-    this.orbity.push(new Rollover(400, 660, 'R2', 18));
+    /* ---- wklady mnoznika bonusa — kolo w srodku, pod logo ---- */
+    this.wklady.push(new Rollover(240, 612, '½', 16, true));
+    this.wklady.push(new Rollover(240, 664, '⅓', 16, true));
+    this.wklady.push(new Rollover(240, 716, '¼', 16, true));
+
+    /* ---- orbity: czujniki ida tam, ktorymi kula realnie leci ---- */
+    this.orbity.push(new Rollover(36, 472, 'L1', 18));
+    this.orbity.push(new Rollover(32, 382, 'L2', 18));
+    this.orbity.push(new Rollover(402, 322, 'R1', 18));
+    this.orbity.push(new Rollover(380, 404, 'R2', 18));
 
     /* ---- swiatelki bonusowe (dekoracja, zapalaja sie w trakcie gry) ---- */
     const poPrawej = [['250K', 372, 300], ['500K', 388, 356], ['750K', 396, 412], ['1M', 400, 468]];
@@ -743,7 +866,7 @@ class Stół {
 
   get scianyZElementami() {
     const lista = this.ściany.slice();
-    for (const t of this.tarcze.concat(this.tarczeRIP)) lista.push(t.szyna);
+    for (const t of this.tarcze.concat(this.tarczeRIP, this.tarczeGrail)) lista.push(t.szyna);
     for (const p of this.prosniki) {
       lista.push(p.krawedz);
       lista.push(...p.prowadnice);
@@ -754,7 +877,9 @@ class Stół {
 
   krok(dt) {
     for (const b of this.bumpery) b.krok(dt);
-    for (const t of this.tarcze.concat(this.tarczeRIP)) t.krok(dt);
+    for (const t of this.tarcze.concat(this.tarczeRIP, this.tarczeGrail)) t.krok(dt);
+    for (const g of this.gumy) g.krok(dt);
+    this.kolo.krok(dt);
     for (const p of this.prosniki) p.krok(dt);
     for (const r of this.rollovery.concat(this.orbity)) r.krok(dt);
     for (const f of this.flippery) f.krok(dt);
@@ -796,6 +921,17 @@ class Stół {
     for (const r of this.rollovery) {
       if (r.traf(kula)) gra.rolloverTrafiony(r);
     }
+    for (const w of this.wklady) {
+      if (w.traf(kula)) gra.wkladZebrany(w);
+    }
+    for (const g of this.gumy) {
+      const sila = g.traf(kula);
+      if (sila > 40) gra.dzwiek('guma', sila);
+    }
+    {
+      const sila = this.kolo.traf(kula);
+      if (sila > 0) gra.kołoUderzone(sila);
+    }
     for (const o of this.orbity) {
       if (o.traf(kula)) gra.orbitTrafiony(o);
     }
@@ -812,6 +948,13 @@ class Stół {
   bankLewySta() { return this.tarcze.filter((t) => t.stoi).length; }
 
   bankRIPZaliczone() { return this.tarczeRIP.filter((t) => !t.stoi).length; }
+
+  bankGrailZaliczone() { return this.tarczeGrail.filter((t) => !t.stoi).length; }
+
+  podnieśGrail() { this.tarczeGrail.forEach((t) => t.podnies()); }
+
+  /** Nowa kula — wklady zapalaja sie od nowa, mnoznik bonusa zostaje. */
+  odświeżWkłady() { this.wklady.forEach((w) => { w.zabrany = false; }); }
 
   podnieśBanki() { this.tarcze.forEach((t) => t.podnies()); }
 
@@ -916,26 +1059,38 @@ class DMD {
 /* ------------------------------ rysunek stolu ----------------------------- */
 
 const KOLORY = {
-  tloGora: '#173a4a',
-  tloDol: '#0e2836',
-  stali: '#6c7d8c',
-  stalCiemna: '#3b4854',
-  nit: '#232d36',
-  mietowa: '#68b88a',
+  tloGora: '#0f4b57',
+  tłoŚrodek: '#0c3f4c',
+  tloDol: '#07262f',
+  rama: '#c3d0d4',          // jasnoszare korytarze i rampy
+  ramaJasna: '#e4ecee',
+  ramaCiemna: '#7d9098',
+  stali: '#8ea1ac',
+  stalCiemna: '#43525c',
+  nit: '#1e2b34',
+  zielien: '#4bb863',       // gumowe bandy i kapsle D-I-E
+  zielCiemna: '#1d7639',
   bursztyn: '#ffb43c',
-  krew: '#b8232b',
-  kosciel: '#08131c',
-  ksiezyc: '#dfe9e2',
+  zolkty: '#ffd23f',
+  krew: '#cc1522',
+  krewCiemna: '#6d0910',
+  kosciel: '#06121a',
+  ksiezyc: '#e6efe2',
   mgla: 'rgba(150, 200, 210, 0.10)',
 };
 
 /** Pozycje amberowych pol w dwoch kolumnach — zapalaja sie w trakcie gry. */
+/*
+ * Dziesiec bursztynowych pol wokol logo — dwie symetryczne galerie, jak na
+ * obrazku. Zapalaja sie od doleg do gory w miare zbijania banku po lewej.
+ */
 const WSTAWKI = [];
 for (let i = 0; i < 5; i += 1) {
-  const t = i / 4;
-  WSTAWKI.push({ x: 176 - 26 * Math.sin(t * 1.5), y: 306 + i * 46, et: ['VIII', 'IX', 'X', 'XI', 'XII'][i] });
-  WSTAWKI.push({ x: 304 + 26 * Math.sin(t * 1.5), y: 306 + i * 46, et: ['VII', 'VI', 'V', 'IV', 'III'][i] });
+  const a = (-0.34 + i * 0.34) * Math.PI;
+  WSTAWKI.push({ x: 124 + 8 * Math.sin(a), y: 300 + i * 46, et: ['VIII', 'IX', 'X', 'XI', 'XII'][i] });
+  WSTAWKI.push({ x: 356 - 8 * Math.sin(a), y: 300 + i * 46, et: ['III', 'IV', 'V', 'VI', 'VII'][i] });
 }
+
 
 class Art {
   /** Rysuje cala statyczna dekoracje raz, do plotna 480 x 1080. */
@@ -946,7 +1101,7 @@ class Art {
     // spag: gradient + amigowy dither
     const grd = g.createLinearGradient(0, 0, 0, SH);
     grd.addColorStop(0, KOLORY.tloGora);
-    grd.addColorStop(0.55, '#12303f');
+    grd.addColorStop(0.55, KOLORY.tłoŚrodek);
     grd.addColorStop(1, KOLORY.tloDol);
     g.fillStyle = grd;
     g.fillRect(0, 0, SW, SH);
@@ -959,6 +1114,9 @@ class Art {
     g.globalAlpha = 1;
 
     Art.dol(g);
+    Art.wieś(g);
+    Art.korytarze(g);
+    Art.bandy(g);
     Art.srodek(g);
     Art.gora(g);
     Art.scianyStali(g);
@@ -1039,14 +1197,16 @@ class Art {
     g.beginPath(); g.rect(0, 560, SW, 520); g.clip();
 
     // ksiezyc
-    const kx = 240, ky = 636, kr = 46;
+    const kx = 240, ky = 770, kr = 33;
     const halo = g.createRadialGradient(kx, ky, kr * 0.4, kx, ky, kr * 3.1);
     halo.addColorStop(0, 'rgba(210,230,235,0.30)');
     halo.addColorStop(1, 'rgba(210,230,235,0)');
     g.fillStyle = halo;
     g.beginPath(); g.arc(kx, ky, kr * 3.1, 0, 7); g.fill();
+    g.globalAlpha = 0.6;
     g.fillStyle = KOLORY.ksiezyc;
     g.beginPath(); g.arc(kx, ky, kr, 0, 7); g.fill();
+    g.globalAlpha = 1;
     g.fillStyle = 'rgba(120,140,145,0.35)';
     [[-16, -10, 9], [8, 6, 12], [18, -16, 6], [-6, 20, 7], [-24, 12, 5]].forEach(([dx, dy, r]) => {
       g.beginPath(); g.arc(kx + dx, ky + dy, r, 0, 7); g.fill();
@@ -1176,64 +1336,82 @@ class Art {
 
     // lampy prostokatne bonusowe
     for (const l of Art.LAMPY) {
-      g.fillStyle = '#2a0b10';
-      Art.roundRect(g, l.x - 30, l.y - 9, 60, 18, 4);
+      g.save();
+      g.translate(l.x, l.y);
+      g.rotate((l.kat || 0) * Math.PI / 180);
+      g.fillStyle = '#3a0a11';
+      Art.roundRect(g, -27, -8.5, 54, 17, 4);
       g.fill();
-      g.strokeStyle = 'rgba(220,60,70,0.35)';
+      g.strokeStyle = 'rgba(226,70,80,0.45)';
       g.lineWidth = 1.4;
-      Art.roundRect(g, l.x - 30, l.y - 9, 60, 18, 4);
+      Art.roundRect(g, -27, -8.5, 54, 17, 4);
       g.stroke();
-      g.fillStyle = 'rgba(240,120,130,0.5)';
-      g.font = `bold ${l.et.length > 7 ? 7 : 9}px ui-monospace, monospace`;
-      g.fillText(l.et, l.x, l.y + 3);
+      g.fillStyle = 'rgba(246,150,158,0.62)';
+      g.font = `bold ${l.et.length > 9 ? 6.5 : 8}px ui-monospace, monospace`;
+      g.fillText(l.et, 0, 3);
+      g.restore();
     }
     g.restore();
   }
 
-  /* --- gora: bumpery, pajeczyna, rampy druciane, tory --- */
+  /* --- gora: ochlapy, kolo zebate, kapsle D-I-E, tor wyrzutni -------------- */
   static gora(g) {
     g.save();
 
-    // krwawy ochlapy pod bumperami
-    Art.rozprysk(g, 245, 452, 132, 96);
+    // krwawy ochlap w gorze, po prawej — jak na obrazku
+    Art.rozprysk(g, 396, 132, 128, 84);
+    Art.rozprysk(g, 92, 250, 74, 52);
 
-    // rampy druciane (orbity) po bokach
-    Art.rampa(g, [[26, 402], [22, 560], [34, 700], [58, 790]], -1);
-    Art.rampa(g, [[454, 402], [458, 540], [440, 690], [418, 786]], 1);
-    // rampa po wewnetrznej stronie — druga szyna
-    Art.rampa(g, [[52, 410], [48, 556], [58, 686], [78, 772]], -1);
-    Art.rampa(g, [[428, 410], [432, 536], [416, 676], [396, 762]], 1);
+    // cień pod kola zebate (samo kolo kreci sie w warstwie dynamicznej)
+    Art.kołoZębateCień(g, KOŁO_X, KOŁO_Y, KOŁO_R);
 
     // pajeczyna w lewym gornym rogu
     Art.pajeczyna(g, 30, 176, 92);
 
-    // tor wyrzutni
-    g.fillStyle = 'rgba(0,0,0,0.25)';
+    // kapsle D-I-E: trzy zielone piguly pod literami
+    ['D', 'I', 'E'].forEach((litera, i) => {
+      const x = 138 + i * 60;
+      g.fillStyle = 'rgba(4,20,14,0.85)';
+      Art.roundRect(g, x - 13, 196, 26, 44, 12);
+      g.fill();
+      g.strokeStyle = 'rgba(10,40,24,0.9)';
+      g.lineWidth = 2;
+      Art.roundRect(g, x - 13, 196, 26, 44, 12);
+      g.stroke();
+      const grd = g.createLinearGradient(0, 200, 0, 236);
+      grd.addColorStop(0, 'rgba(75,184,99,0.55)');
+      grd.addColorStop(1, 'rgba(29,118,57,0.35)');
+      g.fillStyle = grd;
+      Art.roundRect(g, x - 9.5, 200, 19, 36, 9);
+      g.fill();
+      // litera
+      g.textAlign = 'center';
+      g.font = 'bold 17px ui-monospace, monospace';
+      g.fillStyle = 'rgba(120,10,16,0.9)';
+      g.fillText(litera, x + 1, 176 + 1);
+      g.fillStyle = KOLORY.zolkty;
+      g.fillText(litera, x, 175);
+    });
+
+    // tor wyrzutni — zielona smuga po prawej, jak na obrazku
+    g.fillStyle = 'rgba(4,26,22,0.5)';
     g.fillRect(PRZEGRODA_X + 3, BRAMA_Y, SCIANA_P - PRZEGRODA_X - 5, SH - BRAMA_Y);
-    g.strokeStyle = 'rgba(104,184,138,0.35)';
-    g.lineWidth = 2;
-    g.setLineDash([8, 10]);
+    g.strokeStyle = 'rgba(75,184,99,0.42)';
+    g.lineWidth = 2.4;
+    g.setLineDash([9, 11]);
     g.beginPath(); g.moveTo(PRZEGRODA_X + 19, 1010); g.lineTo(PRZEGRODA_X + 19, 380); g.stroke();
     g.setLineDash([]);
 
-    // zielone tory dojsciowa do flipperow (inlane)
-    g.strokeStyle = 'rgba(104,184,138,0.5)';
+    // zielone strzalki wlotow do flipperow
+    g.strokeStyle = 'rgba(75,184,99,0.55)';
     g.lineWidth = 3;
     g.beginPath();
     g.moveTo(132, 900); g.lineTo(154, 934);
     g.moveTo(348, 900); g.lineTo(326, 934);
     g.stroke();
-    g.fillStyle = 'rgba(104,184,138,0.5)';
+    g.fillStyle = 'rgba(75,184,99,0.55)';
     Art.strzalka(g, 150, 928, -0.5);
     Art.strzalka(g, 330, 928, 0.5);
-
-    // opisy D I E nad torami
-    g.textAlign = 'center';
-    g.font = 'bold 15px ui-monospace, monospace';
-    ['D', 'I', 'E'].forEach((e, i) => {
-      g.fillStyle = 'rgba(255,190,90,0.4)';
-      g.fillText(e, 138 + i * 60, 172);
-    });
 
     g.restore();
   }
@@ -1292,6 +1470,177 @@ class Art {
     g.restore();
   }
 
+  /*
+   * Dwa wielkie jasnoszare korytarze — to one trzymaja kompozycje obrazka:
+   * lewy obejmuje gorna lewa czesc stolu, prawy wychodzi z toru wyrzutni.
+   * Sa dekoracja: po ich wewrznej stronie ida czujniki orbit, wiec to, co
+   * widać, to ta sama sciezka, ktora kula realnie przeleci.
+   */
+  static korytarze(g) {
+    const lewy = [[128, 524], [70, 480], [36, 402], [34, 312], [62, 246], [124, 218]];
+    const prawy = [[352, 524], [404, 480], [424, 404], [418, 314], [390, 250], [336, 220]];
+    for (const [pkt, str] of [[lewy, -1], [prawy, 1]]) {
+      Art.smuga(g, pkt, 30, KOLORY.ramaCiemna);
+      Art.smuga(g, pkt, 22, KOLORY.rama);
+      Art.smuga(g, pkt, 15, KOLORY.ramaJasna);
+      // rowek w polowie korytarza — po nim toczy sie kula
+      g.save();
+      g.strokeStyle = 'rgba(30,52,62,0.55)';
+      g.lineWidth = 2.4;
+      g.setLineDash([12, 9]);
+      Art.sciezka(g, pkt);
+      g.stroke();
+      g.restore();
+      // nitki przy krawedzi
+      for (let i = 1; i < pkt.length - 1; i += 1) {
+        g.fillStyle = KOLORY.nit;
+        g.beginPath(); g.arc(pkt[i][0] + str * 12, pkt[i][1] + 5, 2.2, 0, 7); g.fill();
+      }
+    }
+  }
+
+  /** Gruba, gladka smuga przez punkty — zaokraglone laczenia, bez lamiacego sie luku. */
+  static smuga(g, pkt, szerokosc, kolor) {
+    g.save();
+    g.strokeStyle = kolor;
+    g.lineWidth = szerokosc;
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    Art.sciezka(g, pkt);
+    g.stroke();
+    g.restore();
+  }
+
+  static sciezka(g, pkt) {
+    g.beginPath();
+    g.moveTo(pkt[0][0], pkt[0][1]);
+    for (let i = 1; i < pkt.length - 1; i += 1) {
+      const mx = (pkt[i][0] + pkt[i + 1][0]) / 2;
+      const my = (pkt[i][1] + pkt[i + 1][1]) / 2;
+      g.quadraticCurveTo(pkt[i][0], pkt[i][1], mx, my);
+    }
+    g.lineTo(pkt[pkt.length - 1][0], pkt[pkt.length - 1][1]);
+  }
+
+  /**
+   * Czerwone kolo zebate — statyczny cien pod nim. Samo kolo kreci sie w
+   * warstwie dynamicznej (je go rysuje), bo jest przeszkoda, nie tapeta.
+   */
+  static kołoZębateCień(g, x, y, r) {
+    g.save();
+    g.fillStyle = 'rgba(0,0,0,0.42)';
+    g.beginPath(); g.arc(x + 4, y + 6, r + 9, 0, 7); g.fill();
+    g.fillStyle = 'rgba(120,10,18,0.35)';
+    g.beginPath(); g.arc(x, y, r + 16, 0, 7); g.fill();
+    g.restore();
+  }
+
+  static kołoZębate(g, x, y, r, zęby, kat) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(kat);
+    g.beginPath();
+    const z = zęby;
+    for (let i = 0; i < z * 2; i += 1) {
+      const a = (i / (z * 2)) * Math.PI * 2;
+      const rr = i % 2 === 0 ? r + 9 : r;
+      if (i === 0) g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    g.closePath();
+    const grd = g.createRadialGradient(-r * 0.3, -r * 0.4, r * 0.2, 0, 0, r + 10);
+    grd.addColorStop(0, '#e8404c');
+    grd.addColorStop(0.6, KOLORY.krew);
+    grd.addColorStop(1, KOLORY.krewCiemna);
+    g.fillStyle = grd;
+    g.fill();
+    g.strokeStyle = 'rgba(24,4,8,0.8)';
+    g.lineWidth = 2;
+    g.stroke();
+    // tarcza wewnetrzna
+    g.beginPath(); g.arc(0, 0, r * 0.62, 0, 7);
+    g.fillStyle = '#8d0d17';
+    g.fill();
+    g.strokeStyle = 'rgba(255,140,150,0.35)';
+    g.lineWidth = 1.6;
+    g.stroke();
+    // ramiona
+    g.strokeStyle = 'rgba(20,3,6,0.75)';
+    g.lineWidth = 5;
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i / 4) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2);
+      g.lineTo(Math.cos(a) * r * 0.58, Math.sin(a) * r * 0.58);
+      g.stroke();
+    }
+    g.beginPath(); g.arc(0, 0, r * 0.2, 0, 7);
+    g.fillStyle = KOLORY.stalCiemna;
+    g.fill();
+    g.beginPath(); g.arc(-r * 0.06, -r * 0.06, r * 0.08, 0, 7);
+    g.fillStyle = 'rgba(230,240,245,0.6)';
+    g.fill();
+    g.restore();
+  }
+
+  /** Zielone bandy gumowe w dolnej czesci — pod fizycznymi prowadnicami. */
+  static bandy(g) {
+    const lewa = [[12, 748], [48, 838], [82, 924], [104, 1010]];
+    const prawa = [[468, 748], [432, 838], [398, 924], [376, 1010]];
+    for (const pkt of [lewa, prawa]) {
+      Art.smuga(g, pkt, 15, KOLORY.zielCiemna);
+      Art.smuga(g, pkt, 9, KOLORY.zielien);
+      Art.smuga(g, pkt, 3, 'rgba(220,255,225,0.5)');
+    }
+  }
+
+  /** Wioska u samej gory: koscielek, krzyze, latajacy nietoperz — jak na obrazku. */
+  static wieś(g) {
+    g.save();
+    g.beginPath(); g.rect(0, 986, SW, 94); g.clip();
+    // smuga ksiezyca nad dachami
+    const grd = g.createLinearGradient(0, 986, 0, 1080);
+    grd.addColorStop(0, 'rgba(180,220,225,0.16)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 986, SW, 94);
+    // bryly
+    g.fillStyle = KOLORY.kosciol;
+    const bryly = [
+      [150, 1034, 16, 46], [172, 1046, 12, 34], [190, 1022, 14, 58],
+      [214, 1040, 20, 40], [244, 1016, 12, 64], [262, 1038, 18, 42],
+      [288, 1028, 14, 52], [308, 1044, 16, 36],
+    ];
+    bryly.forEach((b) => g.fillRect(b[0], b[1], b[2], b[3]));
+    // koscielek ze szpicem
+    g.beginPath();
+    g.moveTo(226, 1080); g.lineTo(226, 1024); g.lineTo(238, 1004);
+    g.lineTo(250, 1024); g.lineTo(250, 1080); g.closePath();
+    g.fill();
+    // okna
+    g.fillStyle = 'rgba(255,190,90,0.55)';
+    [[230, 1044], [242, 1044], [196, 1046], [268, 1050]].forEach((w) => g.fillRect(w[0], w[1], 4, 8));
+    // krzyze na grobach
+    g.strokeStyle = KOLORY.kosciol;
+    g.lineWidth = 3;
+    [[160, 1058], [182, 1064], [296, 1060], [320, 1066]].forEach((k) => {
+      g.beginPath();
+      g.moveTo(k[0], k[1]); g.lineTo(k[0], k[1] + 16);
+      g.moveTo(k[0] - 5, k[1] + 5); g.lineTo(k[0] + 5, k[1] + 5);
+      g.stroke();
+    });
+    // nietoperz
+    g.fillStyle = 'rgba(8,16,22,0.9)';
+    g.beginPath();
+    g.moveTo(268, 1008);
+    g.quadraticCurveTo(276, 1000, 284, 1006);
+    g.quadraticCurveTo(292, 1000, 298, 1009);
+    g.quadraticCurveTo(290, 1008, 284, 1012);
+    g.quadraticCurveTo(276, 1008, 268, 1008);
+    g.fill();
+    g.restore();
+  }
+
   static pajeczyna(g, x, y, r) {
     g.save();
     g.translate(x, y);
@@ -1347,10 +1696,10 @@ class Art {
 }
 
 Art.LAMPY = [
-  { et: '250K', x: 372, y: 300 }, { et: '500K', x: 388, y: 356 },
-  { et: '750K', x: 396, y: 412 }, { et: '1 MILLION', x: 396, y: 468 },
-  { et: 'EXTRA HOUR', x: 82, y: 300 }, { et: 'SCORE BONUS', x: 78, y: 356 },
-  { et: 'HOLD BONUS', x: 74, y: 412 }, { et: 'EXTRA BALL', x: 78, y: 468 },
+  { et: '10 MILLION', x: 87, y: 555, kat: 20.1 },
+  { et: 'HOLD BONUS', x: 128, y: 570, kat: 20.1 },
+  { et: 'SCORE BONUS', x: 169, y: 585, kat: 20.1 },
+  { et: 'EXTRA BALL', x: 210, y: 600, kat: 20.1 },
 ];
 
 /* ---------------------------------- gra ----------------------------------- */
@@ -1359,6 +1708,7 @@ const STANY = { TYTUŁ: 'TITLE_SCREEN', GRA: 'PLAYING', PAUZA: 'PAUSED', KONIEC:
 const PUNKTY = {
   rollover: 25000, bumper: 24000, prosnik: 12000, tarcza: 40000, orbit: 75000,
   rip: 60000, ripKomplet: 350000, bank: 250000, jackpot: 500000, bonusKrok: 250000,
+  kolo: 35000, wklad: 50000, grail: 90000, grailKomplet: 1000000, guma: 5000,
 };
 const KLUCZ_REKORDU = 'graveyard.highscore';
 
@@ -1415,6 +1765,9 @@ class Game {
     this.litery = { D: false, I: false, E: false };
     this.bonusKroki = 0;
     this.riStep = 0;
+    this.grailStep = 0;
+    this.wkladyZebrane = 0;
+    this.mnożnikBonusa = 1;
     this.extraBallOddany = false;
     this.czasZapisu = 0;
     this.tilt = false;
@@ -1605,9 +1958,13 @@ class Game {
 
   tarczaTrafiona(t) {
     const wBanku = this.sto.tarcze.indexOf(t);
+    const wGralu = this.sto.tarczeGrail.indexOf(t);
     if (wBanku >= 0) {
       this.dodajPunkty(PUNKTY.tarcza * (1 + wBanku * 0.5));
       this.swiatlaWstawek = Math.min(WSTAWKI.length, this.swiatlaWstawek + 1);
+    } else if (wGralu >= 0) {
+      this.dodajPunkty(PUNKTY.grail);
+      this.grailStep = this.sto.bankGrailZaliczone();
     } else {
       this.dodajPunkty(PUNKTY.rip);
       this.riStep = this.sto.bankRIPZaliczone();
@@ -1617,7 +1974,55 @@ class Game {
     this.pierścienie.push(new Pierścień(t.mx, t.my, 44, 'rgba(255,120,130,0.8)', 2.4));
 
     if (wBanku >= 0 && this.sto.bankLewySta() === 0) this.bankWyczyszczony();
-    if (wBanku < 0 && this.sto.bankRIPZaliczone() === 3) this.ripKomplet();
+    if (wGralu >= 0 && this.sto.bankGrailZaliczone() === 3) this.grailKomplet();
+    if (wBanku < 0 && wGralu < 0 && this.sto.bankRIPZaliczone() === 3) this.ripKomplet();
+  }
+
+  /** Kula obliza kolo zebate: punkty, iskrzenie i lekki wstrzas. */
+  kołoUderzone(siła) {
+    this.dodajPunkty(PUNKTY.kolo);
+    this.dzw.kolo(siła);
+    const k = this.kulaGłówna;
+    if (k) this.iskry(k.x, k.y, '#ff9aa2', 12, 1.3);
+    this.kamera.wstrzas = Math.max(this.kamera.wstrzas, 2.6);
+    if (this.czas - (this.lastKoło || -9) > 3.4) {
+      this.lastKoło = this.czas;
+      this.napisz('GEARS!');
+    }
+  }
+
+  /** Wklad ½ / ⅓ / ¼: trzy zebrane = mnoznik bonusa w gore. */
+  wkladZebrany(w) {
+    if (w.zabrany) return;
+    w.zabrany = true;
+    this.wkladyZebrane += 1;
+    this.dodajPunkty(PUNKTY.wklad);
+    this.dzw.dzwon();
+    this.iskry(w.x, w.y, '#ffd88a', 8, 0.9);
+    this.pierścienie.push(new Pierścień(w.x, w.y, 52, 'rgba(255,200,90,0.75)', 2.2));
+    const komplet = this.sto.wklady.every((k) => k.zabrany);
+    if (komplet) {
+      this.mnożnikBonusa = Math.min(4, this.mnożnikBonusa + 1);
+      this.sto.wklady.forEach((k) => { k.zabrany = false; k.blysk = 1; });
+      this.napisz('BONUS ×' + this.mnożnikBonusa + '!');
+      this.dzw.jackpot();
+      this.kamera.wstrzas = Math.max(this.kamera.wstrzas, 3.2);
+    } else {
+      this.napisz('GRAIL ' + this.wkladyZebrane + '/3');
+    }
+  }
+
+  /** Trzy tarcze banku GRAIL: duzy bonus i zapis kuli. */
+  grailKomplet() {
+    this.sto.podnieśGrail();
+    this.grailStep = 0;
+    this.dodajPunkty(PUNKTY.grailKomplet);
+    this.bonusKroki = Math.min(4, this.bonusKroki + 1);
+    this.czasZapisu = Math.max(this.czasZapisu, 8);
+    this.napisz('GRAIL BONUS!');
+    this.dzw.jackpot();
+    this.kamera.wstrzas = Math.max(this.kamera.wstrzas, 4);
+    this.pierścienie.push(new Pierścień(382, 576, 210, 'rgba(255,210,90,0.85)', 4));
   }
 
   bankWyczyszczony() {
@@ -1684,7 +2089,7 @@ class Game {
 
   koniecGry() {
     this.stan = STANY.KONIEC;
-    this.tally.bonus = this.bonusKroki * PUNKTY.bonusKrok * this.mnoznik;
+    this.tally.bonus = this.bonusKroki * PUNKTY.bonusKrok * this.mnożnikBonusa;
     this.tally.czas = 0;
     this.tally.pokaz = 0;
     if (this.wynik + this.tally.bonus > this.rekord) {
@@ -1766,6 +2171,24 @@ class Game {
         } else k.stojak = 0;
         k.slad.push({ x: k.x, y: k.y });
         if (k.slad.length > 7) k.slad.shift();
+
+        /* Szukanie kuli — jak w prawdziwym automacie. Kula, ktora stala sie
+         * nieruchoma dluzej niz dwie sekundy (kieszen miedzy banda a flipperem,
+         * rowna polka), dostaje kopniecie w dol. Bez tego jedna kula potrafi
+         * zatrzymac partia na zawsze.
+         */
+        if (Math.hypot(k.vx, k.vy) < 34) {
+          k.stojak = (k.stojak || 0) + dt;
+          if (k.stojak > 2) {
+            k.stojak = 0;
+            k.vy += 360;
+            k.vx += (this.rng() - 0.5) * 300;
+            this.dzw.zderzenie(240);
+            this.iskry(k.x, k.y, '#9fe8bd', 6, 0.6);
+          }
+        } else {
+          k.stojak = 0;
+        }
       }
     }
 
@@ -1887,7 +2310,11 @@ Object.assign(Game.prototype, {
     ctx.drawImage(this.art, 0, 0);
 
     this.rysujSwiatla(ctx);
+    this.rysujKoło(ctx);
     this.rysujTarcze(ctx);
+    this.rysujGumy(ctx);
+    this.rysujWkłady(ctx);
+    this.rysujLampęGrail(ctx);
     this.rysujBumpery(ctx);
     this.rysujProsniki(ctx);
     this.rysujRollovery(ctx);
@@ -1915,23 +2342,22 @@ Object.assign(Game.prototype, {
     }
     for (let i = 0; i < Art.LAMPY.length; i += 1) {
       const l = Art.LAMPY[i];
-      const prawo = i < 4;
-      const ile = prawo ? this.bonusKroki : Math.max(0, this.bonusKroki - 0);
-      const ranga = prawo ? i : i - 4;
-      const on = ranga < ile;
-      if (!on) continue;
+      if (i >= this.bonusKroki) continue;
       const puls = 0.7 + 0.3 * Math.sin(this.czas * 6 + i);
       ctx.save();
+      ctx.translate(l.x, l.y);
+      ctx.rotate((l.kat || 0) * Math.PI / 180);
       ctx.shadowColor = 'rgba(255,60,70,0.9)';
       ctx.shadowBlur = 14;
-      ctx.fillStyle = 'rgba(226,' + Math.round(40 + 40 * puls) + ',' + Math.round(48 + 30 * puls) + ',' + (0.85 * puls).toFixed(3) + ')';
-      Art.roundRect(ctx, l.x - 29, l.y - 8, 58, 16, 4);
+      ctx.fillStyle = 'rgba(232,' + Math.round(46 + 40 * puls) + ',' + Math.round(52 + 30 * puls) + ',' + (0.9 * puls).toFixed(3) + ')';
+      Art.roundRect(ctx, -27, -8.5, 54, 17, 4);
       ctx.fill();
-      ctx.restore();
-      ctx.fillStyle = 'rgba(255,235,235,0.92)';
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(255,240,240,0.95)';
       ctx.textAlign = 'center';
-      ctx.font = `bold ${l.et.length > 7 ? 7 : 9}px ui-monospace, monospace`;
-      ctx.fillText(l.et, l.x, l.y + 3);
+      ctx.font = `bold ${l.et.length > 9 ? 6.5 : 8}px ui-monospace, monospace`;
+      ctx.fillText(l.et, 0, 3);
+      ctx.restore();
     }
     // D-I-E — swiecace litery w torach
     ctx.textAlign = 'center';
@@ -1951,8 +2377,93 @@ Object.assign(Game.prototype, {
     });
   },
 
+  /** Kolo zebate — kreci sie realnie, wiec jest w warstwie dynamicznej. */
+  rysujKoło(ctx) {
+    const k = this.sto.kolo;
+    Art.kołoZębate(ctx, k.x, k.y, k.r, 11, k.kat);
+    if (k.blysk > 0) {
+      ctx.save();
+      ctx.globalAlpha = k.blysk * 0.75;
+      ctx.strokeStyle = '#ffd8dc';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(k.x, k.y, k.r + 12, 0, 7);
+      ctx.stroke();
+      ctx.restore();
+    }
+  },
+
+  /** Slupki gumowe na endach. */
+  rysujGumy(ctx) {
+    for (const g of this.sto.gumy) {
+      const grd = ctx.createRadialGradient(g.x - 2, g.y - 2.4, 0.6, g.x, g.y, g.r + 1.6);
+      grd.addColorStop(0, g.blysk > 0 ? '#e9ffe8' : '#7ad48c');
+      grd.addColorStop(1, g.blysk > 0 ? '#59c06e' : '#1d6f36');
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, g.r, 0, 7);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(6,26,14,0.8)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+  },
+
+  /** Wklady ½ / ⅓ / ¼ — bursztynowe okragłe pola po srodku. */
+  rysujWkłady(ctx) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const w of this.sto.wklady) {
+      const on = !!w.zabrany;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r, 0, 7);
+      ctx.fillStyle = on ? 'rgba(255,196,84,0.95)' : 'rgba(38,24,10,0.9)';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = on ? 'rgba(255,232,168,0.95)' : 'rgba(255,180,60,0.4)';
+      ctx.stroke();
+      if (on) {
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, w.r + 7, 0, 7);
+        ctx.strokeStyle = 'rgba(255,200,90,0.8)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = on ? '#3a2408' : 'rgba(255,190,90,0.6)';
+      ctx.font = 'bold 13px ui-monospace, monospace';
+      ctx.fillText(w.et, w.x, w.y + 0.5);
+    }
+    ctx.textBaseline = 'alphabetic';
+  },
+
+  /** Czerwona lampa miedzy flipperami — pokazuje mnoznik bonusa. */
+  rysujLampęGrail(ctx) {
+    const x = 240;
+    const y = 866;
+    const ile = this.mnożnikBonusa;
+    const puls = ile > 1 ? 0.65 + 0.35 * Math.sin(this.czas * 5.4) : 0.5;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 16, 0, 7);
+    ctx.fillStyle = ile > 1 ? `rgba(220,40,52,${(0.55 * puls + 0.3).toFixed(2)})` : 'rgba(52,10,14,0.9)';
+    ctx.fill();
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = ile > 1 ? 'rgba(255,150,150,0.9)' : 'rgba(200,60,70,0.45)';
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = ile > 1 ? '#ffe9e9' : 'rgba(255,150,155,0.7)';
+    ctx.font = 'bold 15px ui-monospace, monospace';
+    ctx.fillText('×' + ile, x, y + 0.5);
+    ctx.restore();
+    ctx.textBaseline = 'alphabetic';
+  },
+
   rysujTarcze(ctx) {
-    for (const t of this.sto.tarcze.concat(this.sto.tarczeRIP)) {
+    for (const t of this.sto.tarcze.concat(this.sto.tarczeGrail)) {
       const opad = t.opadnie;
       const wx = t.do.x - t.od.x;
       const wy = t.do.y - t.od.y;
@@ -1961,33 +2472,28 @@ Object.assign(Game.prototype, {
       const ky = wy / dl;
       const nx = -ky;
       const ny = kx;
-      const skos = 4;                                   // okienko w plytce jest wezasze niz kolizja
-      const bx = t.od.x + kx * skos;
-      const by = t.od.y + ky * skos;
-      const dlug = dl - 2 * skos;
+      const bx = t.od.x + kx * 2;
+      const by = t.od.y + ky * 2;
+      const dlug = dl - 4;
       ctx.save();
-      ctx.globalAlpha = 1 - opad * 0.72;
-      ctx.translate(bx + nx * opad * 6, by + ny * opad * 6);
+      ctx.globalAlpha = 1 - opad * 0.74;
+      ctx.translate(bx + nx * opad * 7, by + ny * opad * 7);
       ctx.rotate(Math.atan2(wy, wx));
-      // korpus
-      const g = ctx.createLinearGradient(0, -7, 0, 7);
-      g.addColorStop(0, t.stoi ? '#eef4f8' : '#59697a');
-      g.addColorStop(0.5, t.stoi ? '#a8bac7' : '#3c4956');
-      g.addColorStop(1, t.stoi ? '#5f7183' : '#28323c');
+      // korpus: czerwona plytka z bialym napisem — jak banki na obrazku
+      const g = ctx.createLinearGradient(0, -8, 0, 8);
+      g.addColorStop(0, t.stoi ? '#e8404c' : '#5a2028');
+      g.addColorStop(0.5, t.stoi ? KOLORY.krew : '#3d141a');
+      g.addColorStop(1, t.stoi ? KOLORY.krewCiemna : '#26090d');
       ctx.fillStyle = g;
-      Art.roundRect(ctx, 0, -6.5, dlug, 13, 3);
+      Art.roundRect(ctx, 0, -7.5, dlug, 15, 3);
       ctx.fill();
-      // licowanie
-      ctx.strokeStyle = 'rgba(12,20,26,0.75)';
-      ctx.lineWidth = 1.2;
-      Art.roundRect(ctx, 0, -6.5, dlug, 13, 3);
+      ctx.strokeStyle = 'rgba(255,214,214,0.55)';
+      ctx.lineWidth = 1.3;
+      Art.roundRect(ctx, 0, -7.5, dlug, 15, 3);
       ctx.stroke();
-      ctx.fillStyle = t.stoi ? 'rgba(184,35,43,0.9)' : 'rgba(90,20,26,0.6)';
-      Art.roundRect(ctx, 3, -3.2, dlug - 6, 6.4, 2);
-      ctx.fill();
-      if (t.et && dlug > 18) {
-        ctx.fillStyle = 'rgba(255,240,240,0.92)';
-        ctx.font = 'bold 7px ui-monospace, monospace';
+      if (t.et) {
+        ctx.fillStyle = 'rgba(255,244,244,0.95)';
+        ctx.font = `bold ${t.et.length > 4 ? 6.5 : 8}px ui-monospace, monospace`;
         ctx.textAlign = 'center';
         ctx.fillText(t.et, dlug / 2, 2.6);
       }
@@ -1995,11 +2501,40 @@ Object.assign(Game.prototype, {
         ctx.globalAlpha = t.blysk;
         ctx.strokeStyle = '#fff2c0';
         ctx.lineWidth = 3;
-        Art.roundRect(ctx, -1, -8, dlug + 2, 16, 4);
+        Art.roundRect(ctx, -1, -9, dlug + 2, 18, 4);
         ctx.stroke();
       }
       ctx.restore();
     }
+
+    // R-I-P: okragle zolte lampy na prawym koszu
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const t of this.sto.tarczeRIP) {
+      const x = (t.od.x + t.do.x) / 2;
+      const y = (t.od.y + t.do.y) / 2;
+      const zap = !t.stoi;
+      ctx.save();
+      ctx.globalAlpha = 1 - t.opadnie * 0.5;
+      ctx.beginPath();
+      ctx.arc(x, y, 13, 0, 7);
+      ctx.fillStyle = zap ? 'rgba(255,210,63,0.95)' : 'rgba(46,32,8,0.92)';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = zap ? 'rgba(255,240,190,0.95)' : 'rgba(255,210,63,0.42)';
+      ctx.stroke();
+      if (zap) {
+        ctx.shadowColor = 'rgba(255,200,60,0.9)';
+        ctx.shadowBlur = 16;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+      ctx.fillStyle = zap ? '#3a2a06' : 'rgba(255,210,63,0.7)';
+      ctx.font = 'bold 13px ui-monospace, monospace';
+      ctx.fillText(t.et, x, y + 0.5);
+      ctx.restore();
+    }
+    ctx.textBaseline = 'alphabetic';
   },
 
   rysujBumpery(ctx) {
@@ -2049,20 +2584,26 @@ Object.assign(Game.prototype, {
       ctx.moveTo(p.a.x, p.a.y); ctx.lineTo(p.b.x, p.b.y); ctx.lineTo(p.c.x, p.c.y);
       ctx.closePath();
       const g = ctx.createLinearGradient(p.c.x, p.c.y, p.b.x, p.a.y);
-      g.addColorStop(0, p.blysk > 0 ? '#eafff4' : '#255a41');
-      g.addColorStop(0.6, p.blysk > 0 ? '#b8f7d4' : '#5fa87f');
-      g.addColorStop(1, p.blysk > 0 ? '#f4fff9' : '#8fd7ad');
+      g.addColorStop(0, p.blysk > 0 ? '#d8f8e6' : '#5d707c');
+      g.addColorStop(0.6, p.blysk > 0 ? '#a6f0c8' : '#8ea3af');
+      g.addColorStop(1, p.blysk > 0 ? '#e8fff4' : '#c3d3dc');
       ctx.fillStyle = g;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(190,225,210,0.9)';
+      ctx.strokeStyle = 'rgba(10,22,28,0.85)';
       ctx.lineWidth = 2;
       ctx.stroke();
-      // warga kopniaca — jasna krawedz na a-b
+      // warga kopniaca — grubazielona guma
       ctx.beginPath();
       ctx.moveTo(p.a.x, p.a.y);
       ctx.lineTo(p.b.x, p.b.y);
-      ctx.strokeStyle = p.blysk > 0 ? '#ffffff' : 'rgba(226,255,240,0.85)';
-      ctx.lineWidth = 3.4;
+      ctx.strokeStyle = p.blysk > 0 ? '#e8ffe8' : KOLORY.zielień;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(p.a.x, p.a.y);
+      ctx.lineTo(p.b.x, p.b.y);
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 1.4;
       ctx.stroke();
       if (p.blysk > 0) {
         ctx.globalAlpha = p.blysk * 0.8;
@@ -2159,6 +2700,10 @@ Object.assign(Game.prototype, {
       ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(k.x, k.y); ctx.stroke();
       ctx.lineWidth = f.promT * 2;
       ctx.beginPath(); ctx.moveTo(f.x + (k.x - f.x) * 0.45, f.y + (k.y - f.y) * 0.45); ctx.lineTo(k.x, k.y); ctx.stroke();
+      // mylarowa krawedz
+      ctx.strokeStyle = 'rgba(210,32,44,0.85)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(k.x, k.y); ctx.stroke();
       // os
       ctx.fillStyle = '#1b242c';
       ctx.beginPath(); ctx.arc(f.x, f.y, 4.2, 0, 7); ctx.fill();
