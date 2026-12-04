@@ -375,7 +375,42 @@ export function WorkspaceApp({ payload }: AppProps) {
         data-testid="document-pane"
       >
         {state.workspace === null ? (
-          <p className={styles.empty}>{state.status === 'loading' ? 'Wczytywanie…' : 'Wybierz dokument z listy albo załóż nowy.'}</p>
+          <>
+            {/* Żadnego dokumentu na ekranie: telefon nie ma wtedy nagłówka ani
+                paska zakładek, a bez przycisku nie ma skąd wydostać listy. */}
+            {narrow && state.status !== 'loading' && (
+              <header className={styles.head}>
+                <button
+                  type="button"
+                  className={styles.listToggle}
+                  onClick={() => setListOpen(true)}
+                  aria-expanded={listOpen}
+                  data-testid="list-open"
+                >
+                  Dokumenty
+                </button>
+              </header>
+            )}
+            <div className={styles.blank}>
+              <p className={styles.empty}>
+                {state.status === 'loading'
+                  ? 'Wczytywanie…'
+                  : state.workspaces.length === 0
+                    ? 'Załóż pierwszy dokument.'
+                    : 'Wybierz dokument z listy albo załóż nowy.'}
+              </p>
+              {state.status !== 'loading' && (
+                <button
+                  type="button"
+                  className={styles.blankNew}
+                  onClick={() => void createDocument()}
+                  data-testid="create-blank"
+                >
+                  Nowy dokument
+                </button>
+              )}
+            </div>
+          </>
         ) : (
           <>
             <header className={styles.head}>

@@ -310,7 +310,9 @@ a tego drugiego po prostu nie ma (`hidden`) — ale **zostaje w drzewie**, więc
 o nowiny i **zakładka „Czat" świeci licznikiem**, kiedy ktoś napisze w środku twojego zdania; wejście
 w czat gasi licznik. „Dokumenty" w tym samym pasku otwiera listę, więc z rozmowy da się wziąć inny
 dokument. Na szerokim oknie nic nie zastępuje kolumny: przycisk „Czat" dalej ją zsuwa i rozsuwa, a
-kropka przy nim mówi, że przyszła wiadomość.
+kropka przy nim mówi, że przyszła wiadomość. Nie ma dokumentu w ogóle — ekran pusty mówi
+`Załóż pierwszy dokument.` i daje pod nim przycisk **Nowy dokument** (jedno tapnięcie; tytuł
+nadaje serwer, potem można go zmienić w nagłówku) oraz **Dokumenty** u góry.
 
 **Adres w dokumencie jest linkiem.** Wklejony czysty tekst i adres w środku cudzego HTML-a dostają
 `<a href>` — ta sama reguła co w czacie (`frontend/src/shared/links.ts`), więc `www.to.pl/x` jedzie

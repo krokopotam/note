@@ -230,7 +230,8 @@ describe('okno dokumentu', () => {
     renderWindow();
 
     expect(await screen.findByText('Nie masz jeszcze żadnego dokumentu.')).toBeInTheDocument();
-    expect(screen.getByText('Wybierz dokument z listy albo załóż nowy.')).toBeInTheDocument();
+    expect(screen.getByText('Załóż pierwszy dokument.')).toBeInTheDocument();
+    expect(screen.getByTestId('create-blank')).toBeInTheDocument();
   });
 
   it('makes a new document from the field in the list', async () => {
@@ -644,6 +645,26 @@ describe('telefon: dokument i czat na osobnych zakladkach', () => {
 
     expect(screen.queryByTestId('chat-badge')).not.toBeInTheDocument();
     expect(useWorkspace.getState().chatUnread).toBe(0);
+  });
+
+  it('does not leave the phone with no way to start after the last document is deleted', async () => {
+    stubViewport(420);
+    renderWindow();
+
+    await screen.findByTestId('block-1');
+    api.remove.mockResolvedValue(undefined);
+    await useWorkspace.getState().removeActive();
+
+    // Lista pusta, dokumentu brak — bez nagłówka i bez paska zakładek telefon
+    // nie miał skąd wydostać ani listy, ani „Nowego dokumentu".
+    expect(await screen.findByTestId('create-blank')).toBeInTheDocument();
+    expect(screen.getByTestId('list-open')).toHaveAttribute('aria-expanded', 'false');
+
+    api.create.mockResolvedValue(doc({ workspace: workspace({ id: 9, title: 'Od nowa' }) }));
+    fireEvent.click(screen.getByTestId('create-blank'));
+
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith(''));
+    expect(useWorkspace.getState().activeId).toBe(9);
   });
 
   it('does not offer a tab for a document that has nobody invited', async () => {

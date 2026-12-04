@@ -29,12 +29,18 @@ klik w „Dokument"; wklejane linki są zwykłym tekstem, mają być rozpoznawan
   dwa razy obok siebie**, a `isAddress` nie uznawał krótkich domen (`www.b.pl`) za adres w ogóle.
   Trzeci błąd był już na telefonie: licznik opierał się na `seen = 0`, więc rozmowa, która była
   pusta, nigdy nie zapaliła światła — bazeline to teraz „wątek narysowany choć raz".
+- **Usunięcie ostatniego dokumentu nie zostawia ślepego zaułka.** Pusty ekran nie miał nagłówka,
+  a telefon nie ma wtedy ani paska zakładek, ani listy — „Nowego dokumentu" nie było skąd wziąć.
+  Dostał własny środek ekranu: `Załóż pierwszy dokument.` + przycisk `Nowy dokument` (jedno tapnięcie
+  zakłada dokument bez nazwy, serwer nadaje mu tytuł) i `Dokumenty` u góry, kiedy listę jednak
+  chce się obejrzeć. Szerokie okno nic nie traci — tam lista wisi cały czas z lewej.
 - **Wdrożone** (`rsync` + statyki z `frontend/dist`, bez migracji i bez zmian w nginx):
   `assets/index-DAZcYLmx.js`. Próba w Chromium 390×844 na produkcji: pasek 53 px, widok 639 px,
   `Czat ①` przy wiadomości, klik w adres → nowa karta, wklejony `www.b.pl` → link. Konta z próby
   usunięte (`cli remove` + `prune`), baza z powrotem 7 kont i zero dokumentów, `integrity_check: ok`.
-- **Testy:** frontend 1023 → **1048** (`shared/links.test.ts` 12, `richText.test.ts` +9,
-  `WorkspaceChat.test.tsx` +4 o liczniku, `WorkspaceApp.test.tsx` +6 o zakładkach i klikach);
+- **Testy:** frontend 1023 → **1049** (`shared/links.test.ts` 12, `richText.test.ts` +9,
+  `WorkspaceChat.test.tsx` +4 o liczniku, `WorkspaceApp.test.tsx` +7 o zakładkach, klikach
+  i pustym ekranie);
   backend bez zmian (285). `npm run lint` czysto. Zmiany wyłącznie w `frontend/**`.
 
 ## 2026-12-04 — workspace: dokument pisany razem, z czatem w tym samym oknie

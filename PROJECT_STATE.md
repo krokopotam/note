@@ -25,6 +25,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
 | Workspace na telefonie: `Dokument` / `Czat` jako osobne zakładki + licznik przy wiadomości | gotowy, **wdrożony 2026-12-04**, sprawdzony w Chromium 390×844 na produkcji |
 | Adres wklejony do akapitu zostaje linkiem (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-04** |
+| Pusty ekran dokumentu na telefonie: `Nowy dokument` + `Dokumenty` w zasięgu palca | gotowy, sprawdzony w Chromium (usuwanie ostatniego dokumentu z UI) |
 | Edytor akapitowy: czcionka, wielkość, B/I/U/S, kolory, nagłówki, listy, wyrównanie, obrazy | gotowy, testy na DOM (jsdom) |
 | Synchronizacja bez gniazd: zapis po 500 ms, log zmian co 2 s (~2,5 s do cudzej zmiany) | gotowy, testy |
 | Tłumacz (dwa panele, strumień tokenów, auto-wykrywanie języka, OCR zdjęcia, ustawienia na koncie) | gotowy, działa — sprawdzony na żywym modelu |
@@ -39,7 +40,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1333 przechodzi (backend 285, frontend 1048). `npm run lint` → czysto.
+Testy: `npm test` → 1334 przechodzi (backend 285, frontend 1049). `npm run lint` → czysto.
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na
@@ -669,6 +670,15 @@ Próba w Chromium na `https://note.wincyj.pl`, 390×844 (`isMobile` + `hasTouch`
 - wklejenie `a to https://note.wincyj.pl/status i www.b.pl` daje
   `<a href="https://note.wincyj.pl/status">…</a>` i `<a href="https://www.b.pl">www.b.pl</a>`,
   w zapisie (`PATCH`) i w logu zmian zostają prawdziwe znaczniki, nie tekst.
+
+**Ślepy zaułek po usunięciu ostatniego dokumentu (telefon).** Pusty ekran nie miał nagłówka, więc
+nie było na nim ani `Dokumenty`, ani `Nowy dokument` — lista z formularzem stoi w panelu, który na
+telefonie jest zamknięty, a pasek zakładek istnieje tylko wtedy, gdy jest dokument z rozmową. Naprawa:
+ekran bez dokumentu ma własny środkowy blok `Załóż pierwszy dokument.` + przycisk `Nowy dokument`
+(`create-blank`, jedno tapnięcie = dokument bez nazwy, tytuł nadaje serwer) i `Dokumenty` u góry
+(`list-open`, ten sam testid co w pasku zakładek — widoki się wykluczają). Przejrzane w Chromium
+390×844: `⋮ → Usuń dokument` → pusty ekran → `Nowy dokument` → dokument z jednym akapitem i wiersz
+w liście; `Dokumenty` z pustego ekranu otwiera listę z formularzem.
 
 Po próbie: `users 7`, `workspaces 0`, `workspace_blocks/members/images/events 0`,
 `data/files/workspaces` usunięty, `integrity_check: ok`, serwis `active`.

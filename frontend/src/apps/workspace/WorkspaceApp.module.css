@@ -558,6 +558,32 @@
   padding: 8px 10px;
 }
 
+/* Pusty dokument: środek ekranu i przycisk, żeby nie było ślepego zaułka —
+   na telefonie to jedyna droga do założenia czegoś po usunięciu ostatniego. */
+.blank {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px;
+  text-align: center;
+}
+
+.blankNew {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: #2f6fed;
+  color: #e7eefb;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 16px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
 .hidden {
   display: none;
 }
