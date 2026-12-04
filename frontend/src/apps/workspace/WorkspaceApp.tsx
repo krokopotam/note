@@ -1,0 +1,794 @@
+import { useEffect, useRef, useState } from 'react';
+import type { ClipboardEvent as ReactClipboardEvent, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import {
+  WORKSPACE_FONTS,
+  WORKSPACE_FONT_SIZES,
+  WORKSPACE_HIGHLIGHT_COLORS,
+  WORKSPACE_POLL_MS,
+  WORKSPACE_TEXT_COLORS,
+} from '@note/shared/manifest';
+import { RowMenu } from '../../shared/RowMenu';
+import { shrinkPicture } from '../../shared/pictures';
+import { formatStamp } from '../../shared/format';
+import { usePhone } from '../../shell/viewport';
+import { WorkspaceChat } from './WorkspaceChat';
+import { STYLE_LABELS, asAlignment, asBlockStyle, isEmptyHtml, renderRuns, stripTags } from './documentModel';
+import { cancelWorkspacePush, useWorkspace } from './workspaceStore';
+import {
+  caretAtStart,
+  editingElement,
+  focusAtTextOffset,
+  focusEnd,
+  focusStart,
+  insertInlineHtml,
+  pastedBlocks,
+  pastedImages,
+  plainToHtml,
+  runCommand,
+  splitAtCaret,
+  wrapSelection,
+} from './richText';
+import styles from './WorkspaceApp.module.css';
+import type {
+  WorkspaceBlock,
+  WorkspaceBlockStyle,
+  WorkspaceAlignment,
+  WorkspaceMember,
+} from '../../api/types';
+import type { AppProps } from '../../shell/registry';
+
+/** Where the caret should land after a structural change of the document. */
+type CaretRequest = { id: number; at: 'start' | 'end' | number };
+
+/**
+ * Workspace: a document written by several people at once.
+ *
+ * The window is three things side by side — the list of documents, the document
+ * itself, and (once somebody is invited) the conversation about it. Everything
+ * that decides *what happens* lives in `workspaceStore` and `documentModel`; this
+ * file renders and translates keystrokes, with one exception worth naming:
+ *
+ * **A paragraph is a `div` we paint ourselves.** React renders an empty
+ * contenteditable and its `innerHTML` is set imperatively when the paragraph is
+ * not the one holding the caret. React children inside a contenteditable would
+ * rebuild the element on every keystroke and throw the selection away — and a
+ * heading being a `div` with a class rather than an `<h2>` is what lets the
+ * toolbar change a paragraph's shape without losing the sentence in it.
+ */
+export function WorkspaceApp({ payload }: AppProps) {
+  const state = useWorkspace();
+  const narrow = usePhone();
+  const [listOpen, setListOpen] = useState(false);
+  const [caret, setCaret] = useState<CaretRequest | null>(null);
+  const [zoom, setZoom] = useState<{ url: string; name: string } | null>(null);
+  const [draftTitle, setDraftTitle] = useState('');
+
+  const requestedId = typeof payload.workspaceId === 'number' ? payload.workspaceId : undefined;
+
+  useEffect(() => {
+    void useWorkspace.getState().init(requestedId);
+    return cancelWorkspacePush;
+    // Start-up only: re-running init on every store change would reload over typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The other people. Two seconds is the agreed ceiling on how long a change from
+  // another window may take; a hidden tab asks for nothing.
+  useEffect(() => {
+    const tick = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void useWorkspace.getState().poll();
+    }, WORKSPACE_POLL_MS);
+    return () => window.clearInterval(tick);
+  }, []);
+
+  useEffect(() => {
+    if (caret === null) return;
+    const element = document.querySelector<HTMLElement>(`[data-block-id="${caret.id}"]`);
+    if (element) {
+      if (caret.at === 'start') focusStart(element);
+      else if (caret.at === 'end') focusEnd(element);
+      else focusAtTextOffset(element, caret.at);
+    }
+    setCaret(null);
+  }, [caret, state.blocks]);
+
+  useEffect(() => {
+    if (zoom === null) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setZoom(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [zoom]);
+
+  const editable = state.workspace !== null && state.workspace.role !== 'read';
+  const conversationId = state.workspace?.conversation_id ?? null;
+  /** The chat exists when somebody else was invited — a private document has nothing to say to itself. */
+  const hasChat = conversationId !== null && state.members.length > 0;
+  const focusedBlock = state.blocks.find((block) => block.id === state.focusedId) ?? null;
+  const runs = renderRuns(state.blocks);
+
+  /** The paragraph the toolbar acts on: the one under the caret, or the last text one. */
+  const shapeTarget = (): WorkspaceBlock | null =>
+    focusedBlock ?? [...state.blocks].reverse().find((block) => block.kind === 'text') ?? null;
+
+  const applyMark = (command: string) => {
+    const element = editingElement();
+    if (!element) {
+      useWorkspace.setState({ error: 'Zaznacz tekst w akapicie.' });
+      return;
+    }
+    runCommand(command);
+    commit(element);
+  };
+
+  const applyStyle = (style: Record<string, string>) => {
+    const element = editingElement();
+    if (!element || !wrapSelection(style)) {
+      useWorkspace.setState({ error: 'Zaznacz tekst, żeby nadać mu krój.' });
+      return;
+    }
+    commit(element);
+  };
+
+  const applyColor = (property: 'color' | 'background-color', color: string) => {
+    const element = editingElement();
+    if (!element) {
+      useWorkspace.setState({ error: 'Zaznacz tekst, żeby go pokolorować.' });
+      return;
+    }
+    // Browsers disagree on the name of the highlight command; both are tried.
+    if (!runCommand(property === 'color' ? 'foreColor' : 'hiliteColor', color) && property !== 'color') {
+      runCommand('backColor', color);
+    }
+    commit(element);
+  };
+
+  const applyShape = (patch: { style?: WorkspaceBlockStyle; align?: WorkspaceAlignment }) => {
+    const target = shapeTarget();
+    if (!target) {
+      useWorkspace.setState({ error: 'Wybierz akapit.' });
+      return;
+    }
+    useWorkspace.getState().setShape(target.id, patch);
+  };
+
+  const onKeyDown = (block: WorkspaceBlock) => (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (!editable) return;
+    const element = event.currentTarget;
+
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      const split = splitAtCaret(element);
+      if (split === null) return;
+      void useWorkspace.getState().splitBlock(block.id, split.before, split.after).then((created) => {
+        if (created) setCaret({ id: created.id, at: 'start' });
+      });
+      return;
+    }
+
+    if (event.key === 'Backspace' && caretAtStart(element)) {
+      const index = state.blocks.findIndex((item) => item.id === block.id);
+      const previous = index > 0 ? state.blocks[index - 1] : null;
+      if (previous === null || previous.kind !== 'text') return;
+      event.preventDefault();
+      const merged = `${previous.html}${block.html}`;
+      const seam = stripTags(previous.html).length;
+      void useWorkspace
+        .getState()
+        .joinWithPrevious(block.id, previous.id, merged)
+        .then((id) => {
+          if (id !== null) setCaret({ id, at: seam });
+        });
+    }
+  };
+
+  const onPaste = (block: WorkspaceBlock) => (event: ReactClipboardEvent<HTMLElement>) => {
+    if (!editable) return;
+    const files = pastedImages(event.clipboardData?.files);
+    const html = event.clipboardData?.getData('text/html') ?? '';
+    const plain = event.clipboardData?.getData('text/plain') ?? '';
+    if (files.length === 0 && html === '' && plain === '') return;
+
+    event.preventDefault();
+    if (files.length > 0) {
+      void insertPictures(files, block.id);
+      return;
+    }
+
+    const [first, ...rest] = html !== ''
+      ? pastedBlocks(html)
+      : [{ html: plainToHtml(plain), style: asBlockStyle(block.style) }];
+    insertInlineHtml(first.html);
+    commit(event.currentTarget);
+    void chainBlocks(rest, block.id);
+  };
+
+  const onDrop = (block: WorkspaceBlock) => (event: ReactDragEvent<HTMLElement>) => {
+    if (!editable) return;
+    const files = pastedImages(event.dataTransfer?.files);
+    if (files.length === 0) return;
+    event.preventDefault();
+    void insertPictures(files, block.id);
+  };
+
+  /** Pictures go in as their own paragraphs — the only place a picture lives. */
+  const insertPictures = async (files: File[], afterId: number | null) => {
+    let anchor = afterId;
+    for (const file of files) {
+      const shrunk = await shrinkPicture(file);
+      const created = await useWorkspace.getState().uploadImage(shrunk, anchor);
+      if (created === null) return;
+      anchor = created.id;
+    }
+  };
+
+  const chainBlocks = async (list: Array<{ html: string; style: WorkspaceBlockStyle }>, afterId: number) => {
+    let anchor = afterId;
+    for (const item of list) {
+      const created = await useWorkspace.getState().addBlock({ afterId: anchor, html: item.html, style: item.style });
+      if (created === null) return;
+      anchor = created.id;
+    }
+  };
+
+  const createDocument = async () => {
+    setListOpen(false);
+    await useWorkspace.getState().create(draftTitle);
+    setDraftTitle('');
+  };
+
+  const status = state.saving
+    ? 'Zapisywanie…'
+    : Object.keys(state.pending).length + Object.keys(state.pendingShape).length > 0
+      ? 'Zmiany do zapisania'
+      : 'Zapisano';
+
+  const sidebar = (
+    <aside className={listOpen || !narrow ? styles.sidebar : `${styles.sidebar} ${styles.hidden}`}>
+      <form
+        className={styles.create}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void createDocument();
+        }}
+      >
+        <input
+          className={styles.newTitle}
+          value={draftTitle}
+          placeholder="Nazwa dokumentu"
+          aria-label="Nazwa nowego dokumentu"
+          onChange={(event) => setDraftTitle(event.target.value)}
+        />
+        <button type="submit" className={styles.new} data-testid="new-workspace">
+          Nowy dokument
+        </button>
+      </form>
+
+      <ul className={styles.list} data-testid="workspace-list">
+        {state.workspaces.map((item) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              className={item.id === state.activeId ? `${styles.row} ${styles.rowActive}` : styles.row}
+              onClick={() => {
+                setListOpen(false);
+                void useWorkspace.getState().open(item.id);
+              }}
+              data-testid={`workspace-row-${item.id}`}
+            >
+              <span className={styles.rowTitle}>{item.title}</span>
+              <span className={styles.rowMeta}>
+                {item.role === 'owner' ? 'mój' : item.role === 'edit' ? 'wspólny' : 'do czytania'}
+                {item.member_names.length > 0 ? ` · ${item.member_names.join(', ')}` : ''}
+              </span>
+              <span className={styles.rowStamp}>{formatStamp(item.updated_at)}</span>
+            </button>
+          </li>
+        ))}
+        {state.listLoaded && state.workspaces.length === 0 && (
+          <li className={styles.empty}>Nie masz jeszcze żadnego dokumentu.</li>
+        )}
+      </ul>
+    </aside>
+  );
+
+  return (
+    <div className={styles.app} data-chat={state.chatOpen && hasChat ? 'open' : 'closed'} data-testid="workspace">
+      {sidebar}
+
+      <main className={listOpen && narrow ? `${styles.main} ${styles.hidden}` : styles.main}>
+        {state.workspace === null ? (
+          <p className={styles.empty}>{state.status === 'loading' ? 'Wczytywanie…' : 'Wybierz dokument z listy albo załóż nowy.'}</p>
+        ) : (
+          <>
+            <header className={styles.head}>
+              {narrow && (
+                <button type="button" className={styles.listToggle} onClick={() => setListOpen(true)} aria-expanded={listOpen}>
+                  Dokumenty
+                </button>
+              )}
+              <TitleField
+                key={state.workspace.id}
+                title={state.workspace.title}
+                editable={state.workspace.role === 'owner'}
+                onCommit={(title) => void useWorkspace.getState().rename(title)}
+              />
+              <People
+                members={state.members}
+                ownerOnly={state.workspace.role === 'owner'}
+                onRevoke={(userId) => void useWorkspace.getState().revoke(userId)}
+              />
+              {state.workspace.role === 'owner' && (
+                <button type="button" className={styles.invite} onClick={() => void useWorkspace.getState().openInvite()} data-testid="invite-open">
+                  Zaproś
+                </button>
+              )}
+              {hasChat && (
+                <button
+                  type="button"
+                  className={styles.chatToggle}
+                  aria-expanded={state.chatOpen}
+                  onClick={() => useWorkspace.getState().toggleChat()}
+                  data-testid="chat-toggle"
+                >
+                  Czat
+                </button>
+              )}
+              {state.workspace.role === 'owner' && (
+                <RowMenu
+                  label={`Czynności dokumentu ${state.workspace.title}`}
+                  items={[{ label: 'Usuń dokument', onSelect: () => void useWorkspace.getState().removeActive(), danger: true }]}
+                />
+              )}
+            </header>
+
+            {state.inviteOpen && <InvitePanel />}
+
+            {editable ? (
+              <Toolbar
+                block={shapeTarget()}
+                uploading={state.uploading}
+                onMark={applyMark}
+                onStyle={applyStyle}
+                onColor={applyColor}
+                onShape={applyShape}
+                onPictures={(files) => void insertPictures(files, shapeTarget()?.id ?? null)}
+              />
+            ) : (
+              <p className={styles.readOnly}>Ten dokument masz tylko do czytania.</p>
+            )}
+
+            <div className={styles.page} data-testid="document">
+              {runs.map((run) =>
+                run.kind === 'list' ? (
+                  <ul
+                    key={`list-${run.blocks[0].id}`}
+                    className={run.style === 'number' ? styles.numberList : styles.bulletList}
+                  >
+                    {run.blocks.map((block) => (
+                      <li key={block.id}>
+                        <BlockRow
+                          block={block}
+                          editable={editable}
+                          onKeyDown={onKeyDown(block)}
+                          onPaste={onPaste(block)}
+                          onDrop={onDrop(block)}
+                          onZoom={setZoom}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <BlockRow
+                    key={run.block.id}
+                    block={run.block}
+                    editable={editable}
+                    onKeyDown={onKeyDown(run.block)}
+                    onPaste={onPaste(run.block)}
+                    onDrop={onDrop(run.block)}
+                    onZoom={setZoom}
+                  />
+                ),
+              )}
+              {state.blocks.length === 0 && <p className={styles.empty}>Dokument jest pusty.</p>}
+            </div>
+
+            <footer className={styles.footer} data-testid="workspace-footer">
+              <span data-testid="save-status">{status}</span>
+              {state.workspace.member_names.length > 0 && (
+                <span className={styles.meta}>Wspólny z: {state.workspace.member_names.join(', ')}</span>
+              )}
+            </footer>
+          </>
+        )}
+
+        {state.error !== null && <p className={styles.error}>{state.error}</p>}
+      </main>
+
+      {hasChat && state.chatOpen && conversationId !== null && (
+        <WorkspaceChat conversationId={conversationId} />
+      )}
+
+      {zoom !== null && (
+        <div className={styles.lightbox} role="dialog" aria-label={zoom.name} data-testid="lightbox" onClick={() => setZoom(null)}>
+          <img className={styles.lightImage} src={zoom.url} alt={zoom.name} />
+          <button type="button" className={styles.lightClose} onClick={() => setZoom(null)}>
+            Zamknij
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One paragraph on screen.
+ *
+ * Text paragraphs are contenteditable and painted imperatively; a picture is a
+ * figure nobody can type into, with its own delete button.
+ */
+function BlockRow({
+  block,
+  editable,
+  onKeyDown,
+  onPaste,
+  onDrop,
+  onZoom,
+}: {
+  block: WorkspaceBlock;
+  editable: boolean;
+  onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
+  onPaste: (event: ReactClipboardEvent<HTMLElement>) => void;
+  onDrop: (event: ReactDragEvent<HTMLElement>) => void;
+  onZoom: (zoom: { url: string; name: string }) => void;
+}) {
+  const surface = useRef<HTMLDivElement>(null);
+
+  // The server's version is painted unless this is the paragraph under the caret:
+  // somebody else's poll never throws the cursor out of a sentence.
+  useEffect(() => {
+    const element = surface.current;
+    if (!element || block.kind === 'image') return;
+    if (document.activeElement === element) return;
+    if (element.innerHTML !== block.html) element.innerHTML = block.html;
+  }, [block.html, block.kind]);
+
+  if (block.kind === 'image') {
+    return (
+      <figure className={`${styles.figure} ${alignClass(asAlignment(block.align))}`} data-testid={`image-block-${block.id}`}>
+        {block.image !== null && (
+          <img
+            className={styles.image}
+            src={block.image.url}
+            alt={block.image.file_name}
+            onClick={() => onZoom({ url: block.image?.url ?? '', name: block.image?.file_name ?? '' })}
+          />
+        )}
+        {editable && (
+          <button
+            type="button"
+            className={styles.removeBlock}
+            aria-label={`Usuń obraz ${block.image?.file_name ?? block.id}`}
+            onClick={() => void useWorkspace.getState().removeBlock(block.id)}
+          >
+            ×
+          </button>
+        )}
+      </figure>
+    );
+  }
+
+  return (
+    <div className={styles.blockRow}>
+      <div
+        ref={surface}
+        className={`${styles.block} ${shapeClass(asBlockStyle(block.style))} ${alignClass(asAlignment(block.align))}`}
+        contentEditable={editable}
+        suppressContentEditableWarning
+        spellCheck
+        role="textbox"
+        aria-multiline="false"
+        aria-label={`Akapit ${block.id}`}
+        data-block-id={block.id}
+        data-testid={`block-${block.id}`}
+        data-empty={isEmptyHtml(block.html) ? 'true' : 'false'}
+        onKeyDown={onKeyDown}
+        onPaste={onPaste}
+        onDrop={onDrop}
+        onFocus={() => useWorkspace.getState().focusBlock(block.id)}
+        onBlur={(event) => commitOnBlur(event.currentTarget)}
+        onInput={(event) => commit(event.currentTarget)}
+      />
+      {editable && (
+        <button
+          type="button"
+          className={styles.removeBlock}
+          aria-label={`Usuń akapit ${block.id}`}
+          onClick={() => void useWorkspace.getState().removeBlock(block.id)}
+        >
+          ×
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Blur commits too: leaving a paragraph saves what it holds without waiting. */
+function commitOnBlur(element: HTMLElement) {
+  const id = Number(element.dataset.blockId);
+  if (Number.isInteger(id) && id > 0) useWorkspace.getState().editBlock(id, element.innerHTML);
+}
+
+function commit(element: HTMLElement) {
+  const id = Number(element.dataset.blockId);
+  if (Number.isInteger(id) && id > 0) useWorkspace.getState().editBlock(id, element.innerHTML);
+}
+
+/**
+ * A paragraph is always the same element with a shape class on it — see the note
+ * at the top of the file about why a heading is not an `<h2>` in an editor.
+ *
+ * The class names are looked up by key because TypeScript has no way of knowing
+ * what a CSS file contains, and an unknown key must not become `undefined` in the
+ * middle of a `className`.
+ */
+const SHAPE_CLASSES = {
+  p: 'plain',
+  h1: 'h1',
+  h2: 'h2',
+  h3: 'h3',
+  quote: 'quote',
+  bullet: 'listItem',
+  number: 'listItem',
+} as const satisfies Record<WorkspaceBlockStyle, string>;
+
+function shapeClass(style: WorkspaceBlockStyle): string {
+  return styles[SHAPE_CLASSES[style]] ?? '';
+}
+
+function alignClass(align: WorkspaceAlignment): string {
+  if (align === 'center') return styles.center ?? '';
+  if (align === 'right') return styles.right ?? '';
+  return styles.left ?? '';
+}
+
+/** The title of the document, committed when the field is left — not per letter. */
+function TitleField({ title, editable, onCommit }: { title: string; editable: boolean; onCommit: (title: string) => void }) {
+  const [value, setValue] = useState(title);
+
+  useEffect(() => {
+    setValue(title);
+  }, [title]);
+
+  return (
+    <input
+      className={styles.title}
+      value={value}
+      readOnly={!editable}
+      aria-label="Tytuł dokumentu"
+      onChange={(event) => setValue(event.target.value)}
+      onBlur={() => {
+        const trimmed = value.trim();
+        if (trimmed && trimmed !== title) onCommit(trimmed);
+        else setValue(title);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
+      }}
+    />
+  );
+}
+
+/** Who is in the document — the reason the chat exists at all. */
+function People({
+  members,
+  ownerOnly,
+  onRevoke,
+}: {
+  members: WorkspaceMember[];
+  ownerOnly: boolean;
+  onRevoke: (userId: number) => void;
+}) {
+  if (members.length === 0) return <span className={styles.private}>tylko ty</span>;
+
+  return (
+    <span className={styles.people} data-testid="people">
+      {members.map((member) => (
+        <span key={member.user_id} className={styles.chip} title={member.permission === 'edit' ? 'może pisać' : 'czyta'}>
+          {member.username}
+          {ownerOnly && (
+            <button
+              type="button"
+              className={styles.chipClose}
+              aria-label={`Zabierz dostęp ${member.username}`}
+              onClick={() => onRevoke(member.user_id)}
+            >
+              ×
+            </button>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** The panel that invites: a name, and what that name may do. */
+function InvitePanel() {
+  const state = useWorkspace();
+
+  return (
+    <section className={styles.invitePanel} data-testid="invite-panel">
+      <h3 className={styles.inviteTitle}>Zaproś do edycji</h3>
+      <p className={styles.inviteHint}>Osoba zaproszona zobaczy ten dokument w swoim pulpicie i jego czat.</p>
+      <ul className={styles.peopleList}>
+        {state.people.map((person) => (
+          <li key={person.id} className={styles.personRow}>
+            <span className={styles.personName}>{person.username}</span>
+            <button
+              type="button"
+              className={styles.grant}
+              onClick={() => void useWorkspace.getState().invite(person.id, 'edit')}
+              data-testid={`invite-edit-${person.id}`}
+            >
+              Do pisania
+            </button>
+            <button
+              type="button"
+              className={styles.grant}
+              onClick={() => void useWorkspace.getState().invite(person.id, 'read')}
+              data-testid={`invite-read-${person.id}`}
+            >
+              Do czytania
+            </button>
+          </li>
+        ))}
+        {state.people.length === 0 && <li className={styles.empty}>Nie ma kogo zaprosić — nie ma innych kont.</li>}
+      </ul>
+      <button type="button" className={styles.inviteClose} onClick={() => useWorkspace.getState().closeInvite()}>
+        Zamknij
+      </button>
+    </section>
+  );
+}
+
+/** The strip that decides what the words look like. */
+function Toolbar({
+  block,
+  uploading,
+  onMark,
+  onStyle,
+  onColor,
+  onShape,
+  onPictures,
+}: {
+  block: WorkspaceBlock | null;
+  uploading: number;
+  onMark: (command: string) => void;
+  onStyle: (style: Record<string, string>) => void;
+  onColor: (property: 'color' | 'background-color', color: string) => void;
+  onShape: (patch: { style?: WorkspaceBlockStyle; align?: WorkspaceAlignment }) => void;
+  onPictures: (files: File[]) => void;
+}) {
+  return (
+    <div className={styles.toolbar} role="toolbar" aria-label="Formatowanie dokumentu" data-testid="toolbar">
+      <select
+        className={styles.pick}
+        aria-label="Czcionka"
+        value=""
+        onChange={(event) => {
+          if (event.target.value) onStyle({ 'font-family': event.target.value });
+        }}
+      >
+        <option value="">Czcionka…</option>
+        {WORKSPACE_FONTS.map((font) => (
+          <option key={font.value} value={font.value}>
+            {font.label}
+          </option>
+        ))}
+      </select>
+
+      <select
+        className={styles.pick}
+        aria-label="Wielkość"
+        value=""
+        onChange={(event) => {
+          const px = Number(event.target.value);
+          if (Number.isInteger(px) && px > 0) onStyle({ 'font-size': `${px}px` });
+        }}
+      >
+        <option value="">Wielkość…</option>
+        {WORKSPACE_FONT_SIZES.map((px) => (
+          <option key={px} value={px}>
+            {px} px
+          </option>
+        ))}
+      </select>
+
+      <select
+        className={styles.pick}
+        aria-label="Układ akapitu"
+        value={block?.style ?? 'p'}
+        onChange={(event) => onShape({ style: event.target.value as WorkspaceBlockStyle })}
+      >
+        {Object.entries(STYLE_LABELS).map(([style, label]) => (
+          <option key={style} value={style}>
+            {label}
+          </option>
+        ))}
+      </select>
+
+      <span className={styles.group}>
+        <button type="button" className={styles.mark} aria-label="Pogrubienie" onClick={() => onMark('bold')}>
+          <b>B</b>
+        </button>
+        <button type="button" className={styles.mark} aria-label="Kursywa" onClick={() => onMark('italic')}>
+          <i>I</i>
+        </button>
+        <button type="button" className={styles.mark} aria-label="Podkreślenie" onClick={() => onMark('underline')}>
+          <u>U</u>
+        </button>
+        <button type="button" className={styles.mark} aria-label="Skreślenie" onClick={() => onMark('strikeThrough')}>
+          <s>S</s>
+        </button>
+      </span>
+
+      <span className={styles.group} role="group" aria-label="Kolor tekstu">
+        {WORKSPACE_TEXT_COLORS.map((color) => (
+          <button
+            key={color}
+            type="button"
+            className={styles.swatch}
+            style={{ background: color }}
+            aria-label={`Kolor tekstu ${color}`}
+            onClick={() => onColor('color', color)}
+          />
+        ))}
+      </span>
+
+      <span className={styles.group} role="group" aria-label="Zakreślenie">
+        {WORKSPACE_HIGHLIGHT_COLORS.map((color) => (
+          <button
+            key={color}
+            type="button"
+            className={styles.swatch}
+            style={{ background: color }}
+            aria-label={`Zakreślenie ${color}`}
+            onClick={() => onColor('background-color', color)}
+          />
+        ))}
+      </span>
+
+      <span className={styles.group}>
+        <button type="button" className={styles.mark} aria-label="Do lewej" onClick={() => onShape({ align: 'left' })}>
+          ⇤
+        </button>
+        <button type="button" className={styles.mark} aria-label="Do środka" onClick={() => onShape({ align: 'center' })}>
+          ⇼
+        </button>
+        <button type="button" className={styles.mark} aria-label="Do prawej" onClick={() => onShape({ align: 'right' })}>
+          ⇥
+        </button>
+      </span>
+
+      <label className={styles.pictureButton}>
+        Wstaw obraz
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          className={styles.file}
+          aria-label="Wstaw obraz"
+          data-testid="insert-picture"
+          onChange={(event) => {
+            const files = Array.from(event.target.files ?? []);
+            if (files.length > 0) onPictures(files);
+            event.target.value = '';
+          }}
+        />
+      </label>
+
+      {uploading > 0 && <span className={styles.uploading}>Wysyłanie obrazu…</span>}
+    </div>
+  );
+}

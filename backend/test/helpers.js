@@ -27,6 +27,7 @@ export function makeTestApp({
   throttle,
   maxUploadBytes,
   maxAttachmentBytes,
+  maxWorkspaceImageBytes,
   translator,
 } = {}) {
   const db = makeDb();
@@ -40,6 +41,7 @@ export function makeTestApp({
     filesDir,
     maxUploadBytes,
     maxAttachmentBytes,
+    ...(maxWorkspaceImageBytes ? { maxWorkspaceImageBytes } : {}),
     ...(translator ? { translator } : {}),
   });
   return { db, app, filesDir };

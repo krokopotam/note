@@ -1,5 +1,68 @@
 # CHANGELOG
 
+## 2026-12-04 — workspace: dokument pisany razem, z czatem w tym samym oknie
+
+Prośba: „notatnik jest mój i tyle — chcę współdzielić dokument z innym kontem, widzieć jego zmiany
+w ciągu kilku sekund, pisać jak w Wordzie (czcionka, wielkość, podkreślenie, skreślenie, obrazy) i
+mieć czat, który pojawia się dopiero, gdy ktoś jest zaproszony, oraz da się zsunąć".
+
+- **Akapit to wiersz w bazie, nie znacznik.** `workspace_blocks` ma `html` (tylko śródliniowe
+  znaczniki) plus kolumny `style` (`p, h1, h2, h3, quote, bullet, number`) i `align`. Nagłówek jest
+  `div`-em z klasą, lista — sąsiedztwem akapitów, które arkusz skleja w `<ul>` przy rysowaniu.
+  Dzięki temu pasek zmienia kształt akapitu bez przebudowy elementu pod kursorem, a `version` bloku
+  pozostaje tym, co liczy log zmian. Kolejność liczy **serwer** (`after` + ułamkowe pozycje,
+  rebalance, gdy zabraknie dziury), więc okna nie walczą o liczby.
+- **Synchronizacja bez gniazd, tak jak w czacie:** wpis leci po 500 ms wstrzymania (jedno `PATCH`
+  na wszystkie zmienione akapity), okno pyta `GET …/changes?since=<watermark>` co 2 s, a każde
+  zdarzenie niesie gotowy akapit. Razem **~2,5 s** do cudzej zmiany; okno z poniedziałkowym
+  kursorem dostaje `reset: true` i czyta dokument jeszcze raz. Bez OT/CRDT — **jednostką
+  współdzielenia jest akapit**, a okno nigdy nie nadpisuje tego, w którym właśnie się pisze
+  (`canApplyRemote(fokus, niezapisane)`), więc odświeżenie nie wyrzuca kursora ze zdania.
+- **Zapisany HTML to XSS, chyba że filtr jest po stronie serwera.** `domain/workspaceHtml.js`
+  (`sanitize-html`): biała lista ośmiu tagów śródliniowych i ośmiu właściwości stylu; poza tym
+  `script`, `iframe`, handlery, `<style>`, `javascript:` i — świadomie — `<img>`, bo obraz jest
+  osobnym akapitem pod własnym adresem, nie znacznikiem w zdaniu. Wklejany z zewnątrz HTML jest
+  rozbierany na akapity **w przeglądarce** tą samą listą, a odpowiedź `PATCH` (po filtrze) jest
+  tym, co widzi piszący — czyli tym samym, co zobaczą inni.
+- **Czat dokumentu to rozmowa z Czatów.** Pierwsze zaproszenie zakłada grupę o tytule dokumentu,
+  drugie dopisuje do tej samej, cofnięcie wypisuje, zmiana tytułu zmienia nazwę rozmowy. Dokument
+  bez zaproszonych nie ma panelu i nie odpytuje; przycisk „Czat" zsuwa go i rozsuwa
+  (`aria-expanded`). Rozmowę widać też w oknie Czaty, bo to dokładnie te same wiersze.
+- **Obrazy: jedna ścieżka zmniejszania dla całego pulpitu.** `apps/chat/pictures.ts` →
+  `shared/pictures.ts`, `CHAT_PICTURE_*` → `PICTURE_*`; dokument, czat i tłumacz zmniejszają identycznie
+  (1600 px, JPEG). Wysyłka surowych bajtów na `POST …/images`, wpięcie w akapit to drugi krok
+  (`attachment_id`), `claimImage` nie daje dwóch akapitów tej samej fotki, `prune` sprząta nieużyte,
+  a usunięcie akapitu albo dokumentu kasuje wiersz **i bajty**. Nie-członek wszędzie dostaje 404.
+- **Nowe: `shared/{manifest,schemas}.js` (workspace + wspólne stałe obrazów), migracja
+  `019_workspace.sql` (5 tabel + ikona na istniejących pulpitach), `domain/workspaceHtml.js`,
+  `repos/{workspaces,workspaceDoc,workspaceImages}.js`, `http/routes/workspaces.js`,
+  `frontend/src/apps/workspace/**` (9 plików), `frontend/src/shared/pictures.ts`, rejestr + ikona,
+  `location ~ ^/api/workspaces/[0-9]+/images$` w vhoście.** `contenteditable` bez dzieci w Reactzie
+  (`innerHTML` wchodzący imperatywnie), sklep bez timerów — zegarki żyją w komponencie.
+- Testy: **1308** (backend 285, frontend 1023). Nowe: 57 prób w `workspaceHtml.test.js` /
+  `workspaces.api.test.js` / `workspaceDoc.api.test.js` plus 7 prób migracji 019 w `db.test.js`,
+  oraz 129 frontend w pięciu plikach `apps/workspace/` — model akapitów, `richText` na prawdziwym
+  DOM (wklejanie, rozbijanie, polecenia paska), sklep (debounce, log zmian, obraz, ludzie), okno
+  (pasek, czat, cudze zmiany, klawisze, wklejanie) i panel czatu.
+  `npm run lint` czysto.
+- **Migracja 019 przećwiczona na kopii produkcyjnej bazy** (`db.backup()` na serwerze → ściągnięta →
+  `openDb` lokalnie): `integrity_check: ok`, siedem desktopów dostało po jednej ikonie „Workspace"
+  pod ostatnią własną (`desktop_items` 157→164) i po jednym slocie w obu paskach, na końcu
+  (`favorites` 84→98), reszta tabel nietknięta, a ponowne otwarcie bazy nie zmienia już nic.
+- **Wdrożone 2026-12-04** na `https://note.wincyj.pl` (`rsync` + `npm ci --omit=dev` + restart
+  serwisu + `install-https.sh` dla nowego `location`): migracja poszła przy starcie
+  (`schema_migrations`: 019, ikony i sloty dokładnie tak jak w próbie, `integrity_check: ok`).
+  Próba na publicznym HTTPS, na kontach założonych i po próbie usuniętych: utworzenie dokumentu ✓,
+  zaproszenie → `conversation_id` ✓ (drugi napisał w tej rozmowie, pierwsza to widziała), zapis
+  akapitu przez zaproszonego (`version` 1→2, HTML po filtrze: `<script>`, `<img onerror>` wypadły,
+  kształt `h2` wszedł) ✓, log zmian dotarł do właściciela z nazwiskiem autora ✓, obraz: wysyłka
+  surowych bajtów → `?v=`, członek 200 `image/png`, postronny **404** ✓, ponowne wpięcie tego samego
+  obrazu 400 `invalid_attachment` ✓, konto „czyta": pisanie 403 a czytanie 200 ✓, nie-właściciel
+  a tytuł 403 ✓, anonimowo 401 ✓, plik 9 MB wrócił jako **nasz** 413 `file_too_large` (czyli nginx
+  przepuścił ciało, a nie swoją stroną) ✓. Usunięcie konta zabrało dokument, wiersz obrazu
+  i bajty na dysku (`data/files/workspaces/1` zniknął).
+
+
 ## 2026-11-27 — okna dają się zmieniać za róg
 
 Zgłoszone: „okna mają ustaloną wielkość”. Chodziło o to, żeby kształt dowolnego okna dało się

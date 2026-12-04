@@ -11,9 +11,10 @@
     "lint": "node --check src/index.js"
   },
   "dependencies": {
+    "@note/shared": "*",
     "better-sqlite3": "^12.4.1",
     "express": "^4.21.2",
-    "@note/shared": "*",
+    "sanitize-html": "^2.18.2",
     "zod": "^4.1.11"
   },
   "devDependencies": {

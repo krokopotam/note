@@ -1,0 +1,552 @@
+/*
+ * Workspace: lista dokumentów, dokument, a po prawej czat — tylko kiedy jest.
+ *
+ * Kolumny są trzy, ale środkowa dostaje cały dostępny pas, a czat dokłada się
+ * własnym, kiedy `data-chat="open"`. Telefon (poniżej 860 px) zamienia to na
+ * jeden słupek: dokument na całym ekranie, lista i czat jako nakładka.
+ */
+
+.app {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  height: 100%;
+  min-height: 320px;
+  background: #161c27;
+  color: #e7eefb;
+}
+
+.app[data-chat='open'] {
+  grid-template-columns: 250px minmax(0, 1fr) 320px;
+}
+
+/* --- lista dokumentów ------------------------------------------------------- */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 0;
+}
+
+.create {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.newTitle,
+.new {
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: #101724;
+  color: #e7eefb;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+}
+
+.new {
+  background: #2f6fed;
+  border-color: transparent;
+  cursor: pointer;
+}
+
+.list {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+}
+
+.row {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.rowActive {
+  background: rgba(47, 111, 237, 0.22);
+}
+
+.rowTitle {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta,
+.rowStamp {
+  font-size: 11px;
+  color: #9fb0cc;
+}
+
+/* --- dokument -------------------------------------------------------------- */
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.title {
+  flex: 1 1 180px;
+  min-width: 120px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 4px 6px;
+}
+
+.title:focus {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: #101724;
+  outline: none;
+}
+
+.title[readonly] {
+  cursor: default;
+}
+
+.private,
+.meta {
+  font-size: 11px;
+  color: #9fb0cc;
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 10px;
+  background: rgba(47, 111, 237, 0.18);
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.chipClose {
+  border: none;
+  background: transparent;
+  color: #cfe0ff;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0;
+}
+
+.invite,
+.chatToggle,
+.listToggle {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: #101724;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.chatToggle[aria-expanded='true'] {
+  background: #2f6fed;
+  border-color: transparent;
+}
+
+/* --- zapraszanie ----------------------------------------------------------- */
+
+.invitePanel {
+  margin: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background: #131a26;
+  padding: 10px;
+}
+
+.inviteTitle {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.inviteHint {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #9fb0cc;
+}
+
+.peopleList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+.personRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.personName {
+  flex: 1;
+  font-size: 13px;
+}
+
+.grant,
+.inviteClose {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: #101724;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.grant:hover {
+  background: #2f6fed;
+  border-color: transparent;
+}
+
+/* --- pasek narzędzi -------------------------------------------------------- */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #131a26;
+}
+
+.pick {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: #101724;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+.group {
+  display: inline-flex;
+  gap: 2px;
+  padding-right: 6px;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mark {
+  min-width: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 5px;
+  background: #101724;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 6px;
+  cursor: pointer;
+}
+
+.mark:hover {
+  background: #2f6fed;
+  border-color: transparent;
+}
+
+.swatch {
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.pictureButton {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: #101724;
+  font-size: 12px;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.pictureButton:hover {
+  background: #2f6fed;
+  border-color: transparent;
+}
+
+/* The real control stays reachable by keyboard and screen readers; the label
+   above is what a person clicks. */
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.uploading {
+  font-size: 12px;
+  color: #9fb0cc;
+}
+
+/* --- strona i akapity ------------------------------------------------------ */
+
+.page {
+  flex: 1;
+  overflow: auto;
+  /* Jedna „kartka”: jasne pole na ciemnym tle okna, żeby było widać marginesy. */
+  padding: 16px clamp(12px, 5vw, 56px);
+  background: #10151f;
+}
+
+.blockRow {
+  position: relative;
+}
+
+.block {
+  min-height: 24px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  outline: none;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+
+.block:focus {
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(47, 111, 237, 0.6);
+}
+
+/* Miejsce po pustym akapicie widać dopiero wtedy, gdy siedzi w nim kursor —
+   inaczej dokument sprawiałby wrażenie listy samych podpowiedzi. */
+.block:focus:empty::before,
+.block:focus[data-empty='true']::before {
+  content: 'Pisz…';
+  color: #6d7f9c;
+}
+
+.plain {
+  font-size: 15px;
+}
+
+.h1 {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.h2 {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.h3 {
+  font-size: 18px;
+  font-weight: 600;
+  color: #cdddf7;
+}
+
+.quote {
+  margin-left: 12px;
+  padding-left: 10px;
+  border-left: 3px solid rgba(47, 111, 237, 0.6);
+  font-style: italic;
+}
+
+.listItem {
+  font-size: 15px;
+}
+
+.left {
+  text-align: left;
+}
+
+.center {
+  text-align: center;
+}
+
+.right {
+  text-align: right;
+}
+
+.bulletList,
+.numberList {
+  margin: 0;
+  padding-left: 26px;
+}
+
+.removeBlock {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  border: none;
+  border-radius: 4px;
+  background: rgba(176, 51, 58, 0.85);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  padding: 2px 5px;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.blockRow:hover .removeBlock,
+.figure:hover .removeBlock,
+.removeBlock:focus {
+  opacity: 1;
+}
+
+.figure {
+  position: relative;
+  margin: 8px 0;
+}
+
+.image {
+  /* Ten sam sens co w czacie: obraz nigdy nie jest szerszy niż kolumna. */
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+
+/* --- stopka, błędy, puste stany ------------------------------------------- */
+
+.footer {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: #9fb0cc;
+}
+
+.error {
+  margin: 6px 10px;
+  color: #ffb4b4;
+  font-size: 12px;
+}
+
+.readOnly {
+  margin: 8px 10px;
+  font-size: 12px;
+  color: #9fb0cc;
+}
+
+.empty {
+  color: #8e9db8;
+  font-size: 13px;
+  padding: 8px 10px;
+}
+
+.hidden {
+  display: none;
+}
+
+/* --- powiększenie obrazu --------------------------------------------------- */
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 9, 15, 0.88);
+  z-index: 40;
+}
+
+.lightImage {
+  max-width: 92vw;
+  max-height: 84vh;
+  border-radius: 8px;
+}
+
+.lightClose {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  background: #101724;
+  color: inherit;
+  font: inherit;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+/* --- telefon --------------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  .app,
+  .app[data-chat='open'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Lista i czat nachodzą na dokument; sam dokument zostaje na całym ekranie. */
+  .sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: min(84%, 320px);
+    z-index: 20;
+    background: #161c27;
+  }
+
+  .app[data-chat='open'] > [data-testid='workspace-chat'] {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(92%, 360px);
+    z-index: 20;
+    background: #161c27;
+  }
+
+  .page {
+    padding: 12px 10px;
+  }
+
+  /* Przyciski usuwania nie mogą znikać pod brakiem „hover” na telefonie. */
+  @media (hover: none) {
+    .removeBlock {
+      opacity: 1;
+    }
+  }
+}

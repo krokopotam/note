@@ -7,7 +7,7 @@ import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { pickRowAction } from '../../test/rowMenu';
 import { pretendSize, stubImagePipeline } from '../../test/images';
-import { CHAT_ATTACHMENT_MAX_MB, CHAT_PICTURE_MAX_SIDE, CHAT_PICK_MAX_MB } from '@note/shared/manifest';
+import { CHAT_ATTACHMENT_MAX_MB, PICTURE_MAX_SIDE, PICTURE_PICK_MAX_MB } from '@note/shared/manifest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatApi } from './chatApi';
 import { ChatApp } from './ChatApp';
@@ -647,7 +647,7 @@ const oversized = (name: string, type: string, size: number) =>
     renderChat();
     await screen.findByTestId('message-1');
 
-    const huge = oversized('olbrzym.png', 'image/png', CHAT_PICK_MAX_MB * 1024 * 1024 + 1);
+    const huge = oversized('olbrzym.png', 'image/png', PICTURE_PICK_MAX_MB * 1024 * 1024 + 1);
     fireEvent.change(screen.getByLabelText('Wybierz zdjęcie'), { target: { files: [huge] } });
 
     expect(await screen.findByRole('status')).toHaveTextContent('olbrzym.png');
@@ -659,7 +659,7 @@ const oversized = (name: string, type: string, size: number) =>
     renderChat();
     await screen.findByTestId('message-1');
 
-    const huge = oversized('olbrzym.png', 'image/png', CHAT_PICK_MAX_MB * 1024 * 1024 + 1);
+    const huge = oversized('olbrzym.png', 'image/png', PICTURE_PICK_MAX_MB * 1024 * 1024 + 1);
     fireEvent.change(screen.getByLabelText('Wybierz zdjęcie'), {
       target: { files: [huge, picture()] },
     });
@@ -703,7 +703,7 @@ const oversized = (name: string, type: string, size: number) =>
     await waitFor(() => expect(screen.queryByTestId('pending-shrinking')).not.toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: 'Wyślij' }));
 
-    expect(pipeline.sizes[0][1]).toBe(CHAT_PICTURE_MAX_SIDE);
+    expect(pipeline.sizes[0][1]).toBe(PICTURE_MAX_SIDE);
     expect(api.uploadAttachment).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ name: 'IMG_0042.jpg', type: 'image/jpeg', size: 320 * 1024 }),

@@ -2,6 +2,9 @@
 
 Pulpit w przeglądarce — i wersja na telefon (jedna aplikacja na ekranie, pasek na dole):
 okna, dock, launcher, kalkulator, notatnik z zakładkami, karteczki,
+**workspace** — dokument pisany razem z innymi kontami, w stylu Worda (czcionka, wielkość,
+pogrubienie, podkreślenie, skreślenie, kolory, nagłówki, listy, wyrównanie, obrazy), z czatem
+dołączonym do zaproszonych osób —
 pliki (drag & drop do zasobów, współdzielonych z innymi kontami), czaty — rozmowy z innymi
 kontami, ze zmianą wiadomości przez 5 minut, ze zdjęciami i emotikonkami — oraz tłumacz
 z odczytywaniem zdjęć (przepisze paragon i od razu przetłumaczy).
@@ -17,6 +20,8 @@ przeglądarka
               ├── /api/auth/* → sesja       │
               ├── /api/*      → repos → SQLite  data/note.db  (plik w folderze aplikacji)
               ├── /api/chat/* → rozmowy, wiadomości i zdjęcia (API ankiety, bez gniazd)
+              ├── /api/workspaces/* → dokument + log zmian (też bez gniazd), obrazy na dysk
+              │                        data/files/workspaces/<dokument>/<uuid>
               ├── /api/files/*→ strumień na dysk  data/files/<zasób>/<uuid>
               ├── /api/translator/* → dalej do serwisu z modelami (patrz „Tłumacz")
               └── /           → frontend/dist  ┘
@@ -92,7 +97,7 @@ Tryb deweloperski z przeładowaniem: `npm run dev` (backend 8120, Vite 5173 z pr
 ## Testy
 
 ```bash
-npm test                  # backend (209) + frontend (789)
+npm test                  # backend (285) + frontend (1023)
 npm run lint              # tsc --noEmit dla frontendu
 ```
 
@@ -124,6 +129,16 @@ przez role/etykiety, więc zmiana CSS albo markupu nie przewraca testów.
 | GET | `/api/chat/attachments/:id?v=` | pobranie zdjęcia (tylko dla osób z rozmowy); `v` to moment wrzucenia — adres nie może dwóch zdjęć znaczyć |
 | POST | `/api/chat/conversations/:id/messages` | `{ body, attachment_ids? }` — zapisanie wiadomości (tekst, zdjęcia albo jedno i drugie) |
 | PATCH/DELETE | `/api/chat/messages/:id` | zmiana (tylko 5 minut) / usunięcie własnej wiadomości |
+| GET/POST | `/api/workspaces` | moje dokumenty (własne i udostępnione) / nowy dokument |
+| GET/PATCH/DELETE | `/api/workspaces/:id` | cały dokument (bloki, ludzie, watermark) / tytuł / usunięcie |
+| GET | `/api/workspaces/:id/people` | konta, które można zaprosić |
+| PUT | `/api/workspaces/:id/members` | `{ user_id, permission: "read" \| "edit" \| null }` — zaproszenie, zmiana roli, cofnięcie |
+| GET | `/api/workspaces/:id/changes?since=` | log zmian od watermarku; `reset: true` = znów przeczytaj dokument |
+| POST | `/api/workspaces/:id/blocks` | nowy akapit pod `{ after }` (`kind: "image"` + `attachment_id` = obraz) |
+| PATCH | `/api/workspaces/:id/blocks` | `{ items: [{ id, html?, style?, align? }] }` — to, co poszło po wstrzymaniu pisania |
+| DELETE | `/api/workspaces/:id/blocks/:blockId` | usunięcie akapitu (razem z bajtami obrazu) |
+| POST | `/api/workspaces/:id/images?name=` | obraz do dokumentu — ciało to surowe bajty |
+| GET | `/api/workspace-images/:id?v=` | serwowanie obrazu (tylko członkom dokumentu) |
 | GET/POST | `/api/files/resources` | lista zasobów / nowy zasób |
 | GET/PATCH/DELETE | `/api/files/resources/:id` | zagląd (z listą osób), zmiana nazwy, usunięcie |
 | GET | `/api/files/resources/:id/files?q=` | pliki w zasobie, szukanie po nazwie |
@@ -244,6 +259,59 @@ Samo pobranie rozmowy zeruje licznik nieprzeczytanych w liście po lewej. Rozmow
 jednej osoby (wiadomości zostają, autor wyświetla się jako „—"), a znika dopiero wtedy, gdy odejdzie
 ostatnia — `npm run cli -- prune` sprząta takie przypadki.
 
+## Workspace
+
+Notatnik jest prywatny. **Workspace** jest po to, żeby pisać dokument razem z kimś.
+
+**Dokument to akapity, nie jeden ciąg HTML.** Każdy akapit to wiersz w `workspace_blocks`:
+`html` (tylko śródliniowe znaczniki), `style` (`p`, `h1`, `h2`, `h3`, `quote`, `bullet`, `number`),
+`align` (`left`, `center`, `right`) i `version`. Kształt akapitu mieszka w **kolumnach**, więc
+nagłówek to `div` z klasą, a nie `<h2>` — zmiana kształtu nie kosztuje utraty zdania ani kursora,
+a lista punktowana nie jest `<ul>` tylko sąsiedztwem akapitów (arkusz skleja je w listę przy
+rysowaniu). Obraz jest **odrębnym akapitem** (`kind: "image"`), nigdy znacznikiem w zdaniu.
+
+**Współdzielenie:** właściciel zaprasza konta na `read` (czyta i patrzy) albo `edit` (pisze).
+Kto nie jest członkiem, dostaje **404**, nie 403 — API nie potwierdza, że czyjś dokument istnieje.
+Tytuł, zapraszanie i usunięcie są tylko dla właściciela.
+
+**Synchronizacja bez gniazd** — tak jak w czacie, te same liczby:
+
+- wpis trafia na serwer po **500 ms** wstrzymania pisania (`WORKSPACE_PUSH_DEBOUNCE_MS`), jedno
+  żądanie na wszystkie zmienione akapity;
+- okno pyta `GET …/changes?since=<watermark>` **co 2 s** (`WORKSPACE_POLL_MS`), dopóki karta jest
+  widoczna; każde zdarzenie niesie gotowy akapit, więc zmiana cudzego tekstu to zero dopraszania;
+- razem: cudza zmiana jest widoczna w **~2,5 s**;
+- log zmian jest przycinany (`WORKSPACE_EVENT_LOG_KEEP`), więc okno otwarte od weekendu dostaje
+  `reset: true` i po prostu czyta dokument jeszcze raz.
+
+**Jednostką współdzielenia jest akapit.** Nie ma scalania na poziomie znaków (CRDT/OT): dwie osoby
+piszące w tym samym akapicie w tej samej sekundzie → wygrywa ostatni zapis, dokument pozostaje
+spójny. Okno **nigdy nie nadpisuje akapitu, w którym właśnie się pisze** (fokus i niezapisana
+zmiana) — dlatego odświeżenie nigdy nie wyrzuca kursora ze zdania w połowie.
+
+**Bezpieczeństwo zapisanego HTML-a.** Serwer przepuszcza bloki przez białą listę
+(`backend/src/domain/workspaceHtml.js`, `sanitize-html`): zostaje `b, strong, i, em, u, s, strike,
+sub, sup, code, mark, br, a[href], span` i osiem właściwości stylu (`font-family`, `font-size`,
+`color`, `background-color`, `font-weight`, `font-style`, `text-decoration`, `line-height`).
+Nie ma `script`, `iframe`, handlerów, `style`, `<img>` ani `javascript:`. Wklejany z zewnątrz HTML
+jest rozbierany na akapity **w przeglądarce** (`richText.pastedBlocks`) dokładnie tą samą białą
+listą, zanim trafi do edytora — to, co wpisze człowiek, i to, co przyjdzie z cudzej strony, przechodzą
+tymi samymi drzwiami.
+
+**Czat dołącza się sam.** Pierwsze zaproszenie zakłada rozmowę grupową o tytule dokumentu (i każda
+kolejna osoba dopisuje się do *tej samej*), cofnięcie zaproszenia wypisuje ją z rozmowy, zmiana
+tytułu dokumentu zmienia nazwę rozmowy. Dokument bez zaproszonych osób **nie ma czatu** — nie ma
+do kogo mówić; panel z zaproszonymi można zsunąć i rozsunąć przyciskiem „Czat" (`aria-expanded`).
+
+**Obrazy** idą dokładnie tą samą ścieżką co w czacie: `frontend/src/shared/pictures.ts` zmniejsza
+do 1600 px i zamienia na JPEG w przeglądarce (kilkaset kB zamiast kilku MB), surowe bajty lecą na
+`POST …/images`, serwer pilnuje limitu (`WORKSPACE_IMAGE_MAX_MB = 8`) i formatu, adres dostaje `?v=`
+dla cache, a `npm run cli -- prune` sprząta obrazki, które nigdy nie wpięły się w akapit.
+
+`deploy/nginx/note.wincyj.pl.conf` ma własne `location ~ ^/api/workspaces/[0-9]+/images$`
+(`client_max_body_size 12m`, `proxy_request_buffering off`) — bez niego kadr z telefonu wracał jako
+413 stroną nginx, zanim aplikacja zobaczy bajty (patrz `PROJECT_STATE.md`, „Na serwerze: pliki a nginx").
+
 ## Pliki i zasoby
 
 Plik zawsze leży w **zasobie** (nazwany folder, np. „Paragony 2026”). Zasób ma właściciela i może być
@@ -344,7 +412,7 @@ npm run cli -- remove ala                     # usuń konto, jego dane i foldery
 npm run cli -- adopt ala ola                 # przenieś CAŁE dane między kontami
 npm run cli -- seed ala                      # daj kontu startowy pulpit
 npm run cli -- sessions ala                  # otwarte sesje
-npm run cli -- prune                         # posprzątaj rozmowy, z których odszedł ostatni członek
+npm run cli -- prune                         # posprzątaj rozmowy bez członków i obrazy dokumentów, które nigdy nie wpięły się w akapit
 ```
 
 Konto `wincyj` tworzy migracja `002` i przejmuje wszystko, co powstało przed kontami.

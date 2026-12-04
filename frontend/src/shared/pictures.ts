@@ -1,19 +1,24 @@
 import {
-  CHAT_PICTURE_MAX_SIDE,
-  CHAT_PICTURE_MIN_QUALITY,
-  CHAT_PICTURE_QUALITY,
-  CHAT_PICTURE_SKIP_BYTES,
-  CHAT_PICTURE_TARGET_BYTES,
+  PICTURE_MAX_SIDE,
+  PICTURE_MIN_QUALITY,
+  PICTURE_QUALITY,
+  PICTURE_SKIP_BYTES,
+  PICTURE_TARGET_BYTES,
 } from '@note/shared/manifest';
 
 /**
  * Making a picked picture small enough to send from a phone.
  *
  * A camera these days hands over 4–8 MB for one frame, and the uplink of a phone
- * is the slowest wire in the whole chain. Shrinking to `CHAT_PICTURE_MAX_SIDE`
+ * is the slowest wire in the whole chain. Shrinking to `PICTURE_MAX_SIDE`
  * pixels and re-encoding in the browser means the person waits a heartbeat
  * instead of watching a progress bar, and the server keeps its disk for
- * everybody — a chat is not a photo drive.
+ * everybody — a chat is not a photo drive, and neither is a document.
+ *
+ * This lives in `shared` because two applications pick pictures the same way and
+ * must not disagree about what "small enough" means: the Czaty window sends a
+ * photo into a message, the Workspace window puts one into a document, and both
+ * walk the very same ladder of sizes and qualities.
  *
  * Nothing here can fail the send: a browser that cannot decode the file (or
  * cannot paint a canvas) gets the original bytes back, exactly as before.
@@ -29,9 +34,9 @@ const EXTENSION: Record<string, string> = {
 
 /** Qualities the encoder tries, best first, until the picture fits the budget. */
 const QUALITIES = [
-  CHAT_PICTURE_QUALITY,
-  (CHAT_PICTURE_QUALITY + CHAT_PICTURE_MIN_QUALITY) / 2,
-  CHAT_PICTURE_MIN_QUALITY,
+  PICTURE_QUALITY,
+  (PICTURE_QUALITY + PICTURE_MIN_QUALITY) / 2,
+  PICTURE_MIN_QUALITY,
 ];
 
 /**
@@ -43,7 +48,7 @@ const QUALITIES = [
  */
 export function shouldShrink(file: { size: number; type: string }): boolean {
   if (file.type === 'image/gif') return false;
-  if (file.size <= CHAT_PICTURE_SKIP_BYTES && file.type in EXTENSION) return false;
+  if (file.size <= PICTURE_SKIP_BYTES && file.type in EXTENSION) return false;
   return true;
 }
 
@@ -94,7 +99,7 @@ async function paint(
 /**
  * Resize and re-encode a picked picture, or hand back the original untouched.
  *
- * The loop stops at the first attempt under `CHAT_PICTURE_TARGET_BYTES`, which in
+ * The loop stops at the first attempt under `PICTURE_TARGET_BYTES`, which in
  * practice means the first or the second one. The result always carries an
  * extension the server recognises, because the address it is uploaded under is
  * the name it will be served with.
@@ -111,7 +116,7 @@ export async function shrinkPicture(file: File): Promise<File> {
   }
 
   try {
-    const fit = Math.min(1, CHAT_PICTURE_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const fit = Math.min(1, PICTURE_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
     const type = outputType(file);
     let smallest: Blob | null = null;
 
@@ -120,7 +125,7 @@ export async function shrinkPicture(file: File): Promise<File> {
         const blob = await paint(bitmap, fit * step, type, quality);
         if (!blob) return file;
         if (!smallest || blob.size < smallest.size) smallest = blob;
-        if (smallest.size <= CHAT_PICTURE_TARGET_BYTES) return asPicture(smallest, file);
+        if (smallest.size <= PICTURE_TARGET_BYTES) return asPicture(smallest, file);
       }
     }
     return smallest ? asPicture(smallest, file) : file;

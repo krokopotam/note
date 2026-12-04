@@ -24,6 +24,7 @@ import {
   TilesIcon,
   TranslatorIcon,
   UnknownAppIcon,
+  WorkspaceIcon,
 } from './icons';
 import { Billiards2dApp } from '../apps/games/billiards2d/Billiards2dApp';
 import { BubblesApp } from '../apps/games/bubbles/BubblesApp';
@@ -37,6 +38,7 @@ import { PinballApp } from '../apps/games/pinball/PinballApp';
 import { ArkanoidApp } from '../apps/games/arkanoid/ArkanoidApp';
 import { StickiesApp } from '../apps/stickies/StickiesApp';
 import { TranslatorApp } from '../apps/translator/TranslatorApp';
+import { WorkspaceApp } from '../apps/workspace/WorkspaceApp';
 import { SnakeApp } from '../apps/games/snake/SnakeApp';
 import { TetrisApp } from '../apps/games/tetris/TetrisApp';
 import { TicTacToeApp } from '../apps/games/tictactoe/TicTacToeApp';
@@ -93,6 +95,7 @@ const APP_VIEWS: Record<string, ComponentType<AppProps>> = {
   notepad: NotepadApp,
   stickies: StickiesApp,
   translator: TranslatorApp,
+  workspace: WorkspaceApp,
   // Games are ordinary windows: no store, no API, nothing to synchronise.
   snake: SnakeApp,
   tetris: TetrisApp,
@@ -142,6 +145,8 @@ export function AppGlyph({ appId, size = 48 }: { appId: string; size?: number })
       return <ChatIcon size={size} />;
     case 'translator':
       return <TranslatorIcon size={size} />;
+    case 'workspace':
+      return <WorkspaceIcon size={size} />;
     case 'snake':
       return <SnakeIcon size={size} />;
     case 'tetris':

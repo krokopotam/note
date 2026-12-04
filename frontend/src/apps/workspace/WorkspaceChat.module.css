@@ -1,0 +1,155 @@
+/*
+ * Czat dokumentu: wątek, kompozytor, nic więcej.
+ *
+ * Panel żyje w trzeciej kolumnie okna i jest odzwierciedleniem decyzji podjętej
+ * w sklepie — kiedy rodzic go zsuwa, panelu po prostu nie ma w drzewie, więc nie
+ * ma też żadnego odpytywania.
+ */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  background: #131a26;
+  color: #e7eefb;
+}
+
+.thread {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+}
+
+.message {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #101724;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.mine {
+  background: rgba(47, 111, 237, 0.2);
+}
+
+.gone {
+  color: #8e9db8;
+  font-style: italic;
+}
+
+.message b {
+  font-size: 12px;
+  color: #cdddf7;
+  margin-right: 6px;
+}
+
+.stamp {
+  font-size: 11px;
+  color: #7e90ae;
+}
+
+.body {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.picture {
+  display: block;
+  margin-top: 6px;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+.pending {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0 10px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(47, 111, 237, 0.16);
+  font-size: 12px;
+}
+
+.drop {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.composer {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: #101724;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+}
+
+.attach,
+.send {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: #101724;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.send {
+  background: #2f6fed;
+  border-color: transparent;
+}
+
+.send:disabled {
+  background: #2a3547;
+  color: #8e9db8;
+  cursor: default;
+}
+
+/* Pole pliku jest w drzewie dla klawiatury i czytnika ekranu; klika się etykietę. */
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.error {
+  margin: 4px 10px;
+  color: #ffb4b4;
+  font-size: 12px;
+}
+
+.empty {
+  margin: 0;
+  color: #8e9db8;
+  font-size: 13px;
+}

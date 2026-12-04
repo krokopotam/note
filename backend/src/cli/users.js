@@ -22,6 +22,8 @@ import { createFileStore } from '../files/store.js';
 import { pruneEmptyConversations } from '../repos/chat.js';
 import { pruneStaleAttachments, storeFolder } from '../repos/attachments.js';
 import { ownedResourceIds } from '../repos/files.js';
+import { ownedWorkspaceIds } from '../repos/workspaces.js';
+import { pruneStaleImages, storeFolder as workspaceFolder } from '../repos/workspaceImages.js';
 import { seedUser } from '../repos/seed.js';
 import { destroyAllForUser, listSessions } from '../repos/sessions.js';
 import {
@@ -44,7 +46,7 @@ const USAGE = `użycie: npm run cli -- <polecenie> [argumenty]
   set-password <login> [hasło]     (albo NOTE_PASSWORD=...)
   lock <login>
   remove <login>                    (usuwa też jego dane)
-  prune                             (porządzi rozmowy bez żadnego członka)
+  prune                             (rozmowy bez członków, porzucone zdjęcia w czacie i w dokumentach)
   adopt <z-czyje> <na-kogo>
   seed <login>
   sessions <login>`;
@@ -116,15 +118,18 @@ export function run(db, args, { files = createFileStore(path.join(PROJECT_ROOT, 
       // Wiersze znikają kaskadowo, ale bajty na dysku są poza bazą — bez tego
       // zostałyby foldery, do których nigdy już nikt nie trafi.
       const folders = ownedResourceIds(db, account.id);
+      const documents = ownedWorkspaceIds(db, account.id);
       const removed = deleteUser(db, account.id);
       folders.forEach((id) => files.removeResource(id));
+      // Wiersze dokumentów poszły kaskadowo razem z ich obrazami — bajty są poza bazą.
+      documents.forEach((id) => files.removeResource(workspaceFolder(id)));
       // Czyjeś rozmowy przeżyją jego konto — ale nie te, z których odszedł ostatni.
       // Zdjęcia razem z rozmowami, z których odszedł ostatni człowiek.
       const orphans = pruneEmptyConversations(db);
       orphans.forEach((id) => files.removeResource(storeFolder(id)));
       console.log(
         `usunięto konto ${username} wraz z:`,
-        [...Object.entries(removed), ['foldery', folders.length], ['osierocone', orphans.length]]
+        [...Object.entries(removed), ['foldery', folders.length], ['dokumenty', documents.length], ['osierocone', orphans.length]]
           .map(([what, n]) => `${what}=${n}`)
           .join(' '),
       );
@@ -135,13 +140,17 @@ export function run(db, args, { files = createFileStore(path.join(PROJECT_ROOT, 
       const orphans = pruneEmptyConversations(db);
       orphans.forEach((id) => files.removeResource(storeFolder(id)));
 
-      // Zdjęcie wysłane i niedopięte do żadnej wiadomości to porzucony plik.
+      // Zdjęcie wysłane i niedopięte do żadnej wiadomości to porzucony plik — tak
+      // samo jak obraz wrzucony do dokumentu, którego nikt w żaden akapit nie wpiął.
       const cutoff = new Date(Date.now() - ATTACHMENT_STALE_HOURS * 60 * 60 * 1000).toISOString();
       const stale = pruneStaleAttachments(db, cutoff);
       stale.forEach((row) => files.remove(storeFolder(row.conversation_id), row.stored_name));
+      const stalePictures = pruneStaleImages(db, cutoff);
+      stalePictures.forEach((row) => files.remove(workspaceFolder(row.workspace_id), row.stored_name));
 
       console.log(
-        `rozmowy bez członków usunięte: ${orphans.length}; porzucone zdjęcia: ${stale.length}`,
+        `rozmowy bez członków usunięte: ${orphans.length}; ` +
+          `porzucone zdjęcia: ${stale.length}; porzucone obrazy dokumentów: ${stalePictures.length}`,
       );
       return;
     }

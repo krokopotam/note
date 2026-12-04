@@ -28,6 +28,14 @@ import type {
   TranslatorSettingsSchema,
   TranslatorStatusSchema,
   UserSchema,
+  WorkspaceBlockSchema,
+  WorkspaceChangesSchema,
+  WorkspaceDocSchema,
+  WorkspaceEventSchema,
+  WorkspaceImageSchema,
+  WorkspaceMemberSchema,
+  WorkspacePageSchema,
+  WorkspaceSchema,
 } from '@note/shared/schemas';
 
 /**
@@ -62,6 +70,27 @@ export type Unread = z.infer<typeof UnreadSchema>;
 export type ChatAttachment = z.infer<typeof ChatAttachmentSchema>;
 export type Message = z.infer<typeof MessageSchema>;
 export type MessagePage = z.infer<typeof MessagePageSchema>;
+export type Workspace = z.infer<typeof WorkspaceSchema>;
+export type WorkspacePage = z.infer<typeof WorkspacePageSchema>;
+export type WorkspaceDoc = z.infer<typeof WorkspaceDocSchema>;
+export type WorkspaceBlock = z.infer<typeof WorkspaceBlockSchema>;
+export type WorkspaceImage = z.infer<typeof WorkspaceImageSchema>;
+export type WorkspaceMember = z.infer<typeof WorkspaceMemberSchema>;
+export type WorkspaceEvent = z.infer<typeof WorkspaceEventSchema>;
+export type WorkspaceChanges = z.infer<typeof WorkspaceChangesSchema>;
+/** 'owner' — theirs; 'edit' — also writes; 'read' — reads and watches only. */
+export type WorkspaceRole = Workspace['role'];
+
+/**
+ * Shape and alignment of a paragraph, spelled out rather than read off the schema:
+ * the manifest that lists them is a plain `.js` file, so zod can only infer
+ * `string` from it, and a shape that cannot be mistaken for another string is the
+ * whole point of having them as a fixed set. `documentModel.STYLE_LABELS` is keyed
+ * by these, and the backend refuses anything outside `WORKSPACE_BLOCK_STYLES`.
+ */
+export type WorkspaceBlockStyle = 'p' | 'h1' | 'h2' | 'h3' | 'quote' | 'bullet' | 'number';
+export type WorkspaceAlignment = 'left' | 'center' | 'right';
+
 export type TranslatorSettings = z.infer<typeof TranslatorSettingsSchema>;
 export type TranslatorStatus = z.infer<typeof TranslatorStatusSchema>;
 

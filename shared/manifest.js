@@ -115,6 +115,8 @@ export const APPS = [
   { id: 'files', title: 'Pliki', width: 900, height: 620 },
   { id: 'chat', title: 'Czaty', width: 900, height: 640 },
   { id: 'translator', title: 'Tłumacz', width: 1000, height: 660 },
+  // Dokument pisany razem: potrzebny szeroki pas na kartkę i drugi pasek na czat.
+  { id: 'workspace', title: 'Workspace', width: 1180, height: 760 },
   ...GAMES,
 ];
 
@@ -211,26 +213,110 @@ export const CHAT_ATTACHMENTS_PER_MESSAGE = 4;
  * of hundred kilobytes instead of the five megabytes the camera produced.
  * On a phone uplink that is the difference between "sent" and "still sending".
  *
- * `CHAT_PICTURE_TARGET_BYTES` is the budget the encoder walks down towards —
+ * `PICTURE_TARGET_BYTES` is the budget the encoder walks down towards —
  * quality first (what the eye forgives), one further scaling step only for a
- * picture that refuses to compress. `CHAT_PICTURE_SKIP_BYTES` marks a file
+ * picture that refuses to compress. `PICTURE_SKIP_BYTES` marks a file
  * already so small that re-encoding it could only make it worse.
+ *
+ * These are deliberately not called "chat" anything: a picture in a message and
+ * a picture in a workspace document go through the very same pipeline
+ * (`frontend/src/shared/pictures.ts`), so they share the numbers too.
  */
-export const CHAT_PICTURE_MAX_SIDE = 1600;
-export const CHAT_PICTURE_QUALITY = 0.72;
-export const CHAT_PICTURE_MIN_QUALITY = 0.5;
-export const CHAT_PICTURE_TARGET_BYTES = 600_000;
-export const CHAT_PICTURE_SKIP_BYTES = 400_000;
+export const PICTURE_MAX_SIDE = 1600;
+export const PICTURE_QUALITY = 0.72;
+export const PICTURE_MIN_QUALITY = 0.5;
+export const PICTURE_TARGET_BYTES = 600_000;
+export const PICTURE_SKIP_BYTES = 400_000;
 
 /**
  * Ceiling for picking a file at all. Shrinking needs the browser to decode the
  * picture first, and a file this big is not a photo — reading it into memory to
  * discover that is a good way to lose the whole tab.
  */
-export const CHAT_PICK_MAX_MB = 32;
+export const PICTURE_PICK_MAX_MB = 32;
 
 /** An upload nobody turned into a message is swept away after this many hours. */
 export const ATTACHMENT_STALE_HOURS = 24;
+
+// --- workspace ---------------------------------------------------------------
+
+/** Title of a shared document; same ceiling as a note title. */
+export const WORKSPACE_TITLE_MAX = 200;
+
+/** What an untitled document is called — a window with no name is not a document. */
+export const WORKSPACE_DEFAULT_TITLE = 'Nowy dokument';
+
+/**
+ * Who may do what in a workspace. `read` = the document is open for reading,
+ * `edit` = also writes, and the owner (never a member row) shares and destroys.
+ */
+export const WORKSPACE_PERMISSIONS = ['read', 'edit'];
+export const WORKSPACE_MEMBERS_MAX = 32;
+
+/**
+ * One paragraph of a document, as HTML after the sanitizer had its say. A
+ * paragraph is also the unit of sharing: two people typing in the same one are
+ * resolved last-write-wins, in different ones they never see each other at all.
+ */
+export const WORKSPACE_BLOCK_HTML_MAX = 20_000;
+export const WORKSPACE_BLOCKS_MAX = 2_000;
+
+/**
+ * Shape of a paragraph. Kept beside the HTML rather than inside it: the window
+ * builds the element itself (`h1`, `li`, …), so the sanitizer only has to allow
+ * inline markup and a list is simply neighbouring paragraphs of the same kind.
+ */
+export const WORKSPACE_BLOCK_STYLES = ['p', 'h1', 'h2', 'h3', 'quote', 'bullet', 'number'];
+export const WORKSPACE_ALIGNMENTS = ['left', 'center', 'right'];
+/** How many changed paragraphs one request may carry. */
+export const WORKSPACE_PATCH_BATCH_MAX = 50;
+
+/**
+ * A picture inside a document. Same ceiling as a chat picture, because it is the
+ * same pipeline: the browser shrinks it, the server only ever sees a few hundred kB.
+ */
+export const WORKSPACE_IMAGE_MAX_MB = 8;
+
+/**
+ * How fast a change travels. Typing is buffered for `WORKSPACE_PUSH_DEBOUNCE_MS`
+ * (one request per pause, not per keystroke) and a window asks for what happened
+ * every `WORKSPACE_POLL_MS`, so the other person sees a new sentence in about
+ * two and a half seconds — without a single websocket in the building.
+ */
+export const WORKSPACE_PUSH_DEBOUNCE_MS = 500;
+export const WORKSPACE_POLL_MS = 2_000;
+
+/**
+ * How much of the change log a workspace keeps. A window whose cursor fell out
+ * of the log is told `reset: true` and re-reads the document — cheaper than
+ * growing a table forever for somebody who left the tab open for a week.
+ */
+export const WORKSPACE_EVENT_LOG_KEEP = 800;
+
+/** Fonts the toolbar offers: system faces only, so a phone renders them too. */
+export const WORKSPACE_FONTS = [
+  { value: 'Arial, Helvetica, sans-serif', label: 'Arial' },
+  { value: 'Georgia, Times, serif', label: 'Georgia' },
+  { value: "'Times New Roman', Times, serif", label: 'Times New Roman' },
+  { value: 'Verdana, Geneva, sans-serif', label: 'Verdana' },
+  { value: 'Tahoma, Verdana, sans-serif', label: 'Tahoma' },
+  { value: "'Courier New', Courier, monospace", label: 'Courier New' },
+];
+
+/** Point sizes the toolbar offers, sent and stored in px so no browser decides for us. */
+export const WORKSPACE_FONT_SIZES = [12, 14, 16, 18, 24, 32, 48];
+
+/** Text colours and highlights — a short list is a design decision, not a limitation. */
+export const WORKSPACE_TEXT_COLORS = [
+  '#e7eefb',
+  '#0f1420',
+  '#b0333a',
+  '#1f7a33',
+  '#1d4ed8',
+  '#7c3aed',
+  '#8a5a00',
+];
+export const WORKSPACE_HIGHLIGHT_COLORS = ['#f5e14b', '#8ee0a1', '#8ecbff', '#f2a1c8', 'transparent'];
 
 /** @param {string} id @returns {(typeof APPS)[number] | null} */
 export const appById = (id) => APPS.find((app) => app.id === id) ?? null;

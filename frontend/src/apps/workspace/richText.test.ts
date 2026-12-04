@@ -1,0 +1,338 @@
+/**
+ * What the toolbar and the keyboard do to a paragraph — with a real DOM, because
+ * a paste that is filtered wrong is a security hole, not a failing style.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  caretAtEnd,
+  caretAtStart,
+  fontFaceStyle,
+  fontSizeStyle,
+  inlineMarkup,
+  insertInlineHtml,
+  pastedBlocks,
+  pastedImages,
+  plainToHtml,
+  runCommand,
+  splitAtCaret,
+  textOffsetOf,
+  focusAtTextOffset,
+  wrapSelection,
+} from './richText';
+import { stripTags } from './documentModel';
+
+/** Put one paragraph in the document and select a range of its text. */
+function paragraph(html: string): HTMLElement {
+  const element = document.createElement('div');
+  element.contentEditable = 'true';
+  element.innerHTML = html;
+  document.body.append(element);
+  return element;
+}
+
+/** The font and size that actually hang over the first piece of text in `element`. */
+function stylesOverText(element: HTMLElement): { fontFamily: string; fontSize: string } {
+  const found = { fontFamily: '', fontSize: '' };
+
+  for (let node: HTMLElement | null = firstText(element)?.parentElement ?? null; node !== null && node !== element; node = node.parentElement) {
+    found.fontFamily ||= node.style.fontFamily;
+    found.fontSize ||= node.style.fontSize;
+  }
+  return found;
+}
+
+/** The first piece of text that has characters in it — wrapping leaves empty ones behind. */
+function firstText(node: Node): Text | null {
+  if (node.nodeType === Node.TEXT_NODE) return (node as Text).data === '' ? null : (node as Text);
+  for (const child of Array.from(node.childNodes)) {
+    const found = firstText(child);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+/** Select `length` characters starting at `start`, counted in visible characters. */
+function selectText(element: HTMLElement, start: number, length: number): void {
+  const range = document.createRange();
+  range.setStart(element.firstChild as Node, start);
+  range.setEnd(element.firstChild as Node, start + length);
+
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+describe('pastedBlocks — co zostaje z cudzej strony', () => {
+  it('keeps the words and drops the scripts and handlers', () => {
+    const blocks = pastedBlocks(
+      '<p>uwaga<script>alert(1)</script><b onerror="alert(2)">tresc</b></p>',
+    );
+
+    expect(blocks).toEqual([{ html: 'uwaga<b>tresc</b>', style: 'p' }]);
+  });
+
+  it('drops the controls a form brings with it', () => {
+    const blocks = pastedBlocks('<p>tresc</p><form><button>klik</button><input value="pole"></form>');
+
+    const html = blocks.map((block) => block.html).join('');
+    expect(html).not.toContain('klik');
+    expect(html).not.toContain('pole');
+    expect(html).not.toContain('form');
+  });
+
+  it('keeps no image: a picture of a document is its own paragraph, uploaded', () => {
+    expect(pastedBlocks('<p>zdjecie<img src="x.png" onerror="alert(1)"></p>')).toEqual([
+      { html: 'zdjecie', style: 'p' },
+    ]);
+  });
+
+  it('turns bullet points into paragraphs of the list shape', () => {
+    const blocks = pastedBlocks('<ul><li>pierwszy</li><li>drugi</li></ul><ol><li>raz</li></ol>');
+
+    expect(blocks).toEqual([
+      { html: 'pierwszy', style: 'bullet' },
+      { html: 'drugi', style: 'bullet' },
+      { html: 'raz', style: 'number' },
+    ]);
+  });
+
+  it('reads headings and quotations as shapes, not as markup in the text', () => {
+    const blocks = pastedBlocks('<h1>Tytuł</h1><h3>Podtytuł</h3><blockquote>cytat</blockquote>');
+
+    expect(blocks).toEqual([
+      { html: 'Tytuł', style: 'h1' },
+      { html: 'Podtytuł', style: 'h3' },
+      { html: 'cytat', style: 'quote' },
+    ]);
+  });
+
+  it('splits lines on a single break and leaves a blank paragraph for two', () => {
+    expect(pastedBlocks('raz<br>dwa').map((block) => block.html)).toEqual(['raz', 'dwa']);
+    expect(pastedBlocks('raz<br><br>dwa').map((block) => block.html)).toEqual(['raz', '', 'dwa']);
+  });
+
+  it('walks into a container that hides paragraphs, instead of copying it whole', () => {
+    const blocks = pastedBlocks('<div class="strona"><p>jeden</p><div>dwa</div></div>');
+
+    expect(blocks).toEqual([
+      { html: 'jeden', style: 'p' },
+      { html: 'dwa', style: 'p' },
+    ]);
+  });
+
+  it('keeps the marks and the styles the document is allowed to carry', () => {
+    const blocks = pastedBlocks(
+      '<p><span style="font-family:Georgia;font-size:20px;color:#b0333a">zdanie</span> <u>pod</u> <s>skre</s></p>',
+    );
+
+    expect(blocks[0].html).toBe(
+      '<span style="font-family: Georgia; font-size: 20px; color: rgb(176, 51, 58);">zdanie</span> <u>pod</u> <s>skre</s>',
+    );
+  });
+
+  it('drops a style that lays out or reaches out, keeps the words', () => {
+    const blocks = pastedBlocks(
+      '<span style="position:absolute;background:url(javascript:alert(1))">x</span>',
+    );
+
+    expect(blocks[0].html).not.toContain('position');
+    expect(blocks[0].html).not.toContain('javascript');
+    expect(blocks[0].html).not.toContain('url');
+    expect(stripTags(blocks[0].html)).toBe('x');
+  });
+
+  it('keeps a link that leads somewhere and drops one that runs', () => {
+    expect(pastedBlocks('<a href="https://wincyj.pl">dobre</a>')[0].html).toBe(
+      '<a href="https://wincyj.pl">dobre</a>',
+    );
+    expect(pastedBlocks('<a href="javascript:alert(1)">zle</a>')[0].html).toBe('zle');
+  });
+
+  it('answers with one empty paragraph when the clipboard had nothing', () => {
+    expect(pastedBlocks('')).toEqual([{ html: '', style: 'p' }]);
+  });
+
+  it('reads text out of a node without trusting its markup', () => {
+    const host = paragraph('<i>uwaga</i><img src="x" onerror="alert(1)"><script>alert(2)</script>');
+
+    expect(inlineMarkup(host)).toBe('<i>uwaga</i>');
+  });
+});
+
+describe('plainToHtml — sam tekst ze schowka', () => {
+  it('escapes what looks like markup and keeps the line breaks', () => {
+    expect(plainToHtml('<script>alert(1)</script>')).toBe('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(plainToHtml('raz\ndwa')).toBe('raz<br>dwa');
+    expect(plainToHtml('a & b')).toBe('a &amp; b');
+  });
+});
+
+describe('pastedImages — obrazki ze schowka', () => {
+  it('takes only the pictures', () => {
+    const png = new File(['a'], 'kot.png', { type: 'image/png' });
+    const note = new File(['b'], 'notatka.txt', { type: 'text/plain' });
+
+    expect(pastedImages([png, note])).toEqual([png]);
+    expect(pastedImages(null)).toEqual([]);
+  });
+});
+
+describe('insertInlineHtml — wklejenie do edytora', () => {
+  it('inserts the safe markup at the caret and keeps it safe', () => {
+    const element = paragraph('start');
+    selectText(element, 0, 5);
+
+    const ok = insertInlineHtml('<b>grube</b><img src="x" onerror="alert(document.domain)"><i>kursywa</i>');
+
+    expect(ok).toBe(true);
+    expect(element.innerHTML).toBe('<b>grube</b><i>kursywa</i>');
+  });
+
+  it('refuses when there is nothing to write into', () => {
+    window.getSelection()?.removeAllRanges();
+
+    expect(insertInlineHtml('<b>cokolwiek</b>')).toBe(false);
+  });
+});
+
+describe('rozbijanie i laczenie akapitu', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('cuts a paragraph where the caret sits', () => {
+    const element = paragraph('polskie zdanie');
+    selectText(element, 7, 0);
+
+    expect(splitAtCaret(element)).toEqual({ before: 'polskie', after: ' zdanie' });
+  });
+
+  it('cuts inside a span, so both halves keep the shape', () => {
+    const element = paragraph('<b>pogrubione</b>');
+    selectText(element.querySelector('b') as HTMLElement, 5, 0);
+
+    const split = splitAtCaret(element);
+
+    expect(split?.before).toBe('<b>pogru</b>');
+    expect(split?.after).toBe('<b>bione</b>');
+  });
+
+  it('refuses to cut when the caret is somewhere else entirely', () => {
+    const element = paragraph('jeden');
+    const other = paragraph('dwa');
+    selectText(other, 0, 1);
+
+    expect(splitAtCaret(element)).toBeNull();
+  });
+
+  it('knows when the caret sits at the very start or the very end', () => {
+    const element = paragraph('abc');
+
+    selectText(element, 0, 0);
+    expect(caretAtStart(element)).toBe(true);
+    expect(caretAtEnd(element)).toBe(false);
+
+    selectText(element, 3, 0);
+    expect(caretAtStart(element)).toBe(false);
+    expect(caretAtEnd(element)).toBe(true);
+
+    selectText(element, 1, 1);
+    expect(caretAtStart(element)).toBe(false);
+  });
+
+  it('counts characters before the caret and puts the caret back there', () => {
+    const element = paragraph('<b>raz</b> dwa');
+
+    // Caret behind "raz" — three visible characters in front of it.
+    const b = element.querySelector('b') as HTMLElement;
+    const range = document.createRange();
+    range.setStartAfter(b);
+    range.collapse(true);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+
+    expect(textOffsetOf(element)).toBe(3);
+
+    focusAtTextOffset(element, 5);
+    expect(textOffsetOf(element)).toBe(5);
+  });
+});
+
+/** The signature `document.execCommand` has, so the mock records what was asked. */
+type Exec = (command: string, userInterface: boolean, value?: string | null) => boolean;
+
+describe('polecenia paska narzędzi', () => {
+  it('asks for style before every command, so the browser writes spans and not <font>', () => {
+    const exec = vi.fn<Exec>(() => true);
+    document.execCommand = exec as unknown as typeof document.execCommand;
+
+    expect(runCommand('strikeThrough')).toBe(true);
+
+    expect(exec.mock.calls.map((call) => call[0])).toEqual(['styleWithCSS', 'strikeThrough']);
+    expect(exec.mock.calls[0][2]).toBe('true');
+  });
+
+  it('sends the colour with the command', () => {
+    const exec = vi.fn<Exec>(() => true);
+    document.execCommand = exec as unknown as typeof document.execCommand;
+
+    runCommand('foreColor', '#b0333a');
+
+    expect(exec.mock.calls[1]).toEqual(['foreColor', false, '#b0333a']);
+  });
+
+  it('says no when this browser has no such command, instead of throwing', () => {
+    document.execCommand = vi.fn<Exec>(() => {
+      throw new Error('not supported');
+    }) as unknown as typeof document.execCommand;
+
+    expect(runCommand('bold')).toBe(false);
+  });
+
+  it('wraps the selection in a span carrying the chosen font and size', () => {
+    const element = paragraph('wyraz w srodku');
+    selectText(element, 0, 5);
+
+    expect(wrapSelection(fontFaceStyle('Georgia, serif'))).toBe(true);
+    expect(element.innerHTML).toBe(
+      '<span style="font-family: Georgia, serif;">wyraz</span> w srodku',
+    );
+
+    // Drugie polecenie na tym samym fragmencie: wartosci moga sie zagniezdzic w kazdej
+    // kolejnosci, liczy sie to, co faktycznie nad tekstem wisi.
+    selectText(element.querySelector('span') as HTMLElement, 0, 5);
+    expect(wrapSelection(fontSizeStyle(24))).toBe(true);
+
+    expect(element.textContent).toBe('wyraz w srodku');
+    expect(stylesOverText(element)).toEqual({ fontFamily: 'Georgia, serif', fontSize: '24px' });
+  });
+
+  it('refuses to wrap nothing, which is what a bare click in a paragraph is', () => {
+    const element = paragraph('słowo');
+    selectText(element, 2, 0);
+
+    expect(wrapSelection(fontSizeStyle(24))).toBe(false);
+    expect(element.innerHTML).toBe('słowo');
+  });
+
+  it('survives a selection that crosses an element edge', () => {
+    const element = paragraph('<b>pogrubione</b> zwykłe');
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.setStart(element.querySelector('b') as Node, 0, );
+    range.setEnd(element.lastChild as Node, 4);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+
+    expect(wrapSelection(fontSizeStyle(32))).toBe(true);
+    // The words are still all there, inside a span with the size on it.
+    expect(element.textContent).toBe('pogrubione zwykłe');
+    expect(element.querySelector('span')?.style.fontSize).toBe('32px');
+  });
+});

@@ -36,6 +36,11 @@ describe('database bootstrap', () => {
         'notepad_state',
         'notepad_tabs',
         'stickies',
+        'workspaces',
+        'workspace_members',
+        'workspace_images',
+        'workspace_blocks',
+        'workspace_events',
       ]),
     );
   });
@@ -186,6 +191,7 @@ describe('database bootstrap', () => {
       { version: '016_hexagon.sql' },
       { version: '017_galaga.sql' },
       { version: '018_graveyard.sql' },
+      { version: '019_workspace.sql' },
     ]);
     second.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -248,6 +254,7 @@ describe('upgrading a database that predates accounts', () => {
       '016_hexagon.sql',
       '017_galaga.sql',
       '018_graveyard.sql',
+      '019_workspace.sql',
     ]);
 
     const owner = findByUsername(db, 'wincyj');
@@ -289,7 +296,8 @@ describe('upgrading a database that predates accounts', () => {
       .prepare("SELECT app_id FROM favorites WHERE user_id = 1 AND slot = 'dock' ORDER BY position")
       .all()
       .map((row) => row.app_id);
-    expect(dock).toEqual(['calculator', 'files', 'chat', 'translator']);
+    // Dokłada też ikonę aplikacji, których konto miało już poukładany pulpit.
+    expect(dock).toEqual(['calculator', 'files', 'chat', 'translator', 'workspace']);
   });
 
   it('does not hand an icon to an account that has no desktop yet', () => {
@@ -678,5 +686,170 @@ describe('seedUser', () => {
     expect(
       db.prepare('SELECT COUNT(*) AS n FROM desktop_items WHERE user_id = ?').get(other).n,
     ).toBe(before);
+  });
+});
+
+describe('migracja 019 — Workspace na pulpity założone wcześniej', () => {
+  /**
+   * Baza zamrożona przed tę migrację: pliki do 018 włącznie i jedno konto z
+   * pulpitem — dokładnie to, co migracja zastanie na serwerze. `withIcon` udaje
+   * konto założone już dziś, które ikonę dostało z seedu.
+   */
+  function dbBeforeWorkspace({ withIcon = false } = {}) {
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    const files = fs
+      .readdirSync(MIGRATIONS)
+      .filter((name) => name.endsWith('.sql') && name !== '019_workspace.sql')
+      .sort();
+    for (const name of files) {
+      db.exec(fs.readFileSync(new URL(name, MIGRATIONS), 'utf8'));
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(name, 'kiedyś');
+    }
+
+    const stamp = '2026-01-05T10:00:00.000Z';
+    const owner = db
+      .prepare('INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)')
+      .run('ala', 'x', stamp).lastInsertRowid;
+    seedUser(db, owner, APPS.filter((app) => withIcon || app.id !== 'workspace'));
+    return { db, owner };
+  }
+
+  const nextFreeRow = (db, owner) =>
+    db
+      .prepare(
+        "SELECT COALESCE(MAX(y), -1) + 1 AS y FROM desktop_items WHERE user_id = ? AND kind = 'app' AND parent_id IS NULL",
+      )
+      .get(owner).y;
+
+  const iconsOf = (db, owner) =>
+    db
+      .prepare("SELECT name, x, y FROM desktop_items WHERE user_id = ? AND app_id = 'workspace'")
+      .all(owner);
+
+  const barOf = (db, owner, slot) =>
+    db
+      .prepare('SELECT app_id FROM favorites WHERE user_id = ? AND slot = ? ORDER BY position')
+      .all(owner, slot)
+      .map((row) => row.app_id);
+
+  it('gives an old desktop one Workspace icon and a slot on both bars', () => {
+    const { db, owner } = dbBeforeWorkspace();
+    const wanted = nextFreeRow(db, owner);
+
+    expect(migrate(db)).toEqual(['019_workspace.sql']);
+
+    expect(iconsOf(db, owner)).toEqual([{ name: 'Workspace', x: 0, y: wanted }]);
+    for (const slot of ['dock', 'launcher']) {
+      const bar = barOf(db, owner, slot);
+      expect(bar.filter((id) => id === 'workspace')).toEqual(['workspace']);
+      // Na końcu paska, bo kolejność z wczoraj jest tą, którą konto samo wybrało.
+      expect(bar[bar.length - 1]).toBe('workspace');
+    }
+  });
+
+  it('lands under the icons the account already had, never on top of one', () => {
+    const { db, owner } = dbBeforeWorkspace();
+    const taken = new Set(
+      db
+        .prepare('SELECT x, y FROM desktop_items WHERE user_id = ? AND parent_id IS NULL')
+        .all(owner)
+        .map((row) => `${row.x},${row.y}`),
+    );
+
+    migrate(db);
+
+    const placed = iconsOf(db, owner)[0];
+    expect(taken.has(`${placed.x},${placed.y}`)).toBe(false);
+  });
+
+  it('adds nothing for an account that already has the icon', () => {
+    // Konto seededowane dziś ma ikonę i oba sloty: strażnik NOT EXISTS nie może
+    // dokładac drugiego „Workspace" ani powtarzać go na pasku.
+    const { db, owner } = dbBeforeWorkspace({ withIcon: true });
+    const before = db.prepare('SELECT COUNT(*) AS n FROM desktop_items WHERE user_id = ?').get(owner).n;
+
+    migrate(db);
+
+    expect(iconsOf(db, owner)).toHaveLength(1);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM desktop_items WHERE user_id = ?').get(owner).n).toBe(
+      before,
+    );
+    for (const slot of ['dock', 'launcher']) {
+      expect(barOf(db, owner, slot).filter((id) => id === 'workspace')).toEqual(['workspace']);
+    }
+  });
+
+  it('runs once: opening the server again changes nothing', () => {
+    const { db, owner } = dbBeforeWorkspace();
+    migrate(db);
+    const before = db.prepare('SELECT COUNT(*) AS n FROM desktop_items WHERE user_id = ?').get(owner).n;
+
+    expect(migrate(db)).toEqual([]);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM desktop_items WHERE user_id = ?').get(owner).n).toBe(
+      before,
+    );
+  });
+
+  it('leaves an account with no desktop of its own alone', () => {
+    const { db, owner } = dbBeforeWorkspace();
+    const fresh = createUser(db, { username: 'swieze', passwordHash: LOCKED_HASH }).id;
+
+    migrate(db);
+
+    expect(iconsOf(db, fresh)).toEqual([]);
+    expect(iconsOf(db, owner)).toHaveLength(1);
+  });
+
+  it('keeps the shape the document API reads', () => {
+    const db = openDb(':memory:');
+    const columns = (table) =>
+      db.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name);
+
+    expect(columns('workspaces')).toEqual(
+      expect.arrayContaining(['owner_id', 'title', 'conversation_id', 'log_floor', 'created_at', 'updated_at']),
+    );
+    expect(columns('workspace_blocks')).toEqual(
+      expect.arrayContaining(['kind', 'html', 'style', 'align', 'attachment_id', 'position', 'version', 'updated_by']),
+    );
+    expect(columns('workspace_events')).toEqual(
+      expect.arrayContaining(['workspace_id', 'kind', 'block_id', 'payload', 'actor_id', 'created_at']),
+    );
+    expect(columns('workspace_images')).toEqual(
+      expect.arrayContaining(['workspace_id', 'uploaded_by', 'stored_name', 'file_name', 'mime', 'size']),
+    );
+    db.close();
+  });
+
+  it('refuses a paragraph shape or permission nobody invented on the client', () => {
+    const db = openDb(':memory:');
+    const stamp = '2026-01-05T10:00:00.000Z';
+    const user = db
+      .prepare('INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)')
+      .run('ala', 'x', stamp).lastInsertRowid;
+    const workspace = db
+      .prepare(
+        `INSERT INTO workspaces (owner_id, title, conversation_id, log_floor, created_at, updated_at)
+         VALUES (?, 'Plan', NULL, 0, ?, ?)`,
+      )
+      .run(user, stamp, stamp).lastInsertRowid;
+
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO workspace_blocks (workspace_id, kind, html, style, align, position, created_at, updated_at)
+           VALUES (?, 'text', '', ' tabela', 'left', 1, ?, ?)`,
+        )
+        .run(workspace, stamp, stamp),
+    ).toThrow(/CHECK/);
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO workspace_members (workspace_id, user_id, permission, granted_by, created_at)
+           VALUES (?, ?, 'admin', ?, ?)`,
+        )
+        .run(workspace, user, user, stamp),
+    ).toThrow(/CHECK/);
+    db.close();
   });
 });

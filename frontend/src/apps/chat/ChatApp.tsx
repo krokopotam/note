@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   CHAT_ATTACHMENT_MAX_MB,
   CHAT_ATTACHMENTS_PER_MESSAGE,
-  CHAT_PICK_MAX_MB,
+  PICTURE_PICK_MAX_MB,
   CHAT_POLL_MS,
   MESSAGE_EDIT_MINUTES,
   MESSAGE_MAX_LENGTH,
@@ -12,7 +12,7 @@ import { RowMenu } from '../../shared/RowMenu';
 import { attachmentUrl } from './chatApi';
 import { EmojiPicker } from './EmojiPicker';
 import { splitLinks } from './links';
-import { formatKilo, shrinkPicture, shouldShrink } from './pictures';
+import { formatKilo, shrinkPicture, shouldShrink } from '../../shared/pictures';
 import { useChat } from './chatStore';
 import { insertAtCaret } from './emoji';
 import { avatarHue, avatarInitial, startsGroup } from './chatView';
@@ -27,7 +27,7 @@ const NARROW_QUERY = '(max-width: 620px)';
 const PICTURE_LIMIT = CHAT_ATTACHMENT_MAX_MB * 1024 * 1024;
 
 /** Bytes a file may have before we will not even try to open it. */
-const PICK_CEILING = CHAT_PICK_MAX_MB * 1024 * 1024;
+const PICK_CEILING = PICTURE_PICK_MAX_MB * 1024 * 1024;
 
 /**
  * A file that cannot end up in a message: past the ceiling the browser could not
@@ -612,7 +612,7 @@ function Composer({ conversation }: { conversation: Conversation }) {
         : tooBig
             .map((file) =>
               file.size > PICK_CEILING
-                ? `${file.name} — ${formatKilo(file.size)} to za dużo, nawet dla zmniejszania (do ${CHAT_PICK_MAX_MB} MB)`
+                ? `${file.name} — ${formatKilo(file.size)} to za dużo, nawet dla zmniejszania (do ${PICTURE_PICK_MAX_MB} MB)`
                 : `${file.name} — zdjęcie może mieć do ${CHAT_ATTACHMENT_MAX_MB} MB`,
             )
             .join('; '),

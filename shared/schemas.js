@@ -9,6 +9,8 @@
 import { z } from 'zod';
 import {
   DESKTOP_KINDS,
+  WORKSPACE_ALIGNMENTS,
+  WORKSPACE_BLOCK_STYLES,
   DESKTOP_NAME_MAX,
   FAVORITE_SLOTS,
   CONVERSATION_TITLE_MAX,
@@ -27,6 +29,12 @@ import {
   STICKY_COLORS,
   TRANSLATOR_AUTO,
   TRANSLATOR_CONTEXT_MAX,
+  WORKSPACE_BLOCK_HTML_MAX,
+  WORKSPACE_BLOCKS_MAX,
+  WORKSPACE_MEMBERS_MAX,
+  WORKSPACE_PATCH_BATCH_MAX,
+  WORKSPACE_PERMISSIONS,
+  WORKSPACE_TITLE_MAX,
   TRANSLATOR_LANGUAGES,
   TRANSLATOR_TEXT_MAX,
   USERNAME_HINT,
@@ -394,6 +402,169 @@ export const MessageCreateSchema = z
   });
 
 export const MessagePatchSchema = MessageBodySchema;
+
+// --- workspace ---------------------------------------------------------------
+
+/**
+ * A picture inside a document.
+ *
+ * The client never invents an `url`: the server builds it from the row it just
+ * handed out, which is what makes a stored `<img>` incapable of pointing
+ * somewhere else. `v` in the address is the upload moment — the bytes are cached
+ * for a day and an address must not mean two different pictures.
+ */
+export const WorkspaceImageSchema = z.object({
+  id: z.number().int(),
+  url: z.string(),
+  file_name: z.string(),
+  mime: z.string(),
+  size: z.number().int(),
+  created_at: z.string(),
+});
+
+/**
+ * One paragraph of a document. `html` is the sanitized fragment of a `text`
+ * block; an `image` block carries an empty `html` and its `image` instead, so
+ * the browser never has to parse HTML to draw a picture.
+ */
+export const WorkspaceBlockSchema = z.object({
+  id: z.number().int(),
+  workspace_id: z.number().int(),
+  kind: z.enum(['text', 'image']),
+  html: z.string(),
+  /** Shape of the paragraph — the window builds the element, HTML stays inline. */
+  style: z.enum(WORKSPACE_BLOCK_STYLES),
+  align: z.enum(WORKSPACE_ALIGNMENTS),
+  position: z.number(),
+  version: z.number().int(),
+  image: WorkspaceImageSchema.nullable(),
+  updated_at: z.string(),
+  /** null when the account that wrote it is gone — the paragraph itself stays. */
+  updated_by: z.number().int().nullable(),
+  updated_by_name: z.string(),
+});
+
+/** A workspace as one person sees them: what they may do, and who else is in. */
+export const WorkspaceSchema = z.object({
+  id: z.number().int(),
+  title: z.string(),
+  role: z.enum(['owner', 'edit', 'read']),
+  member_count: z.number().int(),
+  /** Who is invited (the owner is not among them) — the list shows them. */
+  member_names: z.array(z.string()),
+  /** The conversation that belongs to this workspace; null until somebody is invited. */
+  conversation_id: z.number().int().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const WorkspacePageSchema = z.object({ items: z.array(WorkspaceSchema) });
+
+export const WorkspaceCreateSchema = z.object({
+  title: z.string().trim().max(WORKSPACE_TITLE_MAX).default(''),
+});
+
+export const WorkspacePatchSchema = z.object({
+  title: z.string().trim().min(1).max(WORKSPACE_TITLE_MAX),
+});
+
+/** Inviting, re-granting (`permission` changed) or revoking (`permission: null`). */
+export const WorkspaceMemberPutSchema = z.object({
+  user_id: z.number().int(),
+  permission: z.enum(WORKSPACE_PERMISSIONS).nullable(),
+});
+
+export const WorkspaceMemberSchema = z.object({
+  user_id: z.number().int(),
+  username: z.string(),
+  permission: z.enum(WORKSPACE_PERMISSIONS),
+});
+
+/** The whole document in one answer — what opening a workspace costs. */
+export const WorkspaceDocSchema = z.object({
+  workspace: WorkspaceSchema,
+  blocks: z.array(WorkspaceBlockSchema).max(WORKSPACE_BLOCKS_MAX),
+  members: z.array(WorkspaceMemberSchema),
+  /** Cursor into the change log; send it back to `changes` as `?since=`. */
+  watermark: z.number().int(),
+});
+
+/**
+ * A new paragraph. `after` is the neighbour it goes under (null = at the end),
+ * so the client never sends a position: the server owns the ordering and can
+ * renumber when the gaps between two neighbours run out.
+ *
+ * An `image` block is made from an upload the server handed to *this* person in
+ * *this* workspace, so a request cannot point a paragraph at a foreign picture.
+ */
+export const WorkspaceBlockCreateSchema = z
+  .object({
+    kind: z.enum(['text', 'image']).default('text'),
+    html: z.string().max(WORKSPACE_BLOCK_HTML_MAX).default(''),
+    style: z.enum(WORKSPACE_BLOCK_STYLES).default('p'),
+    align: z.enum(WORKSPACE_ALIGNMENTS).default('left'),
+    attachment_id: z.number().int().optional(),
+    after: z.number().int().nullable().default(null),
+  })
+  .refine((value) => (value.kind === 'image' ? Number.isInteger(value.attachment_id) : true), {
+    message: 'blok obrazu potrzebuje attachment_id',
+    path: ['attachment_id'],
+  });
+
+/**
+ * What typing sends: paragraphs whose text changed, in one request per pause
+ * rather than one per keystroke. Only text paragraphs — an image paragraph has
+ * nothing to type.
+ */
+export const WorkspaceBlocksPatchSchema = z.object({
+  items: z
+    .array(
+      z
+        .object({
+          id: z.number().int(),
+          html: z.string().max(WORKSPACE_BLOCK_HTML_MAX).optional(),
+          style: z.enum(WORKSPACE_BLOCK_STYLES).optional(),
+          align: z.enum(WORKSPACE_ALIGNMENTS).optional(),
+        })
+        .refine(
+          (value) =>
+            value.html !== undefined || value.style !== undefined || value.align !== undefined,
+          { message: 'blok musi zmienić tekst albo kształt' },
+        ),
+    )
+    .min(1)
+    .max(WORKSPACE_PATCH_BATCH_MAX),
+});
+
+/**
+ * One row of the change log, carrying its own payload so the window applies it
+ * without asking for anything else. `block` rides along for the paragraph kinds,
+ * `workspace` for the ones that describe the workspace (title, members).
+ */
+export const WorkspaceEventSchema = z.object({
+  seq: z.number().int(),
+  kind: z.enum(['block', 'block_removed', 'title', 'member', 'member_removed']),
+  /** Which paragraph the line is about — for a removal it is all the line can say. */
+  block_id: z.number().int().nullable(),
+  block: WorkspaceBlockSchema.nullable(),
+  workspace: WorkspaceSchema.nullable(),
+  /** Who caused it — the window says "Marek to poprawił" instead of guessing. */
+  actor_name: z.string(),
+  created_at: z.string(),
+});
+
+/**
+ * `GET .../changes?since=`. `reset: true` says the cursor fell out of the kept
+ * log (somebody left the window open for a week) and the document has to be
+ * read again from the top.
+ */
+export const WorkspaceChangesSchema = z.object({
+  events: z.array(WorkspaceEventSchema),
+  watermark: z.number().int(),
+  reset: z.boolean().default(false),
+  /** The document as it stands now — the window keeps its own row honest. */
+  workspace: WorkspaceSchema,
+});
 
 // --- tłumacz ----------------------------------------------------------------
 

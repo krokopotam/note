@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { APPS, CHAT_ATTACHMENT_MAX_MB, MAX_UPLOAD_MB } from '@note/shared';
+import { APPS, CHAT_ATTACHMENT_MAX_MB, MAX_UPLOAD_MB, WORKSPACE_IMAGE_MAX_MB } from '@note/shared';
 import { createFileStore } from './files/store.js';
 import { accountRouter, authRouter } from './http/routes/auth.js';
 import { chatRouter } from './http/routes/chat.js';
@@ -11,6 +11,7 @@ import { stickiesRouter } from './http/routes/stickies.js';
 import { desktopRouter } from './http/routes/desktop.js';
 import { translatorRouter } from './http/routes/translator.js';
 import { sessionRouter } from './http/routes/session.js';
+import { workspaceImagesRouter, workspacesRouter } from './http/routes/workspaces.js';
 import { translatorConfig } from './domain/translator.js';
 import { authThrottle, requireAuth } from './http/auth.js';
 import { errorHandler, notFoundHandler } from './http/middleware.js';
@@ -36,6 +37,10 @@ const isChatAttachment = (req) =>
 const isTranslatorImage = (req) =>
   req.method === 'POST' && /^\/api\/translator\/ocr/.test(req.path);
 
+/** A picture for a document: raw bytes, streamed to disk like a chat photo. */
+const isWorkspaceImage = (req) =>
+  req.method === 'POST' && /^\/api\/workspaces\/\d+\/images/.test(req.path);
+
 /**
  * Build the HTTP application without starting a listener, so tests can drive the
  * exact object that runs in production (no duplicated wiring to keep in sync).
@@ -57,6 +62,7 @@ export function createApp({
   filesDir = DEFAULT_FILES_DIR,
   maxUploadBytes = MAX_UPLOAD_MB * 1024 * 1024,
   maxAttachmentBytes = CHAT_ATTACHMENT_MAX_MB * 1024 * 1024,
+  maxWorkspaceImageBytes = WORKSPACE_IMAGE_MAX_MB * 1024 * 1024,
   translator = translatorConfig(),
 }) {
   const fileStore = createFileStore(filesDir);
@@ -70,7 +76,11 @@ export function createApp({
   app.use(
     express.json({
       limit: '1mb',
-      type: (req) => !isFileUpload(req) && !isChatAttachment(req) && !isTranslatorImage(req),
+      type: (req) =>
+        !isFileUpload(req) &&
+        !isChatAttachment(req) &&
+        !isTranslatorImage(req) &&
+        !isWorkspaceImage(req),
     }),
   );
 
@@ -89,6 +99,10 @@ export function createApp({
   app.use('/api/stickies', stickiesRouter(db));
   app.use('/api/desktop', desktopRouter(db, { apps }));
   app.use('/api/session', sessionRouter(db));
+  app.use('/api/workspaces', workspacesRouter(db, { store: fileStore, maxImageBytes: maxWorkspaceImageBytes }));
+  // A picture of a document is reached by its own address, because that address is
+  // what sits in the `<img>` — the membership check happens when it is opened.
+  app.use('/api', workspaceImagesRouter(db, { store: fileStore }));
   // Translating is not this process's job: the request goes on to the service that
   // owns the models. Everything about that hop lives in domain/translator.js.
   app.use('/api/translator', translatorRouter(db, { config: translator }));

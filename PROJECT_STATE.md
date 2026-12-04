@@ -3,14 +3,17 @@
 Projekt: **note** — pulpit w przeglądarce (okna, dock, launcher) z aplikacjami: kalkulator,
 notatnik (wiele zakładek + wyszukiwarka), karteczki, pliki (wrzucanie, pobieranie,
 współdzielenie zasobów między kontami), czaty (rozmowy 1:1 i grupy, edycja wiadomości do 5 minut,
-zdjęcia w wiadomościach, emotikonki, znak na ikonie) i tłumacz (strumień tokenów, odczyt zdjęć,
-ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl`, nie własny backend).
+zdjęcia w wiadomościach, emotikonki, znak na ikonie), tłumacz (strumień tokenów, odczyt zdjęć,
+ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl`, nie własny backend)
+oraz **workspace** (dokument pisany razem z innymi kontami: akapity z czcionką, wielkością,
+akcentami i obrazami, zapraszanie `read`/`edit`, log zmian zamiast gniazd, czat dołączony do
+zaproszonych).
 
 ## Stan
 
 | Element | Status |
 |---|---|
-| Backend (Express + SQLite, migracje, API) | gotowy, 130 testów |
+| Backend (Express + SQLite, migracje, API) | gotowy, 285 testów |
 | Konta: rejestracja, logowanie, sesja 10 dni, dane oddzielone po `user_id` | gotowy, działa |
 | Shell pulpitu (siatka ikon, foldery, okna, dock, launcher, menu) | gotowy, testy jednostkowe i integracyjne |
 | Zmiana kształtu okna przeciągnięciem dolnego prawego rogu (wszystkie aplikacje, granice w `windowStore`) | gotowy, **wdrożony**, testy + próba w Chromium na produkcji |
@@ -19,6 +22,9 @@ ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl
 | Karteczki (CRUD, kolory, przypinanie, szukanie, sortowanie) | gotowy |
 | Pliki (zasoby, drag & drop, pobieranie, zmiana nazw, udostępnianie read/edit) | gotowy, działa |
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
+| Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
+| Edytor akapitowy: czcionka, wielkość, B/I/U/S, kolory, nagłówki, listy, wyrównanie, obrazy | gotowy, testy na DOM (jsdom) |
+| Synchronizacja bez gniazd: zapis po 500 ms, log zmian co 2 s (~2,5 s do cudzej zmiany) | gotowy, testy |
 | Tłumacz (dwa panele, strumień tokenów, auto-wykrywanie języka, OCR zdjęcia, ustawienia na koncie) | gotowy, działa — sprawdzony na żywym modelu |
 | Zdjęcia w czacie (wrzucanie, miniatury, powiększanie, sprzątanie) + emotikonki | gotowy, działa |
 | Zdjęcie zmniejszane w przeglądarce przed wysyłką (1600 px, kilkaset kB zamiast 5–12 MB) | gotowy, **wdrożony** |
@@ -28,10 +34,18 @@ ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl
 | Układ na telefon (ikony w przepływie, aplikacja na cały ekran, pasek na dole, safe area) | gotowy, testy |
 | Notatnik na telefonie (osobny ekran listy i osobny ekran notatki) | gotowy, działa |
 | Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Hexagon (folder „Gry") | gotowy, działa |
-| Build produkcyjny (`frontend/dist`, 370 kB / 123 kB gzip; three.js jako osobny chunk) | przechodzi |
+| Build produkcyjny (`frontend/dist`, 451 kB / 150 kB gzip; three.js osobnym chunkiem, Workspace dokłada 34 kB / 10,5 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1036 przechodzi (backend 209, frontend 827). `npm run lint` → czysto.
+Testy: `npm test` → 1308 przechodzi (backend 285, frontend 1023). `npm run lint` → czysto.
+
+Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
+przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na
+pulpity założone wcześniej"), a potem **na kopii bazy produkcyjnej** (`db.backup()` na serwerze →
+ściągnięta → `openDb` lokalnie): `integrity_check: ok`, `desktop_items` 157→164 (po jednej ikonie pod
+ostatnią własną), `favorites` 84→98 (po jednym slocie w doku i launcherze, na końcu), reszta tabel
+bez zmian, drugie otwarcie nie zmienia nic. **Wdrożona 2026-12-04** — na serwerze dokładnie te same
+liczby (siedem desktopów, 14 slotów, `integrity_check: ok`).
 
 Migracja `015_translator.sql` (tabela `translator_settings` + ikona „Tłumacz") przećwiczona na
 **kopii produkcyjnej bazy** przed wejściem: `integrity_check: ok`, pięć kont dostało po jednej ikonie
@@ -617,10 +631,12 @@ potem `prune` — folder rozmowy i bajty zdjęcia zniknęły z dysku):
 Każde miejsce, które przyjmuje ciało większe niż kilka kilobajtów, potrzebuje **własnego `location`
 z `client_max_body_size`**. Domyślna setka nginx to 1 MB i nie pyta aplikacji o zdanie: pierwszy
 telefonowy kadr wracał jako 413 ze strony HTML, a aplikacja nie widziała bajtów. Dlatego
-`deploy/nginx/note.wincyj.pl.conf` ma `location /api/files/` (105 m) i teraz też
-`location ~ ^/api/chat/conversations/[0-9]+/attachments$` (12 m przy limicie aplikacji 8 MB) —
+`deploy/nginx/note.wincyj.pl.conf` ma `location /api/files/` (105 m),
+`location ~ ^/api/chat/conversations/[0-9]+/attachments$` i
+`location ~ ^/api/workspaces/[0-9]+/images$` (oba 12 m przy limicie aplikacji 8 MB) —
 nginx jest zawsze hojniejszy o zapas, żeby to aplikacja odpowiadała 413 po polsku (`file_too_large`).
 Do tego `proxy_request_buffering off`, żeby wolne wrzucanie nie leżało buforem na dysku serwera.
+Każde kolejne miejsce z ciałem większym niż kilka kB dorzuca własny blok, nie podnosi wspólnej setki.
 
 ## Znane ograniczenia / następne kroki
 
@@ -642,6 +658,10 @@ Do tego `proxy_request_buffering off`, żeby wolne wrzucanie nie leżało bufore
 - Kolejność aplikacji w doku i launcherze zapisuje baza, ale nie ma jeszcze interfejsu do przeciągania
   po samych paskach.
 - Notatnik nie ma autoformatowania ani markerdownu — czysty tekst.
+- Workspace: **jednostką współdzielenia jest akapit**, nie znak. Dwie osoby w tym samym akapicie
+  w tej samej sekundzie → wygrywa ostatni zapis (brak OT/CRDT — świadomie, patrz decyzja niżej).
+  Nie ma kursorów innych osób, historii wersji, eksportu do PDF-a ani przeciągania akapitów;
+  kolejność zmieniają tylko Enter, Backspace i usunięcie bloku.
 - Brak odzyskiwania hasła (jest `npm run cli -- set-password`), brak zmiany hasła z poziomu
   interfejsu i brak widoku „ moje aktywne sesje”.
 - Limit prób logowania żyje w pamięci procesu — po restarcie licznik startuje od zera.
@@ -736,3 +756,64 @@ Do tego `proxy_request_buffering off`, żeby wolne wrzucanie nie leżało bufore
 - **Sprawdzone lokalnie po zmianie:** biurko 1280 × 900 i telefon 390 × 844 w oknie note (ramka
   518 × 706 i 390 × 512), start klawiaturą i dotykiem, `PLAYING` z rosnącym wynikiem, 75 zrzutów
   kuli bez kieszeni, trzy wsady = `BONUS ×2` na DMD.
+
+## Decyzje (workspace — dokument redakcji wspólnej z czatem)
+
+Pytanie było z dwu stron: „notatnik jest mój i tyle, a chcę pisać dokument z kimś" oraz „niech to
+będzie coś jak Word — żebym wybrał czcionkę, wielkość, podkreślenie, skreślenie, włożył obraz i żeby
+druga osoba widziała to w ciągu kilku sekund". Do tego czat, który pojawia się **dopiero gdy są
+jacyś ludzie** i który da się zsunąć.
+
+- **Akapit to wiersz, nie znacznik.** `workspace_blocks`: `html` (tylko śródliniowe znaczniki),
+  `style`, `align`, `position REAL`, `version`. Kształt akapitu w **kolumnach** zamiast w tagach, bo
+  tagi blokowe byłyby drugą, sprzeczną wersją tej samej informacji — a `version` bloku jest tym, co
+  liczy log zmian. Nagłówek to `div` z klasą: `formatBlock` w przeglądarce przebudowałby element pod
+  kursorem i zgubił zdanie, a tu zmiana kształtu to jedna kolumna i jedno `PATCH`.
+- **Listy to sąsiedztwo.** `bullet` obok `bullet` to bieg, który arkusz skleja w `<ul>` przy
+  rysowaniu (`documentModel.renderRuns`); w bazie nie ma `<li>`, więc wklejenie cudzej listy nie
+  mnoży struktur, których nikt nie edytuje.
+- **Kolejność liczy serwer.** Klient mówi „wstaw pod tym" (`after`), a nie „na pozycji 4,5" —
+  ułamkowe pozycje daje się dzielić bez przepisywania dokumentu, a kiedy dziury się wyczerpią,
+  serwer numeruje całość od nowa (`renumber`). Dzięki temu dwa okna nie walczą o liczby.
+- **Log zmian zamiast gniazd.** `workspace_events` (`seq AUTOINCREMENT`, przycinany do
+  `WORKSPACE_EVENT_LOG_KEEP`), okno pyta `?since=<watermark>` co 2 s, wpis leci po 500 ms
+  wstrzymania. Zdarzenie niesie **gotowy akapit**, więc cudza zmiana to zero dopraszania; okno z
+  kursorem starszym niż zachowany log dostaje `reset: true` i czyta dokument od nowa — to nie błąd,
+  to poniedziałek po weekendzie z otwartą kartą.
+- **Nie nadpisujemy tego, kto pisze.** `canApplyRemote(focused, dirty)`: akapit z fokusem i własną
+  niezapisaną zmianą jest chroniony, reszta dostaje wersję serwera. Razem z debounce'em i jednym
+  żądaniem na wsad daje to widoczność ~2,5 s bez rugowania kursora ze zdania. Świadomie **bez OT/
+  CRDT** — jednostką współdzielenia jest akapit; dwie osoby w jednym akapicie w tej samej sekundzie
+  to ostatni zapis wygrywa, a dokument nigdy nie jest częściowo nadpisany.
+- **HTML akapitu przechodzi przez serwer.** `domain/workspaceHtml.js` na `sanitize-html`: biała
+  lista tagów śródliniowych + osiem właściwości stylu, odrzucone `script`, `iframe`, handler,
+  `<style>`, `javascript:` i **`<img>`**. Obraz nie jest znacznikiem w zdaniu, tylko osobnym blokiem
+  pod własnym adresem — inaczej cudzy `<img onerror>` omijałby cały filtr. Edytor przegląda
+  wklejany HTML **tą samą** listą (`richText.pastedBlocks`, `insertInlineHtml` przez `DOMParser`),
+  więc to, co ktoś wklei z banku albo z cudzego bloga, nie wchodzi do DOM-u w oryginalnej postaci.
+- **Odpowiedź po zapisie jest wersją ostateczną.** `PATCH …/blocks` zwraca akapity po filtrze, i to
+  one wracają na ekran: piszący widzi dokładnie to, co zobaczą inni. Akapit, który zmienił się w
+  trakcie żądania, zostaje w `pending` i jedzie następny razem — żaden wpis nie ginie w locie.
+- **Czat to rozmowa z Czatów, nie nowy byt.** Pierwsze zaproszenie zakłada grupę o tytule dokumentu,
+  drugie dopisuje do *tej samej*, cofnięcie wypisuje, zmiana tytułu zmienia nazwę rozmowy. Panel
+  używa `chatApi` i tych samych wiadomości, więc ta nitka jest widoczna także w oknie Czaty.
+  Dokument bez zaproszonych **nie ma czatu**: okno nie odpytuje o rozmowę, której nie ma, a panel
+  zsuwa się przyciskiem „Czat" (`aria-expanded`, `data-chat` na korzeniu).
+- **Obrazy: jedna ścieżka dla całego pulpitu.** `apps/chat/pictures.ts` przeprowadził się do
+  `shared/pictures.ts`, a `CHAT_PICTURE_*` stały się `PICTURE_*` — dokument, czat i tłumacz
+  zmniejszają tak samo (1600 px, JPEG). `POST …/images` przyjmuje surowe bajty i zwraca adres z
+  `?v=`, a wpięcie obrazu w akapit to **drugi** krok (`attachment_id`), więc nieudany akapit nie
+  zostawia w dokumencie obrazu, którego nie ma; `claimImage` nie pozwala dwóm akapitom pokazywać tej
+  samej fotki, a `prune` sprząta te, które nigdy się nie wpięły. Usunięcie akapitu albo dokumentu
+  kasuje wiersz **i bajty**.
+- **Nie-członek dostaje 404, nie 403** — całe `/api/workspaces*`, log zmian i obrazy. API nie mówi
+  światu, że czyjś dokument istnieje; ten sam kształt odpowiedzi dla „nie ma takiego" i „nie twój".
+- **Polecenia edycji tam, gdzie przeglądarka jest dobra, i dane tam, gdzie nie jest.** `bold`,
+  `italic`, `underline`, `strikeThrough`, `foreColor`/`hiliteColor` idą przez `execCommand` (z
+  `styleWithCSS(true)` przed każdym, żeby nie wracały `<font>`); czcionka i wielkość są owijane w
+  `span` z stylem, a kształt i wyrównanie w ogóle nie dotykają HTML-a. `editingElement()` pyta
+  **zaznaczenia**, nie `document.activeElement`, bo `isContentEditable` to odpowiedź przeglądarki,
+  której środowisko testowe nie daje — bez tej zmiany cała logika paska byłaby poza testami.
+- **Akapit rysujemy sami.** `contenteditable` bez dzieci w Reactie: React renderuje pusty `div`, a
+  `innerHTML` wchodzi imperatywnie, gdy akapit nie trzyma kursora. Inaczej każda litera
+  przebudowywała element i zaznaczenie znikało razem z nią.

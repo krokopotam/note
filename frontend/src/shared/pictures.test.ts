@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CHAT_PICTURE_MAX_SIDE,
-  CHAT_PICTURE_SKIP_BYTES,
-  CHAT_PICTURE_TARGET_BYTES,
+  PICTURE_MAX_SIDE,
+  PICTURE_SKIP_BYTES,
+  PICTURE_TARGET_BYTES,
 } from '@note/shared/manifest';
-import { pretendSize, stubImagePipeline } from '../../test/images';
+import { pretendSize, stubImagePipeline } from '../test/images';
 import { formatKilo, pictureName, shouldShrink, shrinkPicture } from './pictures';
 
 /**
@@ -24,7 +24,7 @@ const picture = (name = 'IMG_0042.jpeg', type = 'image/jpeg', size = 5 * MB) =>
 describe('shouldShrink', () => {
   it('leaves a small JPEG, PNG or WebP exactly as it is', () => {
     expect(shouldShrink({ size: 120 * 1024, type: 'image/jpeg' })).toBe(false);
-    expect(shouldShrink({ size: CHAT_PICTURE_SKIP_BYTES, type: 'image/png' })).toBe(false);
+    expect(shouldShrink({ size: PICTURE_SKIP_BYTES, type: 'image/png' })).toBe(false);
     expect(shouldShrink({ size: 380 * 1024, type: 'image/webp' })).toBe(false);
   });
 
@@ -77,7 +77,7 @@ describe('shrinkPicture', () => {
     try {
       const out = await shrinkPicture(picture());
 
-      expect(pipeline.sizes[0]).toEqual([Math.round(3024 * (CHAT_PICTURE_MAX_SIDE / 4032)), CHAT_PICTURE_MAX_SIDE]);
+      expect(pipeline.sizes[0]).toEqual([Math.round(3024 * (PICTURE_MAX_SIDE / 4032)), PICTURE_MAX_SIDE]);
       expect(pipeline.sizes).toHaveLength(1);
       expect(out.type).toBe('image/jpeg');
       expect(out.name).toBe('IMG_0042.jpg');
@@ -88,7 +88,7 @@ describe('shrinkPicture', () => {
   });
 
   it('walks down the quality when the first answer is over the budget', async () => {
-    const pipeline = stubImagePipeline({ encodedSize: CHAT_PICTURE_TARGET_BYTES + 10_000 });
+    const pipeline = stubImagePipeline({ encodedSize: PICTURE_TARGET_BYTES + 10_000 });
     try {
       await shrinkPicture(picture());
 

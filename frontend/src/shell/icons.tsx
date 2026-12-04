@@ -100,6 +100,24 @@ export function TranslatorIcon({ size = 48 }: IconProps) {
   );
 }
 
+/**
+ * A page with a sentence on it and two cursors: a document, and the fact that
+ * somebody else is in it.
+ */
+export function WorkspaceIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      <rect x="8" y="5" width="32" height="38" rx="4" fill="#f2f5fb" />
+      <rect x="13" y="11" width="18" height="3" rx="1.5" fill="#2f3a4f" />
+      <rect x="13" y="18" width="22" height="2.4" rx="1.2" fill="#9aa8bf" />
+      <rect x="13" y="23" width="19" height="2.4" rx="1.2" fill="#9aa8bf" />
+      <rect x="13" y="31" width="14" height="7" rx="2" fill="#dfe6f2" />
+      <path d="M27 27l4 12 2.4-4.6 4.6-2.4z" fill="#2f6fed" />
+      <path d="M14 30l3.4 9 2-3.6 3.6-2z" fill="#b0333a" />
+    </svg>
+  );
+}
+
 export function FilesIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>
