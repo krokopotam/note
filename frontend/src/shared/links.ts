@@ -23,9 +23,14 @@ export function hrefFor(address: string): string {
   return /^www\./i.test(address) ? `https://${address}` : address;
 }
 
-/** Still an address after the sentence punctuation was cut off its tail? */
+/**
+ * Still an address after the sentence punctuation was cut off its tail?
+ *
+ * A bare `www.` needs a host and a suffix — `www.` alone, or `www.x`, is somebody
+ * typing, not a page.
+ */
 const isAddress = (value: string): boolean =>
-  /^https?:\/\/\S+$/i.test(value) || /^www\.[^\s.]{2}/i.test(value);
+  /^https?:\/\/\S+$/i.test(value) || /^www\.[^\s/]+\.[a-z]{2,}/i.test(value);
 
 export function splitLinks(text: string): Segment[] {
   const segments: Segment[] = [];
@@ -39,8 +44,14 @@ export function splitLinks(text: string): Segment[] {
     const trailing = TRAILING.exec(match[0])?.[0] ?? '';
     const address = trailing ? match[0].slice(0, -trailing.length) : match[0];
     if (!isAddress(address)) {
-      segments.push({ text: rest, href: null });
-      break;
+      // Not a page after all. The words up to and including this candidate stay
+      // plain and the scan moves past them — leaving `rest` where it was would
+      // make the tail below hand the very same words out a second time, and a
+      // message like “to strona www.b.pl!” would appear on screen twice.
+      const stop = match.index + match[0].length;
+      segments.push({ text: rest.slice(0, stop), href: null });
+      rest = rest.slice(stop);
+      continue;
     }
 
     if (match.index > 0) segments.push({ text: rest.slice(0, match.index), href: null });

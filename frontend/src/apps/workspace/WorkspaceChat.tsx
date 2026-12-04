@@ -21,7 +21,20 @@ import type { Message } from '../../api/types';
  * has somebody invited, so a private document has no chat to fetch and a rolled
  * up panel asks for nothing at all.
  */
-export function WorkspaceChat({ conversationId }: { conversationId: number }) {
+export function WorkspaceChat({
+  conversationId,
+  visible = true,
+  hidden = false,
+  onIncoming,
+}: {
+  conversationId: number;
+  /** Whether the person can see this thread right now (a phone may be on the document). */
+  visible?: boolean;
+  /** Off screen but alive: it still asks for news, it just is not painted. */
+  hidden?: boolean;
+  /** Somebody wrote while the thread was off screen. */
+  onIncoming?: (count: number) => void;
+}) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -31,12 +44,24 @@ export function WorkspaceChat({ conversationId }: { conversationId: number }) {
   const narrow = usePhone();
   /** Cursor of the last answer; a ref, so a poll never restarts the polling. */
   const watermark = useRef('');
+  /** Newest line the person has already been shown; the glow counts above this.
+   *  `-1` means „the thread has not been drawn even once yet" — a conversation
+   *  that starts empty has 0 as its newest line, and that must not be confused
+   *  with „nothing seen so far". */
+  const seen = useRef(-1);
+  // The polling callback must not be rebuilt every render, and it has to know
+  // whether the thread is on screen at the moment an answer lands.
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const incomingRef = useRef(onIncoming);
+  incomingRef.current = onIncoming;
 
   // What the server last answered with goes straight back on the next call, so a
   // poll brings corrections and deletions too, not only new lines.
   useEffect(() => {
     let open = true;
     watermark.current = '';
+    seen.current = -1;
     setMessages([]);
 
     const refresh = async () => {
@@ -45,6 +70,7 @@ export function WorkspaceChat({ conversationId }: { conversationId: number }) {
         if (!open) return;
         if (watermark.current === '') setMessages(page.items);
         else setMessages((current) => merge(current, page.items));
+        note(page.items, seen, visibleRef.current, incomingRef.current);
         watermark.current = page.watermark;
         setError(null);
       } catch (caught) {
@@ -104,7 +130,12 @@ export function WorkspaceChat({ conversationId }: { conversationId: number }) {
   };
 
   return (
-    <section className={styles.panel} data-testid="workspace-chat" aria-label="Czat dokumentu">
+    <section
+      className={styles.panel}
+      data-testid="workspace-chat"
+      aria-label="Czat dokumentu"
+      hidden={hidden}
+    >
       <div className={styles.thread} ref={thread} data-testid="chat-thread">
         {messages.length === 0 && <p className={styles.empty}>Napisz pierwsze zdanie do tych osób.</p>}
         {messages.map((message) =>
@@ -205,3 +236,29 @@ function merge(current: Message[], incoming: Message[]): Message[] {
 }
 
 const text = (error: unknown) => (error instanceof Error ? error.message : 'nie udało się');
+
+/**
+ * Light the tab for lines that arrived while nobody was looking at the thread.
+ *
+ * The first answer after the panel opens only sets the mark — the lines that were
+ * already there are not "nowe", they are the past, and the chat window has its own
+ * counters for genuinely unread conversations. From then on every poll that brings
+ * somebody else's line while the thread is off screen is worth a glow.
+ */
+function note(
+  items: Message[],
+  seen: { current: number },
+  visible: boolean,
+  onIncoming: ((count: number) => void) | undefined,
+): void {
+  const highest = items.reduce((highest, message) => Math.max(highest, message.id), 0);
+  if (seen.current < 0) {
+    seen.current = highest;
+    return;
+  }
+  if (highest <= seen.current) return;
+
+  const fresh = items.filter((message) => message.id > seen.current && !message.from_me && !message.deleted).length;
+  seen.current = highest;
+  if (fresh > 0 && !visible) onIncoming?.(fresh);
+}

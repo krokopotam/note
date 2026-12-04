@@ -11,7 +11,7 @@ import { formatCountdown, formatStamp } from '../../shared/format';
 import { RowMenu } from '../../shared/RowMenu';
 import { attachmentUrl } from './chatApi';
 import { EmojiPicker } from './EmojiPicker';
-import { splitLinks } from './links';
+import { splitLinks } from '../../shared/links';
 import { formatKilo, shrinkPicture, shouldShrink } from '../../shared/pictures';
 import { useChat } from './chatStore';
 import { insertAtCaret } from './emoji';

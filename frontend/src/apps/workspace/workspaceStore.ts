@@ -63,6 +63,13 @@ interface WorkspaceStore {
   inviteOpen: boolean;
   /** Whether the chat panel of this document is rolled out or rolled up. */
   chatOpen: boolean;
+  /**
+   * What the phone shows: the document or the conversation. On a wide window both
+   * are on screen at once and this says nothing.
+   */
+  chatTab: 'document' | 'chat';
+  /** Lines that arrived while the person was looking at the document. */
+  chatUnread: number;
 
   init: (workspaceId?: number) => Promise<void>;
   refreshList: () => Promise<void>;
@@ -78,6 +85,11 @@ interface WorkspaceStore {
   revoke: (userId: number) => Promise<void>;
 
   toggleChat: () => void;
+  /** Phone: which of the two panes is on screen. Reading the chat settles the glow. */
+  setChatTab: (tab: 'document' | 'chat') => void;
+  /** A poll found lines from somebody else while the chat was off screen. */
+  noteChat: (count: number) => void;
+  clearChatUnread: () => void;
   focusBlock: (id: number | null) => void;
 
   editBlock: (id: number, html: string) => void;
@@ -118,6 +130,8 @@ export const workspaceDefaults: Pick<
   | 'people'
   | 'inviteOpen'
   | 'chatOpen'
+  | 'chatTab'
+  | 'chatUnread'
 > = {
   status: 'idle',
   error: null,
@@ -136,6 +150,8 @@ export const workspaceDefaults: Pick<
   people: [],
   inviteOpen: false,
   chatOpen: true,
+  chatTab: 'document',
+  chatUnread: 0,
 };
 
 export const useWorkspace = create<WorkspaceStore>((set, get) => ({
@@ -174,6 +190,9 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       pendingShape: {},
       focusedId: null,
       inviteOpen: false,
+      // Nobody wants to land in a conversation when they asked for a document.
+      chatTab: 'document',
+      chatUnread: 0,
     });
     try {
       const doc = await workspaceApi.doc(id);
@@ -305,6 +324,20 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   },
 
   toggleChat: () => set({ chatOpen: !get().chatOpen }),
+
+  setChatTab: (tab) => {
+    set({ chatTab: tab });
+    if (tab === 'chat') set({ chatUnread: 0 });
+  },
+
+  noteChat: (count) => {
+    if (count <= 0) return;
+    // The tab glows, the number does not have to be exact — it says „there is
+    // something new”, not „exactly seven lines”, and it clears on being read.
+    set({ chatUnread: Math.min(99, get().chatUnread + count) });
+  },
+
+  clearChatUnread: () => set({ chatUnread: 0 }),
 
   focusBlock: (id) => set({ focusedId: id }),
 

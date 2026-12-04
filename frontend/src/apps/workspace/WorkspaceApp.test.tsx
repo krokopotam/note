@@ -32,11 +32,24 @@ vi.mock('./workspaceApi', () => ({
   },
 }));
 
-// The chat panel polls on its own and has its own test; here it is only a thing
-// that is there or is not.
+// The chat panel polls on its own and has its own test; here it is a thing that
+// is on screen or is not, plus a button that stands in for „somebody wrote”.
 vi.mock('./WorkspaceChat', () => ({
-  WorkspaceChat: ({ conversationId }: { conversationId: number }) => (
-    <div data-testid="chat-panel">rozmowa {conversationId}</div>
+  WorkspaceChat: ({
+    conversationId,
+    hidden,
+    onIncoming,
+  }: {
+    conversationId: number;
+    hidden?: boolean;
+    onIncoming?: (count: number) => void;
+  }) => (
+    <div data-testid="chat-panel" hidden={hidden}>
+      rozmowa {conversationId}
+      <button type="button" data-testid="chat-incoming" onClick={() => onIncoming?.(2)}>
+        niech ktoś napisze
+      </button>
+    </div>
   ),
 }));
 
@@ -448,6 +461,7 @@ describe('czat dokumentu', () => {
     renderWindow();
 
     await screen.findByTestId('block-1');
+    // Brak rozmowy to brak panelu — nie ma o co pytać serwera.
 
     expect(screen.queryByTestId('chat-toggle')).not.toBeInTheDocument();
     expect(screen.queryByTestId('chat-panel')).not.toBeInTheDocument();
@@ -482,11 +496,35 @@ describe('czat dokumentu', () => {
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTestId('chat-panel')).not.toBeInTheDocument();
+    // Zjechany panel znika z ekranu, ale zostaje w drzewie — inaczej nie zauważy,
+    // że ktoś napisał, i przycisk się nie zaświeci.
+    expect(screen.getByTestId('chat-panel')).toHaveAttribute('hidden');
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('chat-panel')).not.toHaveAttribute('hidden');
     expect(screen.getByTestId('chat-panel')).toHaveTextContent('rozmowa 77');
+  });
+
+  it('lights the „Czat" button when a line arrives while the panel is rolled up', async () => {
+    api.doc.mockResolvedValue(
+      doc({
+        workspace: workspace({ conversation_id: 77, member_count: 1, member_names: ['ola'] }),
+        members: [{ user_id: 5, username: 'ola', permission: 'edit' }],
+      }),
+    );
+    renderWindow();
+
+    const toggle = await screen.findByTestId('chat-toggle');
+    fireEvent.click(toggle); // zwinięty
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(screen.getByTestId('chat-incoming'));
+
+    expect(screen.getByTestId('chat-badge')).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('chat-badge')).not.toBeInTheDocument();
   });
 
   it('rolls out by itself the moment somebody is invited', async () => {
@@ -516,6 +554,176 @@ describe('czat dokumentu', () => {
 
     await waitFor(() => expect(api.setMember).toHaveBeenCalledWith(1, 5, null));
     expect(await screen.findByText('tylko ty')).toBeInTheDocument();
+  });
+});
+
+describe('telefon: dokument i czat na osobnych zakladkach', () => {
+  const shared = () =>
+    doc({
+      workspace: workspace({ conversation_id: 77, member_count: 1, member_names: ['ola'] }),
+      members: [{ user_id: 5, username: 'ola', permission: 'edit' }],
+    });
+
+  it('lists the tabs instead of drawing the chat over the document', async () => {
+    stubViewport(420);
+    api.doc.mockResolvedValue(shared());
+    renderWindow();
+
+    expect(await screen.findByTestId('tab-document')).toBeInTheDocument();
+    expect(screen.getByTestId('tab-chat')).toBeInTheDocument();
+
+    // Na starcie widać dokument, a wątek żyje schowany — żeby zdążył zauważyć nową wiadomość.
+    expect(screen.getByTestId('workspace')).toHaveAttribute('data-view', 'document');
+    expect(screen.getByTestId('document-pane')).not.toHaveAttribute('hidden');
+    expect(screen.getByTestId('chat-panel')).toHaveAttribute('hidden');
+
+    // Przycisk „Czat" z szerokiego okna tu nie wchodzi — jego role pełnią zakładki.
+    expect(screen.queryByTestId('chat-toggle')).not.toBeInTheDocument();
+  });
+
+  it('keeps the list of documents within reach from the conversation', async () => {
+    stubViewport(420);
+    api.doc.mockResolvedValue(shared());
+    api.list.mockResolvedValue({
+      items: [
+        workspace({ conversation_id: 77, member_count: 1, member_names: ['ola'] }),
+        workspace({ id: 2, title: 'Drugi szkic' }),
+      ],
+    });
+    renderWindow();
+
+    fireEvent.click(await screen.findByTestId('tab-chat'));
+
+    const listButton = screen.getByTestId('list-open');
+    expect(listButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(listButton);
+    expect(listButton).toHaveAttribute('aria-expanded', 'true');
+
+    // Wzięcie innego dokumentu pokazuje jego dokument, nie jego rozmowę.
+    await useWorkspace.getState().open(2);
+
+    expect(api.doc).toHaveBeenLastCalledWith(2);
+    expect(useWorkspace.getState().chatTab).toBe('document');
+  });
+
+  it('switches the whole window to the conversation and back', async () => {
+    stubViewport(420);
+    api.doc.mockResolvedValue(shared());
+    renderWindow();
+
+    fireEvent.click(await screen.findByTestId('tab-chat'));
+
+    expect(screen.getByTestId('workspace')).toHaveAttribute('data-view', 'chat');
+    expect(screen.getByTestId('document-pane')).toHaveAttribute('hidden');
+    expect(screen.getByTestId('chat-panel')).not.toHaveAttribute('hidden');
+    expect(screen.getByTestId('tab-chat')).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(screen.getByTestId('tab-document'));
+
+    expect(screen.getByTestId('workspace')).toHaveAttribute('data-view', 'document');
+    expect(screen.getByTestId('document-pane')).not.toHaveAttribute('hidden');
+    expect(screen.getByTestId('chat-panel')).toHaveAttribute('hidden');
+  });
+
+  it('lights the chat tab when a line arrives during work on the document', async () => {
+    stubViewport(420);
+    api.doc.mockResolvedValue(shared());
+    renderWindow();
+
+    await screen.findByTestId('tab-document');
+    expect(screen.queryByTestId('chat-badge')).not.toBeInTheDocument();
+
+    // Wątek jest ukryty, ale pyta — stąd zna nową wiadomość.
+    fireEvent.click(screen.getByTestId('chat-incoming'));
+
+    expect(screen.getByTestId('chat-badge')).toHaveTextContent('2');
+    expect(screen.getByTestId('tab-chat')).toHaveAttribute('aria-selected', 'false');
+
+    // Klik w zakładkę pokazuje rozmowę i gasi światełko.
+    fireEvent.click(screen.getByTestId('tab-chat'));
+
+    expect(screen.queryByTestId('chat-badge')).not.toBeInTheDocument();
+    expect(useWorkspace.getState().chatUnread).toBe(0);
+  });
+
+  it('does not offer a tab for a document that has nobody invited', async () => {
+    stubViewport(420);
+    renderWindow();
+
+    await screen.findByTestId('block-1');
+
+    expect(screen.queryByTestId('tab-chat')).not.toBeInTheDocument();
+    expect(screen.getByTestId('workspace')).toHaveAttribute('data-view', 'wide');
+  });
+
+  it('forgets the tab and the glow when another document is opened', async () => {
+    stubViewport(420);
+    api.doc.mockResolvedValue(shared());
+    renderWindow();
+
+    fireEvent.click(await screen.findByTestId('tab-chat'));
+    expect(useWorkspace.getState().chatTab).toBe('chat');
+
+    // Inna dokument to nowy widok: wraca dokument, a światełko gaśnie.
+    fireEvent.click(screen.getByTestId('chat-incoming'));
+    await useWorkspace.getState().open(1);
+
+    expect(useWorkspace.getState().chatTab).toBe('document');
+    expect(useWorkspace.getState().chatUnread).toBe(0);
+  });
+});
+
+describe('klik w link', () => {
+  const withLink = () =>
+    doc({ blocks: [block(1, { html: 'zobacz <a href="https://wincyj.pl/plan">plan</a> i tyle' })] });
+
+  let open: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    open = vi.fn();
+    vi.stubGlobal('open', open);
+  });
+
+  it('opens the address in a new tab when the paragraph is not being written in', async () => {
+    api.doc.mockResolvedValue(withLink());
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+    const link = first.querySelector('a') as HTMLAnchorElement;
+
+    fireEvent.pointerDown(link);
+    fireEvent.click(link, { ctrlKey: false, metaKey: false });
+
+    expect(open).toHaveBeenCalledWith('https://wincyj.pl/plan', '_blank', 'noopener,noreferrer');
+  });
+
+  it('lets the caret do its job in a paragraph that is being written in', async () => {
+    api.doc.mockResolvedValue(withLink());
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+    // Kursor siedzi w tym akapicie — klik ma przesunąć kursor, nie otwierać strony.
+    selectIn(first, 0, 3);
+    const link = first.querySelector('a') as HTMLAnchorElement;
+
+    fireEvent.pointerDown(link);
+    fireEvent.click(link);
+
+    expect(open).not.toHaveBeenCalled();
+
+    // Ctrl to inna para rękawów: wtedy link otwiera się nawet w pisanym akapicie.
+    fireEvent.click(link, { ctrlKey: true });
+    expect(open).toHaveBeenCalledWith('https://wincyj.pl/plan', '_blank', 'noopener,noreferrer');
+  });
+
+  it('does nothing on a click that is not a link', async () => {
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+    fireEvent.pointerDown(first);
+    fireEvent.click(first);
+
+    expect(open).not.toHaveBeenCalled();
   });
 });
 

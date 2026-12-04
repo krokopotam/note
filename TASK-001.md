@@ -105,6 +105,20 @@ workspace, do którego ktoś jest zaproszony, dołącza **czat**, który można 
       (te same stałe `PICTURE_*`, których używa czat), wysyła zmniejszone bajty i wstawia blok
       `image` z zwróconego `url`; plik ponad limit nie jest wysyłany w ogóle.
 - [x] **AC-17** — Całe `/api/workspaces*` i `/api/workspace-images/:id` bez sesji dają 401.
+- [x] **AC-18** — Na telefonie (≤ 860 px) dokument i czat są **osobnymi zakładkami**, a nie dwoma
+      panami obok siebie: pasek `Dokument | Czat | Dokumenty`, klik przełącza cały widok
+      (`data-view="document|chat"`), a wątek nie zasłania tego, na czym się pracuje. Dokument bez
+      zaproszonych nie ma paska w ogóle.
+- [x] **AC-19** — Wiadomość napisana, kiedy człowiek jest na dokumencie, **zapala licznik na zakładce
+      „Czat"** (i kropkę przy przycisku na szerokim oknie); wejście w czat go zeruje. Wiersze swoje i
+      usunięte nie zapalają; to, co już czekało przy otwarciu dokumentu, też nie.
+- [x] **AC-20** — Adres wklejony do akapitu **staje się linkiem**: czysty tekst (`text/plain`) i adres
+      w środku cudzego HTML-a dostają `<a href>`; `www.to.pl/x` jedzie jako `https://www.to.pl/x`,
+      kropka zdania zostaje po adresem, w linku nie ma drugiego linku, a `javascript:` nie jest
+      linkiem.
+- [x] **AC-21** — Klik w link w akapicie otwiera adres w **nowej karcie** (`_blank`,
+      `noopener,noreferrer`) — ale nie wtedy, kiedy kursor stoi w tym akapicie: tam klik ma przesunąć
+      kursor. Ctrl/Cmd otwiera zawsze.
 
 ## Risks & Dependencies
 
@@ -171,6 +185,10 @@ workspace, do którego ktoś jest zaproszony, dołącza **czat**, który można 
 | AC-15 | stosowanie zdarzeń bez rugowania piszącego | `documentModel.test.ts` › „stosowanie logu zmian” + „która wersja akapitu trafia na ekran”; `workspaceStore.test.ts` › „odpytywanie logu zmian” (9 prób); `WorkspaceApp.test.tsx` › „zmiany innych osób” (4 próby na prawdziwym DOM)” |
 | AC-16 | zdjęcie przez wspólną ścieżkę zmniejszania | `WorkspaceApp.test.tsx` › „shrinks a chosen picture and puts it in a paragraph of its own", „uploads pictures that come out of the clipboard”, „takes a picture out of the document with its paragraph”; `workspaceStore.test.ts` › „obraz w treści”; ta sama ścieżka co `WorkspaceChat.test.tsx` |
 | AC-17 | 401 bez sesji | `workspaces.api.test.js` › „refuses everything without a session” |
+| AC-18 | dokument i czat jako zakładki na telefonie | `WorkspaceApp.test.tsx` › „telefon: dokument i czat na osobnych zakładkach” (zakładki zamiast nakładki, przełączanie w obie strony, braki paska przy dokumencie prywatnym, reset przy otwarciu innego dokumentu, lista dostępna z rozmowy) |
+| AC-19 | licznik na zakładce „Czat” | `WorkspaceChat.test.tsx` › „lights the document tab when somebody writes while the thread is off screen”, „counts the first line of a conversation that was empty until now”, „stays dark for a line the person wrote themselves and for a deletion”, „says nothing when the thread is on screen while the news arrive”; `WorkspaceApp.test.tsx` › „lights the chat tab when a line arrives during work on the document”, „lights the „Czat" button when a line arrives while the panel is rolled up” |
+| AC-20 | wklejony adres jest linkiem | `frontend/src/shared/links.test.ts` (12 prób, w tym „does not repeat the words when a www. turns out not to be a page”); `richText.test.ts` › „plainToHtml — sam tekst ze schowka” (4 próby o linkach), „linki we wklejanym HTML-u” (5 prób) |
+| AC-21 | klik w link otwiera nową kartę | `WorkspaceApp.test.tsx` › „klik w link” (na zimno, w edytowanym akapicie, Ctrl+klik, klik obok linku) + próba w Chromium na `https://note.wincyj.pl` (PROJECT_STATE, „Wdrożone 2026-12-04 (dokument: zakładki…)”) |
 
 ## Implementation Hints
 
@@ -220,3 +238,31 @@ workspace, do którego ktoś jest zaproszony, dołącza **czat**, który można 
 - **Poza listą plików: `backend/package.json` i `package-lock.json`** — jeden wpis `sanitize-html`
   (instalacja zależności wymuszona przez AC-9; bez niego biała lista filtrów nie istnieje). Nic więcej
   poza konfiguracją zależności nie zostało ruszone.
+
+### Poprawka z tego samego dnia (dokument i czat jako zakładki, adresy jako linki)
+
+Polecenie po pierwszym wdrożeniu: „na telefonie panel rozmowy osłania dokument — mają być osobne
+zakładki; jeśli ktoś napisze, gdy pracuję na dokumencie, zakładka ma się podświetlić; wklejane linki
+mają być linkami".
+
+- **AC-18 nie mówi, jak widełki mają być zrobione** — wyszło `data-view="document|chat"` na korzeniu
+  plus **atrybut `hidden`** na tym widoku, którego nie ma (`hidden` zamiast osobnej klasy, żeby
+  test w jsdom widział to samo, co przeglądarka, a arkusz nie musiał dublować reguły). Wątek zostaje
+  w drzewie także zjechany — inaczej nie zdąży zapytać o nową wiadomość i nie ma czego zapalać.
+  Koszt: jedno odpytanie rozmowy co 3 s na otwarte okno dokumentu z zaproszonymi (dokument sam w
+  sobie pyta co 2 s).
+- **Pasek zakładek ma trzeci przycisk, „Dokumenty"** — ze środka rozmowy nadal trzeba umieć wziąć
+  inny dokument. Nagłówkowy przycisk listy schodzi, kiedy są zakładki, żeby nie było dwóch takich
+  samych obok siebie.
+- **AC-20 wykorzystał regułę, która już była, ale w czacie** — `apps/chat/links.ts` →
+  `frontend/src/shared/links.ts` (razem z testami). Adres w dokumencie i adres w wiadomości dzielą
+  teraz jedną interpretację: to samo widać i to samo się otwiera.
+- **Po drodze dwa prawdziwe błądy w tej przenoszonej regule** (były na produkcji od 2026-12-02):
+  1. `splitLinks` dla kandydata na adres, którym okazuje się nie być (`www.b.pl!`, `www.x`),
+     **wyrzucał ten sam tekst dwa razy obok siebie** — wiadomość „to strona www.b.pl!" rysowała się
+     podwojona. Teraz fragment idzie do tekstu, a skan rusza za niego.
+  2. `isAddress` dla nagiego `www.` wymagał dwóch znaków bez kropki po `www.`, więc **krótkie
+     domeny (`www.b.pl`) nie były linkami wcale**. Reguła teraz: host i sufiks po `www.`.
+  3. Do tego licznik nieprzeczytanych opierał się na `seen = 0`, a rozmowa, która była pusta,
+     ma 0 jako „najnowszą" — pierwsza wiadomość nie zapalała światła. Bazeline to teraz
+     „thread narysowany choć raz" (`-1`).

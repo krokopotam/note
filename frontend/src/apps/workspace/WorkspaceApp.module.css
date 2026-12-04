@@ -2,8 +2,9 @@
  * Workspace: lista dokumentów, dokument, a po prawej czat — tylko kiedy jest.
  *
  * Kolumny są trzy, ale środkowa dostaje cały dostępny pas, a czat dokłada się
- * własnym, kiedy `data-chat="open"`. Telefon (poniżej 860 px) zamienia to na
- * jeden słupek: dokument na całym ekranie, lista i czat jako nakładka.
+ * własnym, kiedy `data-chat="open"`. Telefon (poniżej 860 px) nie ma dwóch panów
+ * obok siebie: dokument i czat są tam zakładkami (`data-view`), a lista dokumentów
+ * nadal wchodzi jako nakładka.
  */
 
 .app {
@@ -17,6 +18,15 @@
 
 .app[data-chat='open'] {
   grid-template-columns: 250px minmax(0, 1fr) 320px;
+}
+
+/*
+ * `hidden` znaczy „nie ma tego na ekranie” — także dla elementu, który sam
+ * ustawia sobie `display`. Telefon chowa w ten sposób dokument albo czat, a
+ * ukryty czat zostaje w drzewie, więc nadal pyta o nowe wiadomości.
+ */
+.app [hidden] {
+  display: none;
 }
 
 /* --- lista dokumentów ------------------------------------------------------- */
@@ -185,6 +195,74 @@
 .chatToggle[aria-expanded='true'] {
   background: #2f6fed;
   border-color: transparent;
+}
+
+/* --- zakladki: dokument / czat (telefon) ------------------------------------- */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #131a26;
+}
+
+.tab {
+  position: relative;
+  flex: 1;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: #101724;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 10px;
+  cursor: pointer;
+  min-height: 40px;
+}
+
+.tabOn {
+  background: #2f6fed;
+  border-color: transparent;
+  font-weight: 600;
+}
+
+/* Przycisk listy w tym samym pasku: z rozmowy też trzeba wziąć inny dokument. */
+.listInTabs {
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 8px;
+  cursor: pointer;
+  min-height: 40px;
+}
+
+/* Kropka „ktoś napisał”. Licznik jest obok, kiedy jest co czytać. */
+.tabBadge {
+  display: inline-block;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  border-radius: 8px;
+  background: #e0a83a;
+  color: #1a1200;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+/* Na szerokim oknie „Czat” to tylko kropka przy nazwie przycisku. */
+.chatToggle .tabBadge {
+  min-width: 8px;
+  height: 8px;
+  padding: 0;
+  font-size: 0;
 }
 
 /* --- zapraszanie ----------------------------------------------------------- */
@@ -522,7 +600,14 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* Lista i czat nachodzą na dokument; sam dokument zostaje na całym ekranie. */
+  /* Kiedy są zakładki: pasek bierze tyle, ile ma, reszta ekranu jest dla widoku.
+     Bez tego siatka rozciąga każdy auto-wiersz na cały wolny pas. */
+  .app[data-view='document'],
+  .app[data-view='chat'] {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  /* Lista nachodzi na dokument; czat nie — on ma własną zakładkę. */
   .sidebar {
     position: absolute;
     inset: 0 auto 0 0;
@@ -531,12 +616,9 @@
     background: #161c27;
   }
 
-  .app[data-chat='open'] > [data-testid='workspace-chat'] {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: min(92%, 360px);
-    z-index: 20;
-    background: #161c27;
+  /* Czat jest pełną szerokością, nie słupkiem obok dokumentu. */
+  .app > [data-testid='workspace-chat'] {
+    border-left: 0;
   }
 
   .page {

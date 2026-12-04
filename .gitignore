@@ -33,3 +33,6 @@ Thumbs.db
 # scratch scripts from visual checks, never part of the app
 tmp-*.mjs
 tmp-*.py
+
+# katalog roboczy prób (kopia bazy, tokeny sesji) — nigdy w repo
+.scratch/

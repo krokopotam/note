@@ -303,6 +303,22 @@ kolejna osoba dopisuje się do *tej samej*), cofnięcie zaproszenia wypisuje ją
 tytułu dokumentu zmienia nazwę rozmowy. Dokument bez zaproszonych osób **nie ma czatu** — nie ma
 do kogo mówić; panel z zaproszonymi można zsunąć i rozsunąć przyciskiem „Czat" (`aria-expanded`).
 
+**Na telefonie dokument i czat to dwie zakładki, nie dwa panele obok siebie.** Poniżej 860 px okno
+ma pasek `Dokument | Czat | Dokumenty`, a szerokości ekranu nie trzeba już niczego odejmować: wątek
+nie zasłania zdania, nad którym się siedzi. Który widok jest na ekranie, mówi `data-view` na korzeniu,
+a tego drugiego po prostu nie ma (`hidden`) — ale **zostaje w drzewie**, więc ukryty wątek nadal pyta
+o nowiny i **zakładka „Czat" świeci licznikiem**, kiedy ktoś napisze w środku twojego zdania; wejście
+w czat gasi licznik. „Dokumenty" w tym samym pasku otwiera listę, więc z rozmowy da się wziąć inny
+dokument. Na szerokim oknie nic nie zastępuje kolumny: przycisk „Czat" dalej ją zsuwa i rozsuwa, a
+kropka przy nim mówi, że przyszła wiadomość.
+
+**Adres w dokumencie jest linkiem.** Wklejony czysty tekst i adres w środku cudzego HTML-a dostają
+`<a href>` — ta sama reguła co w czacie (`frontend/src/shared/links.ts`), więc `www.to.pl/x` jedzie
+jako `https://www.to.pl/x`, kropka zdania zostaje po adresem, w linku nie ma drugiego linku, a
+`javascript:` nie jest linkiem. Klik w link otwiera adres w **nowej karcie** (`noopener,noreferrer`),
+ale **nie wtedy, kiedy kursor stoi w tym akapicie** — tam klik ma przesunąć kursor, nie wynosić na
+zewnątrz. Ctrl/Cmd otwiera zawsze.
+
 **Obrazy** idą dokładnie tą samą ścieżką co w czacie: `frontend/src/shared/pictures.ts` zmniejsza
 do 1600 px i zamienia na JPEG w przeglądarce (kilkaset kB zamiast kilku MB), surowe bajty lecą na
 `POST …/images`, serwer pilnuje limitu (`WORKSPACE_IMAGE_MAX_MB = 8`) i formatu, adres dostaje `?v=`

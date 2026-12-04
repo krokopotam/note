@@ -15,6 +15,10 @@
  *   the document stores pixels.
  */
 
+// Adres ma w tym pulpicie jedno miejsce, które decyduje, czym jest adres — tym samym
+// rulesem żyje czat, więc dokument nie wymyśla własnego.
+import { splitLinks } from '../../shared/links';
+
 /** Inline tags we are willing to keep from a paste. Block tags are the store's business. */
 const INLINE_TAGS = new Set([
   'B',
@@ -132,13 +136,20 @@ export const fontSizeStyle = (px: number) => ({ 'font-size': `${px}px` });
  * allowed to carry); tags we do not keep are walked through, so the words of a
  * pasted table survive without the table.
  */
-function copyInlineInto(source: Node, target: Node): void {
-  for (const child of Array.from(source.childNodes)) copyNodeInto(child, target);
+function copyInlineInto(source: Node, target: Node, insideLink = false): void {
+  for (const child of Array.from(source.childNodes)) copyNodeInto(child, target, insideLink);
 }
 
 /** One node: copied, walked through, or dropped — see the rules on `copyInlineInto`. */
-function copyNodeInto(node: Node, target: Node): void {
+function copyNodeInto(node: Node, target: Node, insideLink = false): void {
   if (node.nodeType === 3) {
+    // Copied from a chat or a mail, an address is often still plain text. It
+    // becomes a link here, on the way in, so the document shows what it means —
+    // and never inside a link that is already there.
+    if (!insideLink) {
+      appendLinkified(node.textContent ?? '', target);
+      return;
+    }
     target.appendChild(document.createTextNode(node.textContent ?? ''));
     return;
   }
@@ -162,6 +173,10 @@ function copyNodeInto(node: Node, target: Node): void {
       return;
     }
     copy.setAttribute('href', href);
+    // An anchor never nests another anchor, so its words are copied as they are.
+    copyInlineInto(element, copy, true);
+    target.appendChild(copy);
+    return;
   }
 
   if (element.tagName === 'SPAN') {
@@ -294,6 +309,31 @@ function hasBlockChild(element: HTMLElement): boolean {
 const escapeText = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/**
+ * Text into the DOM, with addresses turned into anchors.
+ *
+ * The rule is the one the chat window already follows (`shared/links.ts`): a bare
+ * `www.` gets a scheme, the period at the end of a sentence stays with the
+ * sentence. Nodes are built, never parsed from a string, so this stays the same
+ * door everything else comes through.
+ */
+function appendLinkified(text: string, target: Node): void {
+  for (const part of splitLinks(text)) {
+    if (part.href === null) {
+      target.appendChild(document.createTextNode(part.text));
+      continue;
+    }
+    const link = document.createElement('a');
+    link.setAttribute('href', part.href);
+    link.textContent = part.text;
+    target.appendChild(link);
+  }
+}
+
+/** …and the same for a string of HTML the paragraph is built from. */
+const anchorHtml = (label: string, href: string): string =>
+  `<a href="${escapeText(href)}">${escapeText(label)}</a>`;
+
 // --- kursor i dzielenie akapitu ----------------------------------------------
 
 export interface Split {
@@ -401,9 +441,22 @@ export function insertInlineHtml(html: string): boolean {
   return true;
 }
 
-/** Plain clipboard text as markup: lines become breaks, nothing else. */
+/**
+ * Plain clipboard text as markup: lines become breaks, addresses become links.
+ *
+ * „Nic więcej” znaczy, że z tekstu nie robi się żadna struktura — żaden nagłówek,
+ * żadna lista. Adres jest wyjątkiem, bo znaki same mówią, czym są: człowiek, który
+ * wkleja `https://…`, wkleja odnośnik, nie litery.
+ */
 export function plainToHtml(text: string): string {
-  return escapeText(text).replace(/\r?\n/g, '<br>');
+  return String(text ?? '')
+    .split(/\r?\n/)
+    .map((line) =>
+      splitLinks(line)
+        .map((part) => (part.href === null ? escapeText(part.text) : anchorHtml(part.text, part.href)))
+        .join(''),
+    )
+    .join('<br>');
 }
 
 /** Put the caret at the end of a paragraph and give it the focus. */

@@ -7,7 +7,7 @@ zdjęcia w wiadomościach, emotikonki, znak na ikonie), tłumacz (strumień toke
 ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl`, nie własny backend)
 oraz **workspace** (dokument pisany razem z innymi kontami: akapity z czcionką, wielkością,
 akcentami i obrazami, zapraszanie `read`/`edit`, log zmian zamiast gniazd, czat dołączony do
-zaproszonych).
+zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 
 ## Stan
 
@@ -23,6 +23,8 @@ zaproszonych).
 | Pliki (zasoby, drag & drop, pobieranie, zmiana nazw, udostępnianie read/edit) | gotowy, działa |
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
 | Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
+| Workspace na telefonie: `Dokument` / `Czat` jako osobne zakładki + licznik przy wiadomości | gotowy, **wdrożony 2026-12-04**, sprawdzony w Chromium 390×844 na produkcji |
+| Adres wklejony do akapitu zostaje linkiem (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-04** |
 | Edytor akapitowy: czcionka, wielkość, B/I/U/S, kolory, nagłówki, listy, wyrównanie, obrazy | gotowy, testy na DOM (jsdom) |
 | Synchronizacja bez gniazd: zapis po 500 ms, log zmian co 2 s (~2,5 s do cudzej zmiany) | gotowy, testy |
 | Tłumacz (dwa panele, strumień tokenów, auto-wykrywanie języka, OCR zdjęcia, ustawienia na koncie) | gotowy, działa — sprawdzony na żywym modelu |
@@ -34,10 +36,10 @@ zaproszonych).
 | Układ na telefon (ikony w przepływie, aplikacja na cały ekran, pasek na dole, safe area) | gotowy, testy |
 | Notatnik na telefonie (osobny ekran listy i osobny ekran notatki) | gotowy, działa |
 | Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Hexagon (folder „Gry") | gotowy, działa |
-| Build produkcyjny (`frontend/dist`, 451 kB / 150 kB gzip; three.js osobnym chunkiem, Workspace dokłada 34 kB / 10,5 kB gzip) | przechodzi |
+| Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1308 przechodzi (backend 285, frontend 1023). `npm run lint` → czysto.
+Testy: `npm test` → 1333 przechodzi (backend 285, frontend 1048). `npm run lint` → czysto.
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na
@@ -425,7 +427,8 @@ baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo 
   `rel="noopener noreferrer"`). Świadomie inaczej niż przy powiększaniu zdjęcia, które zostaje w oknie:
   tam otwarcie przeglądarki rozbijałoby iluzję pulpitu, a tu rozmówca *prosi o wyjście na zewnątrz* i
   nikt nie chce w tym celu tracić wątku. treść wiadomości w bazie jest nietknięta —
-  `apps/chat/links.ts` tylko mówi, gdzie podzielić ją przy rysowaniu.
+  `shared/links.ts` (od 2026-12-02 tam, od 2026-12-04 pod tą samą regułą także w dokumencie) mówi
+  tylko, gdzie podzielić ją przy rysowaniu.
 - **Zdjęcia lecą równolegle** (`Promise.all` zamiast pętli `await`): cztery z nich jedno po drugim to
   cztery rundy podróży po łączu, który jest i tak najwolniejszym ogniwem wysyłania.
 
@@ -638,6 +641,42 @@ nginx jest zawsze hojniejszy o zapas, żeby to aplikacja odpowiadała 413 po pol
 Do tego `proxy_request_buffering off`, żeby wolne wrzucanie nie leżało buforem na dysku serwera.
 Każde kolejne miejsce z ciałem większym niż kilka kB dorzuca własny blok, nie podnosi wspólnej setki.
 
+## Wdrożone 2026-12-04 (dokument: zakładki na telefonie i adresy jako linki)
+
+Druga wysyłka tego dnia. Zmiany są **wyłącznie po stronie przeglądarki** (`frontend/**`), więc bazy
+nie ruszamy, nginx-a też nie (żadnego nowego `location` nie przybyło): `npm run build` →
+`rsync` na `ubuntu@57.129.68.45:/home/ubuntu/src/note` (bez `.git`, `node_modules`, `data`, `*.db*`)
+→ serwer podaje nowy plik sam, bo statyki czyta z `frontend/dist`. Restart serwisu nie był potrzebny.
+Produkcyjny `index.html` wskazuje `assets/index-DAZcYLmx.js` + `assets/index-Df5z33G7.css` oba 200,
+ten sam hash po `curl` i lokalnie.
+
+Próba w Chromium na `https://note.wincyj.pl`, 390×844 (`isMobile` + `hasTouch`), konta
+`wstab1204a` / `wstab1204b` założone na czas próby i **usunięte po niej** (`cli remove` + `prune`):
+
+- pasek zakładek ma **53 px** wysokości, przyciski 40 px (`min-height`), a wybrany widok dostaje
+  **całe 639 px** zostające po nim — dokument i wątek mają identyczną ramkę, nic na siebie nie nachodzi;
+  (przed naprawą siatki pasek rozciągał się na 210 px, bo `align-content: stretch` rozdzielał wolny
+  pas na każdy auto-wiersz; teraz `grid-template-rows: auto minmax(0, 1fr)` dla `data-view`),
+- start: `data-view=document`, dokument widoczny, wątku nie ma na ekranie (ale żyje i pyta),
+- wiadomość od drugiego konta w trakcie pracy nad dokumentem → **`Czat ①`** (licznik w zakładce),
+- klik w `Czat`: `data-view=chat`, dokument `hidden`, wątek na pełnej szerokości 390 px, wiersz
+  widoczny, **licznik zgaśnięty**,
+- pisanie z poziomu zakładki działa (pole + „Wyślij" na dole, odpowiedź widoczna od razu),
+- „Dokumenty" w pasku zakładek otwiera listę **znad rozmowy** (2 dokumenty, tło przyciemnione),
+- klik w adres w akapicie → `window.open('https://note.wincyj.pl/…', '_blank',
+  'noopener,noreferrer')` i **nowa karta** (`page` event), a klik w tym samym akapicie z kursorem
+  w środku — nic nie otwiera, Ctrl+klik otwiera znowu,
+- wklejenie `a to https://note.wincyj.pl/status i www.b.pl` daje
+  `<a href="https://note.wincyj.pl/status">…</a>` i `<a href="https://www.b.pl">www.b.pl</a>`,
+  w zapisie (`PATCH`) i w logu zmian zostają prawdziwe znaczniki, nie tekst.
+
+Po próbie: `users 7`, `workspaces 0`, `workspace_blocks/members/images/events 0`,
+`data/files/workspaces` usunięty, `integrity_check: ok`, serwis `active`.
+
+Ten sam scenariusz był przejrzany lokalnie (backend na kopii bazy w `.scratch`, vite na 5173) —
+lokalnie wyszły dwa błądy, których jsdom nie widział: rozmiar paska zakładek (siatka) i `seen = 0`
+jako bazeline nieprzeczytanych (rozmowa, która była pusta, nie zapalała licznika nigdy).
+
 ## Znane ograniczenia / następne kroki
 
 - Wybrane sterowanie bilarda pamięta **przeglądarka**, nie konto: na innym telefonie trzeba je
@@ -817,3 +856,37 @@ jacyś ludzie** i który da się zsunąć.
 - **Akapit rysujemy sami.** `contenteditable` bez dzieci w Reactie: React renderuje pusty `div`, a
   `innerHTML` wchodzi imperatywnie, gdy akapit nie trzyma kursora. Inaczej każda litera
   przebudowywała element i zaznaczenie znikało razem z nią.
+- **Na telefonie dokument i czat to zakładki, nie nakładka.** Wątek narysowany na dokumencie zabiera
+  dokładnie to, nad czym ktoś siedzi, a palcem i tak nie obsłuży się dwóch przewijanych warstw
+  naraz. Pasek `Dokument | Czat | Dokumenty` staje się jedynym sposobem przełączenia; który widok
+  jest na ekranie, mówi `data-view` na korzeniu (arkusz nic z tego nie wie o szerokości —
+  `narrow` decyduje w komponecie).
+- **Ukryty widok znika przez atrybut `hidden`, nie przez klasę.** `hidden` widzi przeglądarka,
+  widzi jsdom i widzi test, więc nie trzeba dublować reguły w arkuszu ani ufać, że `display:none`
+  z pliku CSS nałożono w teście. Wystarczy jedna linia `.app [hidden] { display: none }`, bo
+  `.main` i `.panel` ustawiają sobie `display` same.
+- **Wątek żyje, kiedy go nie widać — i o to chodzi.** Panel jest zamontowany zawsze, gdy dokument ma
+  rozmowę (na szerokim oknie także zjechany). Dzięki temu rozmowa odpytuje co `CHAT_POLL_MS`,
+  zauważa wiersz napisany pod nieobecność i zapala licznik na zakładce albo kropkę przy przycisku.
+  Cena: ~0,33 żądania/s na otwarte okno dokumentu z zaproszonymi (samo okno i tak pyta log zmian
+  co 2 s). Świadomie: „ktoś napisał" ma być widać, zanim człowiek sam zajrzy.
+- **Licznik liczy od „wątek narysowany choć raz", nie od `id > 0`.** Rozmowa, która była pusta, ma
+  0 jako najnowszą wiadomość; bazeline musiał więc wyrażać fakt pierwszego odczytu (`seen = -1`),
+  inaczej pierwsza w historii wiadomość nigdy by nie zapaliła światła. Swoje (`from_me`) i usunięte
+  nie zapalają; wejście w czat zeruje licznik, a otwarcie innego dokumentu resetuje i zakładkę,
+  i licznik.
+- **Adres w dokumencie interpretuje ta sama reguła co w czacie.** `apps/chat/links.ts` →
+  `shared/links.ts`: jeden wykaz tego, co jest adresami, więc `www.to.pl/x`, kropka po adresie i
+  brak zagnieżdżania linków działają identycznie w wiadomości i w akapicie. W edytorze link powstaje
+  na **wklejeniu** (`plainToHtml` dla czystego tekstu, `copyNodeInto` dla cudzego HTML-a), a nie przy
+  każdym naciśnięciu klawisza — inaczej psułby zaznaczenie w połowie wpisywanego adresu.
+- **Klik w link decyduje kursor, nie mysz.** `onPointerDown` zapamiętuje, czy zaznaczenie siedziało w
+  tym akapicie; jeśli tak i nie ma Ctrl/Cmd → klik nie otwiera nic (ma przesunąć kursor). Bez tego
+  każdy klik w słowo z adresem wynosił piszącego na zewnątrz strony. `window.open(href, '_blank',
+  'noopener,noreferrer')` — ten sam wybór co w czacie; adres sprawdzany jest ponownie mimo filtra
+  serwera, bo to okno przeglądarki.
+- **Przeniesienie reguły wydobyło dwa jej błądy** (oba widoczne na produkcji od 2026-12-02):
+  kandydat na adres, którym nie był (`www.b.pl!`, `www.x`), **powtarzał cały tekst wiadomości dwa
+  razy**, bo pętla zostawiała `rest` tam, gdzie był, i końcowy `push` dorzucał go ponownie; a
+  `isAddress` dla nagiego `www.` wymagał dwóch znaków bez kropki, więc **krótkie domeny nie były
+  linkami**. Testy `shared/links.test.ts` zamykają obie ścieżki.

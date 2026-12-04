@@ -70,6 +70,22 @@ describe('splitLinks', () => {
     expect(texts('pisałem coś o tym, no www.')).toEqual(['pisałem coś o tym, no www.']);
   });
 
+  it('does not repeat the words when a www. turns out not to be a page', () => {
+    // Dawniej cały tekst wychodził dwa razy obok siebie.
+    expect(texts('patrz www.x i tyle')).toEqual(['patrz www.x', ' i tyle']);
+    expect(texts('to www.b!')).toEqual(['to www.b!']);
+    expect(texts('no www.x, a potem www.y')).toEqual(['no www.x,', ' a potem www.y']);
+  });
+
+  it('accepts a short host name and a comma after the address', () => {
+    expect(texts('a www.b.pl, ok')).toEqual(['a ', 'www.b.pl', ', ok']);
+    expect(splitLinks('to strona www.b.pl!')).toEqual([
+      { text: 'to strona ', href: null },
+      { text: 'www.b.pl', href: 'https://www.b.pl' },
+      { text: '!', href: null },
+    ]);
+  });
+
   it('puts nothing in front of a message that is only an address', () => {
     expect(splitLinks('https://example.pl')).toEqual([
       { text: 'https://example.pl', href: 'https://example.pl' },

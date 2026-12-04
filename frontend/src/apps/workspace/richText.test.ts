@@ -170,6 +170,67 @@ describe('plainToHtml — sam tekst ze schowka', () => {
     expect(plainToHtml('raz\ndwa')).toBe('raz<br>dwa');
     expect(plainToHtml('a & b')).toBe('a &amp; b');
   });
+
+  it('turns an address into a link, because that is what those letters mean', () => {
+    expect(plainToHtml('wejdź na https://wincyj.pl/plan')).toBe(
+      'wejdź na <a href="https://wincyj.pl/plan">https://wincyj.pl/plan</a>',
+    );
+    // Nagie „www.” dostaje schemat, ale na ekranie zostaje to, co ktoś wpisał.
+    expect(plainToHtml('www.to.pl/x')).toBe('<a href="https://www.to.pl/x">www.to.pl/x</a>');
+  });
+
+  it('leaves the period at the end of the sentence with the sentence', () => {
+    expect(plainToHtml('zobacz https://wincyj.pl.')).toBe(
+      'zobacz <a href="https://wincyj.pl">https://wincyj.pl</a>.',
+    );
+  });
+
+  it('linkifies every line of a pasted note', () => {
+    expect(plainToHtml('https://a.pl\nzwykłe zdanie\nwww.b.pl')).toBe(
+      '<a href="https://a.pl">https://a.pl</a><br>zwykłe zdanie<br><a href="https://www.b.pl">www.b.pl</a>',
+    );
+  });
+
+  it('does not invent a link out of something that only looks like one', () => {
+    expect(plainToHtml('email: ala@example.com')).toBe('email: ala@example.com');
+    expect(plainToHtml('procent 100 www')).toBe('procent 100 www');
+  });
+});
+
+describe('linki we wklejanym HTML-u', () => {
+  it('makes a link out of an address that arrived as plain text', () => {
+    const blocks = pastedBlocks('<p>sprawozdanie: https://wincyj.pl/raport</p>');
+
+    expect(blocks[0].html).toBe(
+      'sprawozdanie: <a href="https://wincyj.pl/raport">https://wincyj.pl/raport</a>',
+    );
+  });
+
+  it('keeps a link that already was one, with its own address', () => {
+    const blocks = pastedBlocks('<p><a href="https://wincyj.pl/oferta">oferta</a> tekst</p>');
+
+    expect(blocks[0].html).toBe('<a href="https://wincyj.pl/oferta">oferta</a> tekst');
+  });
+
+  it('never nests a link inside a link', () => {
+    const blocks = pastedBlocks('<p><a href="https://wincyj.pl">see https://inna.pl/x</a></p>');
+    const html = blocks[0].html;
+
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toBe('<a href="https://wincyj.pl">see https://inna.pl/x</a>');
+  });
+
+  it('leaves the words of a link that leads nowhere safe', () => {
+    const blocks = pastedBlocks('<p><a href="javascript:alert(1)">kliknij</a></p>');
+
+    expect(blocks[0].html).toBe('kliknij');
+  });
+
+  it('keeps an address inside other marks, not instead of them', () => {
+    const blocks = pastedBlocks('<p><b>link: https://wincyj.pl</b></p>');
+
+    expect(blocks[0].html).toBe('<b>link: <a href="https://wincyj.pl">https://wincyj.pl</a></b>');
+  });
 });
 
 describe('pastedImages — obrazki ze schowka', () => {

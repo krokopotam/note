@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ClipboardEvent as ReactClipboardEvent, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type {
+  ClipboardEvent as ReactClipboardEvent,
+  DragEvent as ReactDragEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react';
 import {
   WORKSPACE_FONTS,
   WORKSPACE_FONT_SIZES,
@@ -105,6 +111,27 @@ export function WorkspaceApp({ payload }: AppProps) {
   const conversationId = state.workspace?.conversation_id ?? null;
   /** The chat exists when somebody else was invited — a private document has nothing to say to itself. */
   const hasChat = conversationId !== null && state.members.length > 0;
+
+  /**
+   * On a phone the document and the conversation are two tabs, never two panes —
+   * a chat drawn over a document is a chat that hides the thing being written.
+   * The thread stays mounted while the document tab is up, because that is what
+   * lets it notice a new line and light the tab.
+   */
+  const tabs = narrow && hasChat;
+  const onChatTab = tabs && state.chatTab === 'chat';
+  /**
+   * The thread is mounted whenever the document has one — rolled up on a wide
+   * window too. A panel that is not painted but still asks for news is what makes
+   * the „Czat" button light up while the person is deep in a sentence.
+   */
+  const chatMounted = hasChat;
+  /** Whether the person can read the thread at this moment. */
+  const chatVisible = tabs ? state.chatTab === 'chat' : state.chatOpen;
+
+  useEffect(() => {
+    if (chatVisible) useWorkspace.getState().clearChatUnread();
+  }, [chatVisible]);
   const focusedBlock = state.blocks.find((block) => block.id === state.focusedId) ?? null;
   const runs = renderRuns(state.blocks);
 
@@ -294,16 +321,67 @@ export function WorkspaceApp({ payload }: AppProps) {
   );
 
   return (
-    <div className={styles.app} data-chat={state.chatOpen && hasChat ? 'open' : 'closed'} data-testid="workspace">
+    <div
+      className={styles.app}
+      data-chat={state.chatOpen && hasChat ? 'open' : 'closed'}
+      data-view={tabs ? (onChatTab ? 'chat' : 'document') : 'wide'}
+      data-testid="workspace"
+    >
       {sidebar}
 
-      <main className={listOpen && narrow ? `${styles.main} ${styles.hidden}` : styles.main}>
+      {tabs && (
+        <div className={styles.tabs} role="tablist" aria-label="Widok dokumentu">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!onChatTab}
+            className={onChatTab ? styles.tab : `${styles.tab} ${styles.tabOn}`}
+            onClick={() => useWorkspace.getState().setChatTab('document')}
+            data-testid="tab-document"
+          >
+            Dokument
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={onChatTab}
+            className={onChatTab ? `${styles.tab} ${styles.tabOn}` : styles.tab}
+            onClick={() => useWorkspace.getState().setChatTab('chat')}
+            data-testid="tab-chat"
+          >
+            Czat
+            {state.chatUnread > 0 && (
+              <span className={styles.tabBadge} data-testid="chat-badge" aria-label={`${state.chatUnread} nowych wiadomości`}>
+                {state.chatUnread > 9 ? '9+' : state.chatUnread}
+              </span>
+            )}
+          </button>
+          {/* Z poziomu rozmowy nadal trzeba umieć wziąć inny dokument. */}
+          <button
+            type="button"
+            className={styles.listInTabs}
+            onClick={() => setListOpen(true)}
+            aria-expanded={listOpen}
+            data-testid="list-open"
+          >
+            Dokumenty
+          </button>
+        </div>
+      )}
+
+      <main
+        className={listOpen && narrow ? `${styles.main} ${styles.hidden}` : styles.main}
+        hidden={onChatTab}
+        data-testid="document-pane"
+      >
         {state.workspace === null ? (
           <p className={styles.empty}>{state.status === 'loading' ? 'Wczytywanie…' : 'Wybierz dokument z listy albo załóż nowy.'}</p>
         ) : (
           <>
             <header className={styles.head}>
-              {narrow && (
+              {/* Kiedy są zakładki, lista ma swój przycisk w ich pasku — stąd
+                  wchodzi tylko wtedy, gdy paska zakładek nie ma. */}
+              {narrow && !tabs && (
                 <button type="button" className={styles.listToggle} onClick={() => setListOpen(true)} aria-expanded={listOpen}>
                   Dokumenty
                 </button>
@@ -324,7 +402,7 @@ export function WorkspaceApp({ payload }: AppProps) {
                   Zaproś
                 </button>
               )}
-              {hasChat && (
+              {hasChat && !narrow && (
                 <button
                   type="button"
                   className={styles.chatToggle}
@@ -333,6 +411,9 @@ export function WorkspaceApp({ payload }: AppProps) {
                   data-testid="chat-toggle"
                 >
                   Czat
+                  {state.chatUnread > 0 && !state.chatOpen && (
+                    <span className={styles.tabBadge} data-testid="chat-badge" aria-label="nowe wiadomości w czacie dokumentu" />
+                  )}
                 </button>
               )}
               {state.workspace.role === 'owner' && (
@@ -406,8 +487,13 @@ export function WorkspaceApp({ payload }: AppProps) {
         {state.error !== null && <p className={styles.error}>{state.error}</p>}
       </main>
 
-      {hasChat && state.chatOpen && conversationId !== null && (
-        <WorkspaceChat conversationId={conversationId} />
+      {chatMounted && conversationId !== null && (
+        <WorkspaceChat
+          conversationId={conversationId}
+          hidden={!chatVisible}
+          visible={chatVisible}
+          onIncoming={(count) => useWorkspace.getState().noteChat(count)}
+        />
       )}
 
       {zoom !== null && (
@@ -444,6 +530,36 @@ function BlockRow({
   onZoom: (zoom: { url: string; name: string }) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
+  /** Was this paragraph the one being edited *before* the pointer landed? */
+  const wasEditing = useRef(false);
+
+  /**
+   * A click on an address opens it — unless the person is editing this very
+   * paragraph, where the same click has to move the caret.
+   *
+   * `mousedown` moves the focus before `click` fires, so the decision is taken on
+   * the way down, while the paragraph still says whether it was being written in.
+   * `Ctrl`/`Cmd` always opens, which is what a browser does and what a person who
+   * means to visit a link in a sentence they are editing already expects.
+   */
+  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
+    const anchor = selection !== null && selection.rangeCount > 0 ? selection.anchorNode : null;
+    wasEditing.current = anchor !== null && event.currentTarget.contains(anchor);
+  };
+
+  const onLinkClick = (event: ReactMouseEvent<HTMLElement>) => {
+    const link = (event.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+    if (!link) return;
+
+    const href = link.getAttribute('href') ?? '';
+    // The server only lets http(s) in, but this is a window opening: check again.
+    if (!/^https?:\/\//i.test(href)) return;
+    if (wasEditing.current && !event.metaKey && !event.ctrlKey) return;
+
+    event.preventDefault();
+    window.open(href, '_blank', 'noopener,noreferrer');
+  };
 
   // The server's version is painted unless this is the paragraph under the caret:
   // somebody else's poll never throws the cursor out of a sentence.
@@ -496,6 +612,8 @@ function BlockRow({
         onKeyDown={onKeyDown}
         onPaste={onPaste}
         onDrop={onDrop}
+        onPointerDown={onPointerDown}
+        onClick={onLinkClick}
         onFocus={() => useWorkspace.getState().focusBlock(block.id)}
         onBlur={(event) => commitOnBlur(event.currentTarget)}
         onInput={(event) => commit(event.currentTarget)}

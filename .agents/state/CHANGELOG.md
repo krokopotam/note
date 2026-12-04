@@ -1,5 +1,42 @@
 # CHANGELOG
 
+## 2026-12-04 (poprawka) — workspace: dokument i czat jako zakładki, adresy jako linki
+
+Prośba po pierwszym wdrożeniu: „w wersji mobilnej panel rozmowy osłania dokument — zamiast tego
+dokument i czat mają być osobnymi zakładkami; jeśli ktoś napisze na czacie, gdy użytkownik pracuje na
+dokumencie, zakładka „Czat" ma się podświetlić; klik w zakładkę pokazuje sam czat, powrót do edycji —
+klik w „Dokument"; wklejane linki są zwykłym tekstem, mają być rozpoznawane jako linki".
+
+- **Telefon: dwie zakładki zamiast nakładki.** Poniżej 860 px okno ma pasek
+  `Dokument | Czat | Dokumenty`; który widok jest na ekranie, mówi `data-view` na korzeniu, a tego
+  drugiego nie ma (`hidden`) — wcześniej wątek wjeżdżał jako `position:absolute` na 92% szerokości i
+  zasłaniał zdanie, nad którym ktoś siedział. Pasek ma trzeci przycisk (listę trzeba mieć pod ręką
+  także ze środka rozmowy), a nagłówkowy „Dokumenty" schodzi, żeby nie było dwóch jednakowych.
+  Siatka musiała dostać `grid-template-rows: auto minmax(0, 1fr)` — bez tego pasek rósł do 210 px,
+  bo `align-content: stretch` rozdziela wolny pas na każdy auto-wiersz.
+- **Ukryty ≠ odmontowany.** Panel rozmowy wisi w drzewie zawsze, gdy dokument ma rozmowę (także
+  zjechany na szerokim oknie): dzięki temu pyta co `CHAT_POLL_MS` i wie, że ktoś napisał. Stąd
+  licznik na zakładce (`chatUnread`) i kropka przy przycisku „Czat"; wejście w rozmowę zeruje,
+  otwarcie innego dokumentu resetuje zakładkę i licznik. Swoje wiadomości i usunięte nie zapalają,
+  to, co już czekało przy otwarciu — też nie.
+- **Adres w akapicie to link.** Regułę wzięto wprost z czatu: `apps/chat/links.ts` →
+  `shared/links.ts` (+ testy). `richText`: `plainToHtml` linkifikuje wklejony czysty tekst,
+  `copyNodeInto` linki wklejanego HTML-a — bez zagnieżdżania `<a>` w `<a>`, z kropką zdania po
+  adresie i bez `javascript:`. Klik otwiera w nowej karcie (`_blank`, `noopener,noreferrer`)
+  **chyba że** kursor stoi w tym akapicie — wtedy ma przesunąć kursor; Ctrl/Cmd otwiera zawsze.
+- **Dwa błądy wyniesione na powierzchnię przez przenosiny** (żyły na produkcji od 2026-12-02):
+  `splitLinks` dla kandydata na adres, którym nie był (`www.b.pl!`), **wyrzucał cały tekst wiadomości
+  dwa razy obok siebie**, a `isAddress` nie uznawał krótkich domen (`www.b.pl`) za adres w ogóle.
+  Trzeci błąd był już na telefonie: licznik opierał się na `seen = 0`, więc rozmowa, która była
+  pusta, nigdy nie zapaliła światła — bazeline to teraz „wątek narysowany choć raz".
+- **Wdrożone** (`rsync` + statyki z `frontend/dist`, bez migracji i bez zmian w nginx):
+  `assets/index-DAZcYLmx.js`. Próba w Chromium 390×844 na produkcji: pasek 53 px, widok 639 px,
+  `Czat ①` przy wiadomości, klik w adres → nowa karta, wklejony `www.b.pl` → link. Konta z próby
+  usunięte (`cli remove` + `prune`), baza z powrotem 7 kont i zero dokumentów, `integrity_check: ok`.
+- **Testy:** frontend 1023 → **1048** (`shared/links.test.ts` 12, `richText.test.ts` +9,
+  `WorkspaceChat.test.tsx` +4 o liczniku, `WorkspaceApp.test.tsx` +6 o zakładkach i klikach);
+  backend bez zmian (285). `npm run lint` czysto. Zmiany wyłącznie w `frontend/**`.
+
 ## 2026-12-04 — workspace: dokument pisany razem, z czatem w tym samym oknie
 
 Prośba: „notatnik jest mój i tyle — chcę współdzielić dokument z innym kontem, widzieć jego zmiany

@@ -225,6 +225,86 @@ describe('mowienie do osob w dokumencie', () => {
     expect(screen.queryByTestId('chat-pending')).not.toBeInTheDocument();
   });
 
+  it('lights the document tab when somebody writes while the thread is off screen', async () => {
+    const onIncoming = vi.fn();
+    api.messages
+      .mockResolvedValueOnce({ items: [message(1, { body: 'było przedtem' })], watermark: 'W1' })
+      .mockResolvedValueOnce({ items: [message(2, { body: 'napisane, gdy patrzę na dokument' })], watermark: 'W2' });
+
+    vi.useFakeTimers();
+    render(<WorkspaceChat conversationId={77} visible={false} hidden onIncoming={onIncoming} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    // To, co już czekało, nie jest „nowe” — licznik zapala się od teraz.
+    expect(onIncoming).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CHAT_POLL_MS + 50);
+    });
+
+    expect(onIncoming).toHaveBeenCalledWith(1);
+  });
+
+  it('counts the first line of a conversation that was empty until now', async () => {
+    const onIncoming = vi.fn();
+    api.messages
+      .mockResolvedValueOnce({ items: [], watermark: 'W1' })
+      .mockResolvedValueOnce({ items: [message(1, { body: 'pierwsza wiadomość' })], watermark: 'W2' });
+
+    vi.useFakeTimers();
+    render(<WorkspaceChat conversationId={77} visible={false} hidden onIncoming={onIncoming} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CHAT_POLL_MS + 50);
+    });
+
+    expect(onIncoming).toHaveBeenCalledWith(1);
+  });
+
+  it('stays dark for a line the person wrote themselves and for a deletion', async () => {
+    const onIncoming = vi.fn();
+    api.messages
+      .mockResolvedValueOnce({ items: [], watermark: 'W1' })
+      .mockResolvedValueOnce({
+        items: [message(2, { from_me: true, body: 'własne' }), message(3, { deleted: true })],
+        watermark: 'W2',
+      });
+
+    vi.useFakeTimers();
+    render(<WorkspaceChat conversationId={77} visible={false} hidden onIncoming={onIncoming} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CHAT_POLL_MS + 50);
+    });
+
+    expect(onIncoming).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when the thread is on screen while the news arrive', async () => {
+    const onIncoming = vi.fn();
+    api.messages
+      .mockResolvedValueOnce({ items: [], watermark: 'W1' })
+      .mockResolvedValueOnce({ items: [message(2, { body: 'widać mnie' })], watermark: 'W2' });
+
+    vi.useFakeTimers();
+    render(<WorkspaceChat conversationId={77} visible onIncoming={onIncoming} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CHAT_POLL_MS + 50);
+    });
+
+    expect(onIncoming).not.toHaveBeenCalled();
+    expect(screen.getByText('widać mnie')).toBeInTheDocument();
+  });
+
   it('says so when the message did not go out', async () => {
     api.send.mockRejectedValue(new Error('Nie udało się wysłać.'));
     render(<WorkspaceChat conversationId={77} />);
