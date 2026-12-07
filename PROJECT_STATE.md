@@ -1101,3 +1101,44 @@ Testy, które twierdziły, że dolny pasek istnieje (`phone-bar`, `phone-home`, 
 przepisane na drogę przez pulpit — nie na udawanie, że przycisk jest. Cztery nowe dla paska
 dokumentu (kryje / pokazuje na życzenie / koloruje z panelu / zwija), dwie nowe dla belek telefonu
 (znika w aplikacji, wraca na pulpicie; szerokie okno nadal ma pasek przy otwartym oknie).
+
+## Decyzje (poprawka: pod kropkami ma byc CALOSC, nie polowa)
+
+Zgłoszenie bezpośrednio po czwartym wdrożeniu: „dlaczego nadal widzę wybór czcionki na wierzchu?
+też zajmuje miejsce. schowaj wszystko pod trzema kropeczkami — czcionki, pogrubienie, wstaw obraz,
+czcionkę i kolory. zostaw widoczną od razu nazwę, kto zaproszony".
+
+- **Poprawka chowała pół paska.** Zostawiała na wierzchu układ akapitu, `B I U S` i obraz, więc pasek
+  i tak miał własny rząd (~40 px) przy każdym dokumencie, a `select` „Układ akapitu" wyglądał z boku
+  jak wybór czcionki. Teraz `Toolbar` na telefonie **zwraca `null`**, dopóki nikt nie poprosi: pasek
+  nie jest zwinięty do jednego przycisku w swoim rzędzie, go nie ma.
+- **Kropki mieszkają w nagłówku, nie w pasku.** `formatOpen` przeszło z `Toolbar` do `WorkspaceApp`,
+  bo przycisk jest w nagłówku, a pasek pod nim — inaczej stan musiałby przekraczać granicę komponentu
+  w drugą stronę. dalej jest to wyłącznie decyzja o widoku: nic nie zaznacza, nic nie zapisuje, kursor
+  w zdaniu zostaje tam, gdzie był.
+- **Kropki są poziome.** Pionowe (`RowMenu`, „Usuń dokument") siedzą dwa pola dalej w tym samym
+  nagłówku; dwa rodzaje kropek o identycznym kształcie to na 390 px dwie rzeczy do odgadywania.
+  Poziome = formatowanie, pionowe = czynności dokumentu.
+- **W nagłówku widoczne od razu: nazwa dokumentu i lista zaproszonych** (plus to, co musi być
+  klikalne: „Dokumenty", „Zaproś", oba rodzaje kropek). `.head` na telefonie dostał `flex-wrap`, bo
+  nazwa + chips + trzy przyciski nie mieszczą się na 390 px w jednym rzędzie, a pasek uciekający za
+  prawą krawędź to pasek, którego nie da się ani dotknąć, ani przewinąć.
+- **Szerokie okno bez zmian**: `if (!phone)` zwraca pasek w dawnej kolejności (krój, wielkość, układ,
+  znaki, kolory, zakreślenie, wyrównanie, obraz) i bez żadnego przycisku; żadna kontrola nie jest
+  przepisana drugi raz, tylko te same fragmenty składane w dwóch kolejnościach.
+
+## Wdrożone 2026-12-07, piąty raz: caly pasek formatowania pod kropkami (telefon)
+
+`05ab4cb`, znowu **wyłącznie `frontend/**`** — zero migracji. Testy 289 backend + **1084** frontend,
+lint czysto, `./deploy/push.sh` → `install.sh` staje na porcie 8120 → `sudo systemctl restart
+note.wincyj.pl` → `active`, `/api/health` → `{"status":"ok"}`, `/api/workspaces` bez ciasteczka → 401.
+
+Produkcja podaje `assets/index-6dJNBuSU.js` + `assets/index-Cfnu0GiX.css` (te same hash lokalnie i
+przez `curl`). W JS jest `toolbar-more`, `toolbar-close` i „Zwiń", a **nie ma już napisu
+„Czcionka i kolory"** — stary przycisk zniknął razem z paskiem widocznym na wierzchu; w CSS jest
+`_formatToggle_` i `@media (max-width: 860px) { .head { flex-wrap: wrap } }`.
+
+Testy nowe/przepisane (telefon): paska nie ma wcale, a pod kropkami jest wszystko — przy jednoczesnej
+nazwie dokumentu i liście zaproszonych; kolorowanie ze rozłożonego paska wysyła `foreColor`; „Zwiń"
+zabiera pasek i zostawia dokument; dokument do czytania nie dostaje kropek w ogóle; szerokie okno nie
+ma kropek i pokazuje wszystko po staremu.
