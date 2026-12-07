@@ -25,7 +25,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
 | Klik w nazwę rozmowy dokumentu w Czatach otwiera Workspace na tym dokumencie (`Conversation.workspace_id`) | gotowy, **wdrożony 2026-12-07**, sprawdzony na produkcji (konta tymczasowe usunięte) |
 | Workspace na telefonie: `Dokument` / `Czat` jako osobne zakładki + licznik przy wiadomości | gotowy, **wdrożony 2026-12-04**, sprawdzony w Chromium 390×844 na produkcji |
-| Adres wklejony do akapitu zostaje linkiem — każdą drogą schowka (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-07** |
+| Adres w akapicie zostaje linkiem — każdą drogą schowka, wpisany palcami i taki, który leży w bazie literami (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-07** (dziesiąty raz tego dnia), sprawdzony w Chromium na produkcji |
 | Pusty wiersz na końcu dokumentu zawsze: po wpisaniu tekstu (także po wyjściu z linii bez Enter), po wklejeniu, po obrazie | gotowy, **wdrożony 2026-12-07** (drugi raz tego samego dnia) |
 | Wpisy dokumentu rozdzielone nitką i oznaczone `›` przy lewym marginesie; odnośnik w jednym kolorze (`--link`) w dokumencie i w czacie | gotowy, **wdrożony 2026-12-07** |
 | Pusty ekran dokumentu na telefonie: `Nowy dokument` + `Dokumenty` w zasięgu palca | gotowy, sprawdzony w Chromium (usuwanie ostatniego dokumentu z UI) |
@@ -43,7 +43,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1366 przechodzi (backend 289, frontend 1077). `npm run lint` → czysto.
+Testy: `npm test` → 1406 przechodzi (backend 296, frontend 1110). `npm run lint` → czysto.
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na
@@ -792,6 +792,15 @@ payload bez dokumentu nie prosi o żaden). Wszystkie zgaśnięte mutacjami.
 - Kolejność aplikacji w doku i launcherze zapisuje baza, ale nie ma jeszcze interfejsu do przeciągania
   po samych paskach.
 - Notatnik nie ma autoformatowania ani markerdownu — czysty tekst.
+- Workspace: **Enter w środku akapitu duplikuje jego ogon** (stare, nie od tej zmiany — zapisane 2026-12-07,
+  widać na produkcji). Akapit trzymany pod kursorem nie jest przemalowywany, więc `blur`, który przychodzi
+  po podziale, zapisuje stan sprzed podziału: zostaje i nowy wiersz z przeniesionym tekstem, i stary wiersz
+  z nim jeszcze raz. Na końcu akapitu nie szkodzi (przecinamy po całości). Naprawa: po `splitBlock` oddać
+  temu wierszowi to, co w nim zostało (`before`), nie pozwalać `blur`owi zapisywać tego, co zeszło niżej.
+- Workspace: adres wpisany palcami **czeka na link do chwili opuszczenia akapitu** — dopóki kursor siedzi
+  w zdaniu, `https://…` jest literami (odnośnik wciśnięty między nie wyniósłby kursor znad pisanego), więc
+  klik w adres w akapicie, który właśnie piszemy, nadal tylko przesuwa kursor (Ctrl/Cmd otwiera). Tak samo
+  adres trzymany w zaznaczeniu — inaczej pasek formatowania nie miałby na czym działać.
 - Workspace: **jednostką współdzielenia jest akapit**, nie znak. Dwie osoby w tym samym akapicie
   w tej samej sekundzie → wygrywa ostatni zapis (brak OT/CRDT — świadomie, patrz decyzja niżej).
   Nie ma kursorów innych osób, historii wersji, eksportu do PDF-a ani przeciągania akapitów;
@@ -1364,3 +1373,87 @@ wklejenie ze schowka przez kropki, czyszczenie obu pól przez kropki, wiersz kon
 (+ `toHaveFocus` po wezwaniu z menu, + „Wyczyść i ukryj kontekst" zeruje `context` i przywraca wpis do menu),
 auto-tłumaczenie po zdjęciu uszanowane po wyłączeniu, telefon (`stubViewport(420)`): selektora „Model" nie ma,
 jego lista jest w menu z dopiskiem i `✓`, a para, zdjęcie i „Tłumacz" zostają na wierzchu.
+
+## Decyzje (workspace: adres wpisany palcami jest linkiem)
+
+Zgłoszenie: „w aplikacji workspace, jeśli tekst to http:// lub https:// to traktuj to jak link".
+Wklejany adres był linkiem od dawna; **wpisany nie był** — człowiek, który wystuka
+`https://note.wincyj.pl` w akapicie, widział litery i nie miał w co kliknąć.
+
+- **Jedna reguła, jedno źródło.** Adres rozpoznaje `frontend/src/shared/links.ts` — ta sama
+  reguła, z której żyje czat i ścieżka wklejania. Dokument nie wymyśla własnej po raz drugi;
+  nowy jest tylko *moment*, w którym reguła zostaje użyta.
+- **`linkifyElement(element)` — podmiana w miejscu, nie przebudowa akapitu.** `richText.ts`
+  zlicza węzły tekstu `TreeWalkerem` (z `FILTER_REJECT` dla tych, które siedzą w `<a>`, bo link
+  nie zagnieżdża linku), a potem podmienia **tylko** te kawałki, w których `splitLinks` widzi
+  adres. Pogrubienie, kolor i krój słów wokół adresu zostają tam, gdzie były; nic nie jest
+  składane z powrotem z tekstu i żadnego markupu nie wklejamy przez `innerHTML` — węzły są
+  budowane (`appendLinkified`), więc reguła #1 pliku (nic nieufnego przez `innerHTML`) pozostaje
+  prawdziwa. Zwraca `boolean`: akapit bez adresu nie zostaje nawet dotknięty.
+- **Kiedy: `blur`, nie `input`.** Odnośnik wciśnięty między wpisywane litery zabrałby kursor ze
+  środka zdania przy każdej spacji. Chwila, w której akapit zostaje opuszczony, jest pierwszą, w
+  której odnośnik nikomu nie przeszkadza — i to ona zapisuje treść na serwer, więc **do bazy jedzie
+  już `<a href>`**, a nie litery: inne okno nie musi nic domyślać, a filtr serwera (`workspaceHtml.js`)
+  przepuszcza `http`/`https`/`mailto` od zawsze.
+- **Tego, co właśnie zaznaczone, nie rusza.** Kliknięcie w guzik paska formatowania rozmywa akapit
+  (`blur`!), ale zaznaczenie zostawia w nim — i gdyby `blur` podmienił węzeł trzymanego właśnie adresu,
+  człowiek zamiast pogrubienia dostałby „Zaznacz tekst w akapicie". `linkifyElement` pomija więc kawałki
+  tekstu, na które nachodzi otwarty zakres (`Range.intersectsNode`); adres spod zaznaczenia zostaje
+  literami do następnego wyjścia z akapitu, a pasek ma na co działać. Kolizja kosztuje jedno kliknięcie,
+  zniszczenie zaznaczenia — całą czynność.
+- **Druga połowa: malowanie wiersza, który przyszedł z bazy.** Sam `blur` nie wystarczy, bo w bazie
+  leżą już dokumenty pisane literami, jest wiersz utworzony Enterem (nowy akapit bierze tekst
+  przerzucony z górnego, a ten nikt przez `blur` nie przerabia) i jest okno **do czytania**, którego
+  nic nie nauczy klikanie gdziekolwiek. Więc `BlockRow` po pomalowaniu `element.innerHTML = block.html`
+  woła `linkifyElement(element)` — w akapicie trzymanym pod kursorem nie robimy nic (jak dotąd),
+  a porównanie `element.innerHTML !== block.html` zostało nietknięte, więc nadpisywanie cudzego
+  wiersza wersją z serwera działa dokładnie jak przedtem.
+- **Czego reguła nie wymyśla:** `https://` bez reszty to wciąż ktoś, kto pisze, nie strona; kropka na
+  końcu zdania zostaje ze zdaniem; `www.` dostaje `https://`, ale na ekranie zostaje w tej postaci,
+  w jakiej je wpisano.
+
+Testy nowe: `richText.test.ts` — siedem dla `linkifyElement` (adres między słowy, brak adresu =
+`false` i markup nietknięty, oznaczenia wokół adresu + kropka zdania poza linkiem, zaznaczone nietknięte
+i `getSelection().toString()` nadal niesie adres, brak zagnieżdżania i idempotentność, `https://` bez
+domeny, gołe `www.`); `WorkspaceApp.test.tsx` — dwa dla okna
+(wpisywanie: w trakcie pisania `<a>` nie ma, po `focusOut` jest na ekranie i w `pending`, które
+leci na serwer; akapit z bazy literami jest odnośnikiem w dokumencie `role: 'read'`).
+Bez `linkifyElement` nie przechodzi żaden z nich; strażnik zaznaczenia upada dodatkowo po samym jego
+wyłączeniu (sprawdzone). 1406 przechodzi (backend 296, frontend 1110), `npm run lint` czysto.
+
+## Wdrożone 2026-12-07, dziesiąty raz: adres wpisany palcami (`d955144`)
+
+**Wyłącznie `frontend/**`** (plus akapit w README), zero migracji, zero zmian w API — `PATCH
+/api/workspaces/:id/blocks` i filtr `workspaceHtml.js` są nietknięte, więc kopia bazy nie była potrzebna.
+Uwaga z bramy: **pierwsze `./deploy/push.sh` stanęło na testach** — `PinballApp.test.tsx` („nowa partia
+zeruje wynik…") nie wyrobił w 5 s i `set -e` zatrzymało wysyłkę, nic nie pojechało na serwer; drugie
+uruchomienie przeszło (1406 testów, lint, build, `rsync`), `install.sh` staje na sprawdzaniu portu 8120
+i o to chodzi → `sudo systemctl restart note.wincyj.pl`. **Ten test jest flakiem** (raz na ~10 uruchomień,
+nie ma nic wspólnego z Workspace): zapisuję tu, żeby następnym razem nie szukać przyczyny w zmianie.
+
+Produkcyjny `index.html` podaje `assets/index-BdPuRTDa.js` + `assets/index-DGDmNofQ.css` — ten sam hash
+lokalnie i przez `curl` (arkusz bez zmian, bo nic tu nie dotyczy stylu). Po restarcie: `active`,
+`/api/health` → `{"status":"ok"}`, `/api/workspaces` bez ciasteczka → 401. Dowód, że w serwowanym JS jest
+nowy kod: `NodeFilter.FILTER_REJECT` występuje w źródle **jedno** miejsce (strażnik w `linkifyElement`)
+i **jedno** miejsce w `index-BdPuRTDa.js` znad `https://note.wincyj.pl`.
+
+Próba w headless Chromium (Playwright, 1280×820) na `https://note.wincyj.pl`, konto tymczasowe
+`wstab1207c` założone na czas próby i **usunięte po niej** (`cli remove` + `prune`; po sprzątaniu
+`users 8`, `workspaces 1`, `workspace_blocks 6`, `integrity_check: ok`, serwis `active`):
+
+| | wynik |
+|---|---|
+| adres w trakcie pisania | **zero** `<a>` — kursor zostaje w zdaniu |
+| po wyjściu z akapitu (klik w nazwę dokumentu) | **jeden** `<a href="https://note.wincyj.pl/api/health">`, tekst na ekranie bez zmian |
+| co pojechało na serwer | `PATCH /api/workspaces/9/blocks` z `html: "strona <a href=\"…\">…</a> i tyle"` — w bazie leży odnośnik, nie litery |
+| klik w adres (kursor już poza akapitem) | **nowa karta** z `https://note.wincyj.pl/api/health` |
+| Enter na końcu akapitu z adresem | adres zostaje linkiem w swoim wierszu, pod spodem pusty wiersz |
+| `⋮ → Usuń dokument → Tak, usuń dokument` | dokument znika z UI |
+
+**Znalezisko przy okazji (wada starsza od tej zmiany, na produkcji dziś):** Enter **w środku** akapitu
+duplikuje jego ogon. `splitAtCaret` tylko czyta, a akapit trzymany pod kursorem nie jest przemalowywany,
+więc `blur` (który następuje, gdy kursor przeskakuje do nowego wiersza) oddaje na serwer **cały** stan sprzed podziału:
+`POST …/blocks {html:" gamma"}` idzie poprawnie, potem `PATCH {id:45, html:"alfa beta"}`, a po nim drugi
+`PATCH {id:45, html:"alfa beta gamma"}` — wiersz 0 zostaje z „alfa beta gamma", a pod nim „ gamma".
+Enter wciśnięty na końcu akapitu nic nie psuje (`before` = cały wiersz), dlatego nikt tego nie widział przy
+adresach. Naprawa jest z tej samej okolicy co ta zmiana, ale to osobna robota — patrz „Znane ograniczenia".
