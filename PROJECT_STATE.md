@@ -23,7 +23,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Pliki (zasoby, drag & drop, pobieranie, zmiana nazw, udostępnianie read/edit) | gotowy, działa |
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
 | Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
-| Klik w nazwę rozmowy dokumentu w Czatach otwiera Workspace na tym dokumencie (`Conversation.workspace_id`) | gotowy, testy API + DOM |
+| Klik w nazwę rozmowy dokumentu w Czatach otwiera Workspace na tym dokumencie (`Conversation.workspace_id`) | gotowy, **wdrożony 2026-12-07**, sprawdzony na produkcji (konta tymczasowe usunięte) |
 | Workspace na telefonie: `Dokument` / `Czat` jako osobne zakładki + licznik przy wiadomości | gotowy, **wdrożony 2026-12-04**, sprawdzony w Chromium 390×844 na produkcji |
 | Adres wklejony do akapitu zostaje linkiem — każdą drogą schowka (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-07** |
 | Pusty wiersz na końcu dokumentu zawsze: po wpisaniu tekstu (także po wyjściu z linii bez Enter), po wklejeniu, po obrazie | gotowy, **wdrożony 2026-12-07** (drugi raz tego samego dnia) |
@@ -746,6 +746,31 @@ Wdrożenie tym samym tokiem co dwie godziny wcześniej (znowu **tylko `frontend/
 Produkcja podaje `assets/index-BeeeLxP2.js` (ten sam hash lokalnie i przez `curl`, w środku
 `ensureLastBlock`) i niezmieniony `assets/index-Ft1NUjqr.css` — tej poprawki w arkuszach nie ma, bo
 cała jest w logice sklepu. `/api/workspaces` bez ciasteczka → 401.
+
+## Wdrożone 2026-12-07, trzeci raz: klik w nazwę rozmowy otwiera dokument
+
+Tutaj pierwszy raz tego dnia zmienia się **backend** (`CONVERSATION_SELECT` + `shapeConversation`,
+`shared/schemas.js`), więc restart był obowiązkowy, nie opcjonalny. Kopia przed restartem:
+`/home/ubuntu/backups/note-przed-czat-dokument-2026-12-07T12-56-57.db`, `integrity_check: ok` (migracji
+nie ma żadnej). Po `./deploy/push.sh` → restart: `active`, `/api/health` ok, front podaje
+`assets/index-D2dMRV2A.js` + `assets/index-DDyj-OE-.css` (ten sam hash lokalnie i przez `curl`).
+
+Próba na `https://note.wincyj.pl` dwoma kontami założonymi na czas próby i **usuniętymi po niej**
+(`cli remove` ×2 + `prune`), przez API (curl + ciasteczka):
+
+- dokument `Plan probny` (id 8) + zaproszenie drugiego konta → rozmowa 10; lista Czatu **właściciela**:
+  `workspace_id = 8`, lista **zaproszonego**: `workspace_id = 8`, nagłówek wątku (`GET …/conversations/10`):
+  `workspace_id = 8` — więc przycisk w nagłówku ma z czego korzystać,
+- rozmowa 1:1 między tymi samymi kontami → `workspace_id = null` (nazwa nie udaje drogi do dokumentu),
+- po sprzątaniu: `users 10→8`, `workspaces 2→1`, `workspace_blocks 6→5`, `workspace_members 2→1`,
+  `conversations 11→9`, `conversation_members 20→16`, `messages 127` bez zmian (wątki próby nie miały
+  wiadomości), `LIKE 'proba-czat-%'` → 0 wierszy, `integrity_check: ok`.
+
+Kliknięcia w przeglądarce nie przerabiałem na produkcji (nie ma tu automatu do logowania) — trzymają
+je testy: pięć na oknie Czatu (nazwa prosi pulpit o `openApp('workspace', { payload: { workspaceId } })`,
+klik w zdanie pod nazwą zostaje przy rozmowie, zwykła rozmowa nie prosi o nic, przycisk w nagłówku,
+brak przycisku dla zwykłej) i dwa na oknie dokumentu (payload wskazujący inny dokument przełącza okno,
+payload bez dokumentu nie prosi o żaden). Wszystkie zgaśnięte mutacjami.
 
 ## Znane ograniczenia / następne kroki
 
