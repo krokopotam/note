@@ -412,6 +412,77 @@ describe('pasek narzędzi', () => {
   });
 });
 
+describe('pasek narzedzi na telefonie', () => {
+  it('kryje czcionke i kolory pod przyciskiem, a pokazuje je na życzenie', async () => {
+    stubViewport(420);
+    renderWindow();
+
+    await screen.findByTestId('toolbar');
+
+    // To, po co siega sie w prawie kazdym akapicie, zostaje na wierzchu.
+    expect(screen.getByLabelText('Układ akapitu')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pogrubienie' })).toBeInTheDocument();
+    expect(screen.getByTestId('insert-picture')).toBeInTheDocument();
+
+    // A to zajmuje pas ekranu, którego i tak brak — wiec wchodzi dopiero po prosbe.
+    expect(screen.queryByLabelText('Czcionka')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Wielkość')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Kolor tekstu/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Do środka' })).not.toBeInTheDocument();
+
+    const toggle = screen.getByTestId('toolbar-more');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('Czcionka')).toBeInTheDocument();
+    expect(screen.getByLabelText('Wielkość')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Kolor tekstu/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Do środka' })).toBeInTheDocument();
+  });
+
+  it('koloruje zaznaczone slowa z rozwiniętego panelu i tak samo jest winna serwerowi', async () => {
+    const exec = stubExecCommand();
+    stubViewport(420);
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+    fireEvent.click(screen.getByTestId('toolbar-more'));
+    selectIn(first, 0, 4);
+
+    fireEvent.click(screen.getByRole('button', { name: /Kolor tekstu #b0333a/ }));
+
+    expect(exec).toHaveBeenCalledWith('foreColor', false, '#b0333a');
+    expect(first.innerHTML).toContain('color:');
+  });
+
+  it('zwija panel z powrotem, oddajac ekran dokumentowi', async () => {
+    stubViewport(420);
+    renderWindow();
+    await screen.findByTestId('toolbar');
+
+    fireEvent.click(screen.getByTestId('toolbar-more'));
+    expect(screen.getByTestId('toolbar-format')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('toolbar-more'));
+
+    expect(screen.queryByTestId('toolbar-format')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Czcionka')).not.toBeInTheDocument();
+  });
+
+  it('na szerokim oknie pokazuje wszystko bez pytania', async () => {
+    renderWindow();
+
+    await screen.findByTestId('toolbar');
+
+    expect(screen.queryByTestId('toolbar-more')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Czcionka')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Kolor tekstu #b0333a/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Do środka' })).toBeInTheDocument();
+  });
+});
+
 describe('obraz w tresci dokumentu', () => {
   it('shrinks a chosen picture and puts it in a paragraph of its own', async () => {
     const picture = new File(['b'], 'rzeka.png', { type: 'image/png' });

@@ -502,7 +502,7 @@ describe('telefon', () => {
   /** A phone the shell can measure: narrow from the very first render. */
   const asPhone = () => stubViewport(390);
 
-  it('has no left bar, and the bottom bar offers home and everything', async () => {
+  it('has no bars of its own: the desktop takes the whole screen', async () => {
     asPhone();
     render(<Shell />);
     await screen.findByTestId('desktop');
@@ -510,11 +510,16 @@ describe('telefon', () => {
     expect(screen.getByTestId('shell')).toHaveAttribute('data-phone', 'true');
     // The left launcher is the desktop's; a phone has no room for a second bar.
     expect(screen.queryByTestId('launcher-all')).not.toBeInTheDocument();
+    // And neither is the bottom one — every band of a phone belongs to the app.
+    expect(screen.queryByTestId('phone-bar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Aplikacje i pulpit' })).not.toBeInTheDocument();
 
-    const bar = screen.getByTestId('phone-bar');
-    expect(within(bar).getByRole('button', { name: 'Pulpit' })).toBeInTheDocument();
-    expect(within(bar).getByRole('button', { name: 'Wszystkie aplikacje' })).toBeInTheDocument();
-    expect(within(bar).getByRole('button', { name: /Kalkulator/ })).toBeInTheDocument();
+    // Everything the bar used to offer lives on the desktop instead: the icons
+    // (a way into an app) and the list of all of them under the icons.
+    expect(
+      within(screen.getByTestId('phone-actions')).getByRole('button', { name: 'Wszystkie aplikacje' }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('icon-1')).toBeInTheDocument();
   });
 
   it('shows icons in reading order and opens one with a single tap', async () => {
@@ -543,18 +548,19 @@ describe('telefon', () => {
     expect(within(sheet).queryByRole('button', { name: 'Zminimalizuj' })).not.toBeInTheDocument();
   });
 
-  it('goes home but keeps the app, and brings it back from the bar', async () => {
+  it('goes home through its own arrow, keeps running, and comes back from its icon', async () => {
     asPhone();
     render(<Shell />);
     await userEvent.click(await screen.findByTestId('icon-1'));
     await screen.findByTestId('window-calculator');
 
-    await userEvent.click(screen.getByTestId('phone-home'));
+    // There is no bar to press: the arrow in the app's header is the way out.
+    await userEvent.click(screen.getByRole('button', { name: 'Wróć do pulpitu' }));
 
     expect(screen.queryByTestId('window-calculator')).not.toBeInTheDocument();
     expect(useWindows.getState().windows.map((win) => win.key)).toEqual(['calculator']);
 
-    await userEvent.click(screen.getByTestId('dock-calculator'));
+    await userEvent.click(screen.getByTestId('icon-1'));
 
     expect(await screen.findByTestId('window-calculator')).toBeInTheDocument();
   });
@@ -572,12 +578,12 @@ describe('telefon', () => {
     expect(useWindows.getState().windows.map((win) => win.key)).toEqual(['calculator', 'notepad']);
   });
 
-  it('reaches every installed app from the bottom bar', async () => {
+  it('reaches every installed app from the desktop', async () => {
     asPhone();
     render(<Shell />);
     await screen.findByTestId('desktop');
 
-    await userEvent.click(screen.getByTestId('phone-drawer'));
+    await userEvent.click(screen.getByRole('button', { name: 'Wszystkie aplikacje' }));
     const drawer = await screen.findByRole('dialog', { name: 'Wszystkie aplikacje' });
 
     await userEvent.click(within(drawer).getByTestId('appgrid-stickies'));
@@ -600,11 +606,38 @@ describe('telefon', () => {
   it('turns into a desktop again when the screen grows', async () => {
     const viewport = asPhone();
     render(<Shell />);
-    await screen.findByTestId('phone-bar');
+    await screen.findByTestId('desktop');
 
     act(() => viewport.resize(1200));
 
     expect(await screen.findByLabelText('Pasek aplikacji')).toBeInTheDocument();
-    expect(screen.queryByTestId('phone-bar')).not.toBeInTheDocument();
+    expect(screen.getByTestId('dock-calculator')).toBeInTheDocument();
+  });
+
+  it('gives the top bar back to the desktop and hides it inside an app', async () => {
+    asPhone();
+    render(<Shell />);
+
+    // Na pulpicie pasek jest potrzebny: tu widać czyj to ekran i tu jest „Wyloguj".
+    await screen.findByTestId('topbar-user');
+
+    await userEvent.click(await screen.findByTestId('icon-1'));
+    await screen.findByTestId('window-calculator');
+
+    // W aplikacji 40 px belki to 40 px dokumentu mniej — a strzałka w tył i tak
+    // siedzi we własnym pasku okna.
+    expect(screen.queryByTestId('topbar-user')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Wróć do pulpitu' }));
+
+    expect(await screen.findByTestId('topbar-user')).toBeInTheDocument();
+  });
+
+  it('keeps the top bar when the window is open on a wide screen', async () => {
+    render(<Shell />);
+    await userEvent.click(await screen.findByTestId('dock-notepad'));
+
+    await screen.findByTestId('window-notepad');
+    expect(screen.getByTestId('topbar-user')).toBeInTheDocument();
   });
 });

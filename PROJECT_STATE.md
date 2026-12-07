@@ -1032,3 +1032,46 @@ jacyś ludzie** i który da się zsunąć.
   zapisie, jeśli będzie potrzebny. Reguła pilnuje **końca** dokumentu: wklejone w środek nie dorzuca
   niczego. `ensureLastBlock` liczy `pending` jako tekst akapitu, bo wklejony adres jest u piszącego w
   tej samej sekundzie, w której serwer jeszcze o nim nie wie.
+
+## Decyzje (telefon bez belek; pasek formatowania pod przyciskiem)
+
+Zgłoszenie: „w wersji mobilnej opcje koloru, czcionki itd. ukryj pod guzikiem, żeby było widać tylko
+na życzenie; dolne menu też ukryć w ogóle, bo zabiera miejsce; tak samo górna belka z »Wyloguj«,
+kiedy jestem w jakiejś aplikacji".
+
+- **Telefon nie ma żadnej belki, która nie jest aplikacją.** `Dock` na telefonie nie rysuje niczego
+  (`if (phone) return null`) — pasek pod kciuk kosztował ~60 px ekranu, którego i tak jest najmniej,
+  a wszystko, co dawał, jest gdzie indziej: wyjście z aplikacji to strzałka w jej własnym nagłówku
+  (`WindowFrame`), wejście do niej — ikona na pulpicie, „Wszystkie aplikacje" pod ikonami (`Desktop`)
+  i ta sama szuflada. Pasek był też jedynym miejscem z „Pulpit" dla okna otwartego z poziomu innego
+  okna — po zmianie drodze przez pulpit, dlatego `Dock.module.css` traci cały blok `.tabbar`, a
+  `icons.tsx` traci `HomeIcon`, który niczemu innemu nie służył.
+- **`--dock-band` na telefonie to `0px`, nie liczba paska.** Wszystkie miejsca czytają
+  `calc(var(--dock-band) + env(safe-area-inset-bottom, 0px))`, więc zerowanie belki nie zeruje safe
+  area: notch i pasek gestów nadal są liczone. To jedna wartość w `styles/global.css` pilnuje trzech
+  konsumentów (arkusz okna, pulpit, szuflada) — nie ma drugiej listy miejsc do pamiętania.
+- **Górny pasek znika w aplikacji, wraca na pulpicie** — `useTopBarShown()` (`shell/chrome.ts`) to
+  jedno prawo czytane przez dwóch: `Shell` (rysuje pasek albo nie) i `WindowFrame` (arkusz bierze pas
+  odzyskany po pasku, `.sheetFull { top: 0 }`). „W aplikacji" = `focusedKey !== null`: `goHome()`
+  zeruje fokus, więc nazwa konta i „Wyloguj" wracają razem z pulpitem — wylogowanie jest zawsze
+  osiągalne, nigdy nie jest ukryte głębiej niż jedno tapnięcie. Świadomie **bez** osobnego „Wyloguj"
+  w nagłówku okna: aplikacja nie jest od zarządzania kontem, a dwa wyjścia z tej samej rzeczy to dwa
+  miejsca do utrzymania.
+- **Pasek formatowania dokumentu: na telefonie tylko to, po co sięga się w każdym akapicie.**
+  `Toolbar` dostaje `phone` (z `usePhone`, arkusz o szerokości nie decyduje) i pod przyciskiem
+  „Czcionka i kolory" (`aria-expanded`, `data-testid="toolbar-more"`) chowa krój, wielkość, kolory
+  słów, zakreślenie i wyrównanie; na wierzchu zostaje kształt akapitu, `B I U S`, obraz. Panel
+  rozkłada się na **własny wiersz** (`.format { flex: 1 1 100% }`), nie wciśnięty w koniec paska, więc
+  kilkanaście próbek koloru zawija się samo i tyle samo ekranu oddaje po zamknięciu.
+- **Nic nie jest przepisane drugi raz.** Krój/kolory/wyrównanie/obraz to jeden `JSX` w zmiennych
+  (`fontFields`, `colorFields`, `alignField`, `pictureField`, `essentials`), układ składa je w dwóch
+  kolejnościach; na szerokim oknie kolejność jest **dokładnie ta sama co przed zmianą** i nie ma
+  żadnego przycisku. `formatOpen` żyje w `Toolbar`, bo to decyzja wyłącznie o widoku: panel nic nie
+  zaznacza i nic nie zapisuje, więc kursor w zdaniu zostaje tam, gdzie był — a bez tego zakładka
+  paska kosztowałaby utratę zaznaczenia.
+- **Testy**: 1083 na froncie. Nowe: pasek chowa i pokazuje formatowanie na życzenie, koloruje z
+  rozwiniętego panelu (ten sam `execCommand`), zwija panel z powrotem, na szerokim oknie nie pokazuje
+  przycisku w ogóle; w shellu — telefon nie ma żadnego paska, wychodzi strzałką i wraca ikoną, górny
+  pasek znika w aplikacji i wraca na pulpicie, szerokie okno nadal ma pasek przy otwartym oknie.
+  Poprawione trzy testy, które twierdziły, że dolny pasek istnieje (`phone-bar`, `phone-home`,
+  `phone-drawer`) — zamiast udawać, że przycisk jest, sprawdzają teraz tę samą drogę przez pulpit.

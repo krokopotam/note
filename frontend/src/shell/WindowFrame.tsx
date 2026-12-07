@@ -1,4 +1,5 @@
 import { resolveView } from './registry';
+import { useTopBarShown } from './chrome';
 import { usePointerDrag } from './usePointerDrag';
 import { BackIcon, CloseIcon } from './icons';
 import { usePhone } from './viewport';
@@ -21,6 +22,8 @@ export function WindowFrame({ win, focused }: { win: WindowState; focused: boole
   const toggleMaximize = useWindows((state) => state.toggleMaximize);
 
   const phone = usePhone();
+  // Telefon w aplikacji: górnego paska nie ma, więc arkusz bierze też jego pas.
+  const topBar = useTopBarShown();
 
   const { delta, onPointerDown } = usePointerDrag({
     enabled: () => !win.maximized && !phone,
@@ -58,7 +61,7 @@ export function WindowFrame({ win, focused }: { win: WindowState; focused: boole
   if (phone) {
     return (
       <section
-        className={styles.sheet}
+        className={topBar ? styles.sheet : `${styles.sheet} ${styles.sheetFull}`}
         data-active={focused}
         style={{ zIndex: win.z }}
         data-testid={`window-${win.appId}`}

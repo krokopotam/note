@@ -136,9 +136,10 @@
 /* --- telefon: aplikacja na cały ekran ------------------------------------- */
 
 /*
- * The sheet stops above the bottom bar (and above the phone's own gesture area),
- * so nothing an app puts at its bottom edge — the chat's field for typing, a
- * "save" button — hides under a thumb.
+ * The sheet stops above the phone's own gesture area (safe area), so nothing an
+ * app puts at its bottom edge — the chat's field for typing, a "save" button —
+ * hides under a thumb. The bottom bar it used to stop above no longer exists,
+ * hence `--dock-band` is 0 px on a phone.
  */
 .sheet {
   position: absolute;
@@ -150,6 +151,15 @@
   flex-direction: column;
   background: #161c27;
   overflow: hidden;
+}
+
+/*
+ * Kiedy górnego paska nie ma (telefon w aplikacji — `shell/chrome.ts`), arkusz
+ * wchodzi także w jego pas: własny pasek ze strzałką w tył jest tuż pod górną
+ * krawędzią ekranu i wystarcza za oba.
+ */
+.sheetFull {
+  top: 0;
 }
 
 .sheetBar {

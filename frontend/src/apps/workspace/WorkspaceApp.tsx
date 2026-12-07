@@ -538,6 +538,7 @@ export function WorkspaceApp({ payload }: AppProps) {
             {editable ? (
               <Toolbar
                 block={shapeTarget()}
+                phone={narrow}
                 uploading={state.uploading}
                 onMark={applyMark}
                 onStyle={applyStyle}
@@ -879,9 +880,23 @@ function InvitePanel() {
   );
 }
 
-/** The strip that decides what the words look like. */
+/**
+ * The strip that decides what the words look like.
+ *
+ * Na szerokim oknie wszystko stoi w jednym rzędzie, bo miejsca nie brakuje. Na
+ * telefonie każdy pasek tego paska to pasek dokumentu mniej, więc przycisk
+ * „Czcionka i kolory" chowa to, po co nie sięga się przy każdym wpisie: krój,
+ * wielkość, kolory słów, zakreślenie i wyrównanie. Widoczne zostaje to, co człowiek
+ * wybiera prawie w każdym akapicie — kształt akapitu, pogrubienie i pozostałe znaki,
+ * obraz.
+ *
+ * Panel nic nie zaznacza i nic nie zapisuje: to tylko decyzja, co jest na ekranie,
+ * więc kursor w zdaniu zostaje tam, gdzie był, a te same wsady sterują oknem i tu,
+ * i na szerokim ekranie — nic nie jest tu przepisane drugi raz.
+ */
 function Toolbar({
   block,
+  phone,
   uploading,
   onMark,
   onStyle,
@@ -890,6 +905,8 @@ function Toolbar({
   onPictures,
 }: {
   block: WorkspaceBlock | null;
+  /** Wąskie okno: krój, wielkość i kolory pod przyciskiem, nie na wierzchu. */
+  phone: boolean;
   uploading: number;
   onMark: (command: string) => void;
   onStyle: (style: Record<string, string>) => void;
@@ -897,8 +914,11 @@ function Toolbar({
   onShape: (patch: { style?: WorkspaceBlockStyle; align?: WorkspaceAlignment }) => void;
   onPictures: (files: File[]) => void;
 }) {
-  return (
-    <div className={styles.toolbar} role="toolbar" aria-label="Formatowanie dokumentu" data-testid="toolbar">
+  const [formatOpen, setFormatOpen] = useState(false);
+
+  /** Krój i wielkość — owijane w `span`, nie przez `execCommand` (patrz `richText.ts`). */
+  const fontFields = (
+    <>
       <select
         className={styles.pick}
         aria-label="Czcionka"
@@ -931,7 +951,76 @@ function Toolbar({
           </option>
         ))}
       </select>
+    </>
+  );
 
+  /** Kolor słów i zakreślenie — dwa szeregi próbek barwy obok siebie. */
+  const colorFields = (
+    <>
+      <span className={styles.group} role="group" aria-label="Kolor tekstu">
+        {WORKSPACE_TEXT_COLORS.map((color) => (
+          <button
+            key={color}
+            type="button"
+            className={styles.swatch}
+            style={{ background: color }}
+            aria-label={`Kolor tekstu ${color}`}
+            onClick={() => onColor('color', color)}
+          />
+        ))}
+      </span>
+
+      <span className={styles.group} role="group" aria-label="Zakreślenie">
+        {WORKSPACE_HIGHLIGHT_COLORS.map((color) => (
+          <button
+            key={color}
+            type="button"
+            className={styles.swatch}
+            style={{ background: color }}
+            aria-label={`Zakreślenie ${color}`}
+            onClick={() => onColor('background-color', color)}
+          />
+        ))}
+      </span>
+    </>
+  );
+
+  const alignField = (
+    <span className={styles.group}>
+      <button type="button" className={styles.mark} aria-label="Do lewej" onClick={() => onShape({ align: 'left' })}>
+        ⇤
+      </button>
+      <button type="button" className={styles.mark} aria-label="Do środka" onClick={() => onShape({ align: 'center' })}>
+        ⇼
+      </button>
+      <button type="button" className={styles.mark} aria-label="Do prawej" onClick={() => onShape({ align: 'right' })}>
+        ⇥
+      </button>
+    </span>
+  );
+
+  const pictureField = (
+    <label className={styles.pictureButton}>
+      Wstaw obraz
+      <input
+        type="file"
+        accept="image/*"
+        multiple
+        className={styles.file}
+        aria-label="Wstaw obraz"
+        data-testid="insert-picture"
+        onChange={(event) => {
+          const files = Array.from(event.target.files ?? []);
+          if (files.length > 0) onPictures(files);
+          event.target.value = '';
+        }}
+      />
+    </label>
+  );
+
+  /** Kształt akapitu i znaki śródliniowe — po to sięga się w prawie każdym akapicie. */
+  const essentials = (
+    <>
       <select
         className={styles.pick}
         aria-label="Układ akapitu"
@@ -959,61 +1048,41 @@ function Toolbar({
           <s>S</s>
         </button>
       </span>
+    </>
+  );
 
-      <span className={styles.group} role="group" aria-label="Kolor tekstu">
-        {WORKSPACE_TEXT_COLORS.map((color) => (
+  return (
+    <div className={styles.toolbar} role="toolbar" aria-label="Formatowanie dokumentu" data-testid="toolbar">
+      {phone ? (
+        <>
+          {essentials}
+          {pictureField}
           <button
-            key={color}
             type="button"
-            className={styles.swatch}
-            style={{ background: color }}
-            aria-label={`Kolor tekstu ${color}`}
-            onClick={() => onColor('color', color)}
-          />
-        ))}
-      </span>
-
-      <span className={styles.group} role="group" aria-label="Zakreślenie">
-        {WORKSPACE_HIGHLIGHT_COLORS.map((color) => (
-          <button
-            key={color}
-            type="button"
-            className={styles.swatch}
-            style={{ background: color }}
-            aria-label={`Zakreślenie ${color}`}
-            onClick={() => onColor('background-color', color)}
-          />
-        ))}
-      </span>
-
-      <span className={styles.group}>
-        <button type="button" className={styles.mark} aria-label="Do lewej" onClick={() => onShape({ align: 'left' })}>
-          ⇤
-        </button>
-        <button type="button" className={styles.mark} aria-label="Do środka" onClick={() => onShape({ align: 'center' })}>
-          ⇼
-        </button>
-        <button type="button" className={styles.mark} aria-label="Do prawej" onClick={() => onShape({ align: 'right' })}>
-          ⇥
-        </button>
-      </span>
-
-      <label className={styles.pictureButton}>
-        Wstaw obraz
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          className={styles.file}
-          aria-label="Wstaw obraz"
-          data-testid="insert-picture"
-          onChange={(event) => {
-            const files = Array.from(event.target.files ?? []);
-            if (files.length > 0) onPictures(files);
-            event.target.value = '';
-          }}
-        />
-      </label>
+            className={styles.more}
+            aria-expanded={formatOpen}
+            onClick={() => setFormatOpen((open) => !open)}
+            data-testid="toolbar-more"
+          >
+            {formatOpen ? 'Zwiń formatowanie' : 'Czcionka i kolory'}
+          </button>
+          {formatOpen && (
+            <div className={styles.format} data-testid="toolbar-format">
+              {fontFields}
+              {colorFields}
+              {alignField}
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {fontFields}
+          {essentials}
+          {colorFields}
+          {alignField}
+          {pictureField}
+        </>
+      )}
 
       {uploading > 0 && <span className={styles.uploading}>Wysyłanie obrazu…</span>}
     </div>

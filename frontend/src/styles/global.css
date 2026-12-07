@@ -71,15 +71,18 @@ button {
 
 /*
  * Telefon: inne proporcje interfejsu. Górny pasek jest odrobinę wyższy (mieści
- * tytuł aplikacji), lewego launcher-a nie ma wcale, a dół to pasek aplikacji, pod
- * którym liczy się jeszcze safe area. JS (windowStore, grid.ts) czyta te same
- * liczby ze stałych w shell/grid.ts — wartości muszą się zgadzać.
+ * tytuł aplikacji), ale znika, kiedy człowiek jest w aplikacji (`shell/chrome.ts`);
+ * lewego launcher-a nie ma wcale, a dolnego paska też nie ma — każdy pasek to pas
+ * ekranu, którego na telefonie nie ma skąd wziąć. Zero poniżej znaczy „nic nie
+ * rezerwujemy”, ale `safe area` (notch, pasek gestów) nadal się liczy: wszystkie
+ * miejsca czytają `calc(var(--dock-band) + env(safe-area-inset-bottom, 0px))`.
+ * JS (windowStore, grid.ts) czyta te same liczby ze stałych w shell/grid.ts.
  */
 @media (max-width: 760px) {
   :root {
     --topbar-h: 40px;
     --launcher-w: 0px;
-    --dock-band: 64px;
+    --dock-band: 0px;
   }
 
   body {

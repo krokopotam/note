@@ -8,6 +8,7 @@ import { Dock } from './Dock';
 import { Launcher } from './Launcher';
 import { TopBar } from './TopBar';
 import { startBadgePoll } from './badgeStore';
+import { useTopBarShown } from './chrome';
 import { useDrawer } from './drawerStore';
 import { useDesktop } from './desktopStore';
 import { WindowFrame } from './WindowFrame';
@@ -34,6 +35,8 @@ export function Shell() {
   const focusedKey = useWindows((state) => state.focusedKey);
   const phone = usePhone();
   const drawerOpen = useDrawer((state) => state.open);
+  // Na telefonie pasek górny ustępuje miejsca aplikacji — patrz `chrome.ts`.
+  const topBar = useTopBarShown();
 
   useEffect(() => {
     void boot();
@@ -62,7 +65,9 @@ export function Shell() {
   if (authStatus === 'anonymous') return <LoginScreen />;
 
   // Na telefonie widać tylko ta aplikacja, która jest na wierzchu — reszta żyje
-  // za paskiem na dole, tak jak w tle trzyma się aplikację na prawdziwym telefonie.
+  // w tle, tak jak na prawdziwym telefonie, i wraca kliknięciem w swoją ikonę.
+  // Żadna belka nie zabiera jej miejsca: dolnego paska tu nie ma, a górny schodzi
+  // z ekranu razem z pulpitem (`chrome.ts`).
   const visible = phone ? windows.filter((win) => win.key === focusedKey) : windows;
 
   return (
@@ -73,7 +78,7 @@ export function Shell() {
         <WindowFrame key={win.key} win={win} focused={win.key === focusedKey} />
       ))}
 
-      <TopBar />
+      {topBar && <TopBar />}
       <Launcher />
       <Dock />
       <ContextMenu />

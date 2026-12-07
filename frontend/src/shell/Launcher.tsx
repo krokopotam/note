@@ -14,7 +14,7 @@ import styles from './Launcher.module.css';
  * every installed application (`AppDrawer`).
  *
  * On a phone the bar is gone — there is no horizontal room to spare — and the
- * overlay is reached from the bottom bar instead.
+ * overlay is reached from the desktop, under its icons („Wszystkie aplikacje").
  */
 export function Launcher() {
   const favorites = useDesktop((state) => state.favorites.launcher);

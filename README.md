@@ -1,6 +1,7 @@
 # note
 
-Pulpit w przeglądarce — i wersja na telefon (jedna aplikacja na ekranie, pasek na dole):
+Pulpit w przeglądarce — i wersja na telefon (jedna aplikacja na ekranie, bez żadnej belki, która
+zabierałaby jej miejsce):
 okna, dock, launcher, kalkulator, notatnik z zakładkami, karteczki,
 **workspace** — dokument pisany razem z innymi kontami, w stylu Worda (czcionka, wielkość,
 pogrubienie, podkreślenie, skreślenie, kolory, nagłówki, listy, wyrównanie, obrazy), z czatem
@@ -71,10 +72,13 @@ rozkładu kodu:
 - **ikony w kolejności czytania** — zapisane pozycje opisują pulpit kilka razy szerszy niż telefon,
   więc na telefonie są przepływowe (te same ikony, ten sam porządek, przeciąganie wyłączone,
   jedno tapnięcie otwiera);
-- **aplikacja na cały ekran** — na wierzchu jest tylko ta otwarta, pozostałe czekają w tle
-  (kropka na pasku), w nagłówku zamiast trzech kółek: „Wróć do pulpitu" i „Zamknij";
-- **pasek na dole**: Pulpit, ulubione aplikacje i „Wszystkie" (szuflada z listą wszystkiego, ta
-  sama co w launcherze); launchera po lewej nie ma w ogóle;
+- **aplikacja na cały ekran** — na wierzchu jest tylko ta otwarta, pozostałe czekają w tle i wracają
+  tapnięciem w swoją ikonę; w nagłówku zamiast trzech kółek: „Wróć do pulpitu" i „Zamknij";
+- **żadnej belki, która nie jest aplikacją** — launchera po lewej nie ma w ogóle, paska na dole też
+  nie ma (zabierał ~60 px ekranu, a wszystko, co dawał, jest gdzie indziej: wyjście z aplikacji to
+  strzałka w jej własnym nagłówku, wejście do niej — ikona na pulpicie albo „Wszystkie aplikacje"
+  pod ikonami), a **górny pasek znika, kiedy jesteś w aplikacji** (`shell/chrome.ts`): zostaje na
+  pulpicie, razem z nazwą konta i „Wyloguj";
 - **pulpit ma wiersz działań** („Nowa notatka", „Nowa karteczka", „Nowy folder", „Wszystkie
   aplikacje"), bo prawy przycisk myszy na telefonie nie istnieje;
 - wysokość liczona w `dvh` (pasek adresu przeglądarki), `viewport-fit=cover` + `env(safe-area-inset-*)`,
@@ -318,7 +322,14 @@ nie zasłania zdania, nad którym się siedzi. Który widok jest na ekranie, mó
 a tego drugiego po prostu nie ma (`hidden`) — ale **zostaje w drzewie**, więc ukryty wątek nadal pyta
 o nowiny i **zakładka „Czat" świeci licznikiem**, kiedy ktoś napisze w środku twojego zdania; wejście
 w czat gasi licznik. „Dokumenty" w tym samym pasku otwiera listę, więc z rozmowy da się wziąć inny
-dokument. Na szerokim oknie nic nie zastępuje kolumny: przycisk „Czat" dalej ją zsuwa i rozsuwa, a
+dokument.
+
+**Pasek formatowania chowa na telefonie to, po co nie sięga się przy każdym wpisie.** Przycisk
+**„Czcionka i kolory"** (`aria-expanded`, `data-testid="toolbar-more"`) rozkłada drugi wiersz z krojem,
+wielkością, kolorami słów, zakreśleniem i wyrównaniem; na wierzchu zostaje kształt akapitu,
+`B I U S` i obraz. Panel nic nie zaznacza i nic nie zapisuje — to tylko decyzja, co na ekranie, więc
+kursor w zdaniu zostaje tam, gdzie był. Na szerokim oknie przycisku nie ma: wszystko stoi w jednym
+rzędzie tak jak wcześniej (`phone` wie tylko `usePhone`, arkusz o szerokości nie decyduje). Na szerokim oknie nic nie zastępuje kolumny: przycisk „Czat" dalej ją zsuwa i rozsuwa, a
 kropka przy nim mówi, że przyszła wiadomość. Nie ma dokumentu w ogóle — ekran pusty mówi
 `Załóż pierwszy dokument.` i daje pod nim przycisk **Nowy dokument** (jedno tapnięcie; tytuł
 nadaje serwer, potem można go zmienić w nagłówku) oraz **Dokumenty** u góry.
