@@ -113,6 +113,9 @@ beforeEach(() => {
   resetWorkspace();
   vi.clearAllMocks();
   api.list.mockResolvedValue({ items: [] });
+  // Po każdym zapisie dokłada się pusty wiersz „na zaś" — niech mock ma co oddać,
+  // kiedy test nie szykuje własnego (testy z `mockResolvedValueOnce` wygrywają).
+  api.addBlock.mockResolvedValue(block(90, { html: '', position: 90 }));
 });
 
 describe('otwieranie dokumentu', () => {
@@ -359,6 +362,47 @@ describe('podzial i laczenie akapitow', () => {
 
     await expect(useWorkspace.getState().addBlock({ afterId: 1, html: 'x' })).resolves.toBeNull();
     expect(useWorkspace.getState().error).toBe('Ten dokument jest tylko do czytania.');
+  });
+});
+
+describe('pusty wiersz po zapisie', () => {
+  it('dokłada się, kiedy zapisany dokument kończy się pełnym wierszem', async () => {
+    api.doc.mockResolvedValue(doc({ blocks: [block(1, { html: 'raz' })] }));
+    await useWorkspace.getState().open(1);
+
+    api.saveBlocks.mockResolvedValue({ blocks: [block(1, { html: 'raz dwa' })] });
+    api.addBlock.mockResolvedValue(block(2, { html: '', position: 2 }));
+
+    useWorkspace.getState().editBlock(1, 'raz dwa');
+    await useWorkspace.getState().flush();
+
+    expect(api.addBlock).toHaveBeenCalledWith(1, { after: 1, html: '', style: 'p' });
+    expect(useWorkspace.getState().blocks.map((item) => item.id)).toEqual([1, 2]);
+  });
+
+  it('nie prosi o nic, kiedy dokument kończy się już pustym wierszem', async () => {
+    api.doc.mockResolvedValue(doc({ blocks: [block(1, { html: 'raz' }), block(2, { html: '' })] }));
+    await useWorkspace.getState().open(1);
+
+    api.saveBlocks.mockResolvedValue({ blocks: [block(1, { html: 'raz dwa' })] });
+
+    useWorkspace.getState().editBlock(1, 'raz dwa');
+    await useWorkspace.getState().flush();
+
+    expect(api.addBlock).not.toHaveBeenCalled();
+  });
+
+  it('nie dokłada wiersza, kiedy człowiek łączy dwa wiersze w górę', async () => {
+    api.doc.mockResolvedValue(doc({ blocks: [block(1), block(2)] }));
+    await useWorkspace.getState().open(1);
+
+    api.saveBlocks.mockResolvedValue({ blocks: [] });
+    api.removeBlock.mockResolvedValue(undefined);
+
+    await useWorkspace.getState().joinWithPrevious(2, 1, 'razdwa');
+
+    expect(api.addBlock).not.toHaveBeenCalled();
+    expect(useWorkspace.getState().blocks.map((item) => item.id)).toEqual([1]);
   });
 });
 

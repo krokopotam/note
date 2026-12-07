@@ -328,11 +328,15 @@ więc nie da się go zaznaczyć ani skasować; lista ma swoje punkty i znaku nie
 jeden kolor w całej aplikacji — `--link` w `frontend/src/styles/global.css` — bo granat, którego chce
 przeglądarka, na ciemnej kartce był niewidoczny.
 
-**Wiersz do pisania dorasta sam.** Wklejenie, które skończyło dokument, i obraz wrzucony na jego koniec
-dostają pod spodem **pusty akapit z kursorem** — obraz kursora nie przyjmuje, a pełny akapit nie
-przyjmie następnego wsadu, więc bez tego każdy kolejny link kosztowałoby Enter. Wklejone w środek
-dokumentu nie dorzuca niczego (pod spodem i tak są wiersze), a dokument, z którego usunięto ostatni
-akapit, dostaje jeden nowy — inaczej nie ma w nim gdzie kliknąć.
+**Dokument nigdy nie kończy się pełnym wierszem.** Pod ostatnim akapitem jest pusty wiersz, w który
+można wejść i pisać dalej — pojawia się **po każdym zapisie** (czyli także wtedy, kiedy wpiszesz tekst
+i po prostu wyjdziesz z linii bez Enter), po wklejeniu kończącym dokument i po obrazie wrzuconym na
+jego koniec (tu dodatkowo skacze w niego kursor, ale tylko gdy wiersz przed wklejeniem był pusty —
+w środek zdania kursora nie wynosimy). Obraz kursora nie przyjmuje w ogóle, a pełny akapit nie
+przyjmie następnego wiersza, więc bez tej reguły każdy wpis kosztowałoby Enter. Wklejone w środek
+dokumentu nie dorzuca niczego, a `Backspace` na początku linii i `×` nie są powodem do dorzucania —
+tam wiersz się **zabiera**, nie o niego prosi. Dokument, z którego usunięto ostatni akapit, dostaje
+jeden nowy — inaczej nie ma w nim gdzie kliknąć.
 
 **Obrazy** idą dokładnie tą samą ścieżką co w czacie: `frontend/src/shared/pictures.ts` zmniejsza
 do 1600 px i zamienia na JPEG w przeglądarce (kilkaset kB zamiast kilku MB), surowe bajty lecą na

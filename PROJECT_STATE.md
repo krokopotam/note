@@ -25,7 +25,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
 | Workspace na telefonie: `Dokument` / `Czat` jako osobne zakładki + licznik przy wiadomości | gotowy, **wdrożony 2026-12-04**, sprawdzony w Chromium 390×844 na produkcji |
 | Adres wklejony do akapitu zostaje linkiem — każdą drogą schowka (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-07** |
-| Pusty wiersz pod wklejoną treścią i pod obrazem na końcu dokumentu — nie trzeba naciskać Enter | gotowy, **wdrożony 2026-12-07** |
+| Pusty wiersz na końcu dokumentu zawsze: po wpisaniu tekstu (także po wyjściu z linii bez Enter), po wklejeniu, po obrazie | gotowy, **wdrożony 2026-12-07** (drugi raz tego samego dnia) |
 | Wpisy dokumentu rozdzielone nitką i oznaczone `›` przy lewym marginesie; odnośnik w jednym kolorze (`--link`) w dokumencie i w czacie | gotowy, **wdrożony 2026-12-07** |
 | Pusty ekran dokumentu na telefonie: `Nowy dokument` + `Dokumenty` w zasięgu palca | gotowy, sprawdzony w Chromium (usuwanie ostatniego dokumentu z UI) |
 | Edytor akapitowy: czcionka, wielkość, B/I/U/S, kolory, nagłówki, listy, wyrównanie, obrazy | gotowy, testy na DOM (jsdom) |
@@ -42,7 +42,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1351 przechodzi (backend 285, frontend 1066). `npm run lint` → czysto.
+Testy: `npm test` → 1355 przechodzi (backend 285, frontend 1070). `npm run lint` → czysto.
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na
@@ -720,6 +720,26 @@ dostaje drugiego znaku. **Nie** robione na koncie produkcyjnym (backend bez zmia
 jest tym samym kodem, który przechodzi testy backendu) — jeśli coś na żywym dokumencie będzie
 nieczytelne, korekta jest w `WorkspaceApp.module.css` (`--link`, `content`, `border-top`).
 
+## Wdrożone 2026-12-07, drugi raz: pusty wiersz po wpisaniu tekstu
+
+Zgłoszenie po pierwszym wdrożeniu: „wpisałem w nowej linii jakiś tekst i po prostu wyszedłem z tej
+linii nie naciskając Enter — niestety nie utworzył się nowy pusty wpis". Słusznie: pusty wiersz
+dorastał tylko po **wklejeniu** i po **obrazie**, a samo pisanie nie było dla nikogo powodem, żeby o
+niego poprosić.
+
+Reguła przestawiona z „przy okazji wklejenia" na **każdy zapis**: `flush()` (klapa 500 ms, ta sama,
+która wysyła akapit na serwer) na końcu woła `ensureLastBlock()`. Jedno miejsce przykręca regułę do
+pisania z klawiatury, do wyjścia z akapitu (`blur` też zapisuje) i do paska narzędzi naraz; nie ma
+cienia szansy, że któraś ścieżka zapisze pełny wiersz na końcu dokumentu i o nim zapomni.
+`joinWithPrevious` dostaje `flush({ keepTrailingRow: false })` — `Backspace` na początku linii to
+człowiek, który wiersz **zabiera**, więc pusty nie może mu wracać pod palce w tej samej sekundzie.
+Usunięcie wiersza (`×`) podobnie: nic nie dorzuca, pusty wróci przy najbliższym zapisie.
+
+Testy: 1070 na froncie (nowe cztery: zapis dokłada wiersz / dokument kończący się pustym nie pyta o
+nic / łączenie w górę nic nie dokłada / „wpisałem i wyszedłem bez Enter" na oknie dokumentu).
+Zamknięte mutacjami: usunięcie `ensureLastBlock()` z `flush` ubija dwa z nich, przywrócenie
+`flush()` w `joinWithPrevious` — trzy.
+
 ## Znane ograniczenia / następne kroki
 
 - Wybrane sterowanie bilarda pamięta **przeglądarka**, nie konto: na innym telefonie trzeba je
@@ -948,12 +968,21 @@ jacyś ludzie** i który da się zsunąć.
   Kolor odnośnika jest jeden w całej aplikacji: `--link` w `styles/global.css` (granat, jakiego chce
   przeglądarka, na ciemnej kartce był po prostu niewidoczny), z jaśniejszym `--link-on` na
   podświetleniu.
-- **Wiersz do pisania dorasta sam.** Wklejenie, które skończyło dokument, oraz obraz wrzucony na jego
-  koniec dostają pod spodem pusty akapit i kursor w nim (`workspaceStore.ensureLastBlock`,
-  `WorkspaceApp.keepWritingUnder`): obraz nie przyjmuje kursora, a pełny akapit nie przyjmie
-  następnego wsadu, więc bez tego każdy kolejny link kosztowałoby naciśnięcie Enter. Reguła pilnuje
-  **końca** dokumentu — wklejone w środek nie dorzuca niczego, bo pod spodem już są wiersze do
-  pisania. `ensureLastBlock` liczy `pending` jako tekst akapitu, bo wklejony adres jest u piszącego w
-  tej samej sekundzie, w której serwer jeszcze o nim nie wie. Kiedy ostatni wiersz zostanie usunięty,
-  okno prosi o jeden nowy (strażnik w `ref`, żeby nie prosić dwa razy, zanim nadejdzie odpowiedź) —
-  dokument bez ani jednego akapitu nie ma gdzie kliknąć.
+- **Dokument nigdy nie kończy się pełnym wierszem.** Pełny akapit nie przyjmie następnego wpisu, a
+  obraz nie przyjmuje kursora w ogóle, więc pod ostatnim wierszem zawsze jest pusty, w który można
+  wejść. Pilnuje tego `workspaceStore.ensureLastBlock` (idempotentne: gdy dokument kończy się pustym
+  akapitem, nie pyta o nic), a wołane jest z trzech miejsc:
+  - **po każdym zapisie** (`flush`, klapa 500 ms) — czyli także wtedy, kiedy człowiek wpisze tekst i
+    po prostu wyjdzie z linii; to było drugie zgłoszenie po wdrożeniu: „wpisałem coś w nowej linii,
+    wyszedłem bez Enter i nie ma w co kliknąć". Zapis jest jedynym momentem, w którym okno wie,
+    czym dokument naprawdę się kończy, więc jedno miejsce przykręca regułę do pisania,
+    do wyjścia z akapitu (`blur` też zapisuje) i do paska narzędzi naraz,
+  - **po wklejeniu i po obrazie** (`WorkspaceApp.keepWritingUnder`) — tu kursor skacze do nowego
+    wiersza, ale tylko gdy wiersz przed wklejeniem był pusty; w środek zdania wynosimy go nie wolno,
+  - **gdy dokument nie ma ani jednego akapitu** (skasowano ostatni) — okno prosi o jeden,
+    strażnik w `ref` pilnuje, żeby nie prosić dwa razy, zanim nadejdzie odpowiedź.
+  Świadomie **bez** dorzucania wiersza przy `joinWithPrevious` (`Backspace` na początku linii) i przy
+  usuwaniu wiersza: tam człowiek wiersz **zabiera**, a nie prosi o nowy — wróci sam przy następnym
+  zapisie, jeśli będzie potrzebny. Reguła pilnuje **końca** dokumentu: wklejone w środek nie dorzuca
+  niczego. `ensureLastBlock` liczy `pending` jako tekst akapitu, bo wklejony adres jest u piszącego w
+  tej samej sekundzie, w której serwer jeszcze o nim nie wie.

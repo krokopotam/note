@@ -206,6 +206,9 @@ beforeEach(() => {
   api.changes.mockResolvedValue(page());
   api.saveBlocks.mockResolvedValue({ blocks: [] });
   api.removeBlock.mockResolvedValue(undefined);
+  // Po każdym zapisie dorasta pusty wiersz „na zaś" — niech mock ma co oddać,
+  // kiedy test nie szykuje własnego (testy z `mockResolvedValueOnce` wygrywają).
+  api.addBlock.mockResolvedValue(block(90, { html: '', position: 90 }));
 });
 
 afterEach(() => {
@@ -931,6 +934,26 @@ describe('klawisze, ktore przebudowuja dokument', () => {
 });
 
 describe('wiersz, ktory dorasta sam', () => {
+  it('grows the next row under a line that was typed and left without Enter', async () => {
+    api.addBlock.mockResolvedValue(block(3, { html: '', position: 3 }));
+    renderWindow();
+
+    const last = await screen.findByTestId('block-2');
+    vi.useFakeTimers();
+
+    last.innerHTML = 'wpis bez entera';
+    fireEvent.input(last);
+    fireEvent.blur(last);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    vi.useRealTimers();
+
+    expect(api.saveBlocks).toHaveBeenCalledWith(1, [{ id: 2, html: 'wpis bez entera' }]);
+    // Nie było Entera — a mimo to jest w co kliknąć pod spodem.
+    expect(api.addBlock).toHaveBeenCalledWith(1, { after: 2, html: '', style: 'p' });
+    expect(screen.getByTestId('block-3')).toBeInTheDocument();
+  });
+
   it('gives back a row to write in when the last one was thrown away', async () => {
     api.doc.mockResolvedValue(doc({ blocks: [block(1, { html: 'jedyny' })] }));
     api.addBlock.mockResolvedValue(block(5, { html: '', position: 2 }));

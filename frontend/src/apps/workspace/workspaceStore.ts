@@ -109,7 +109,11 @@ interface WorkspaceStore {
   addImageBlock: (attachmentId: number, afterId: number | null) => Promise<WorkspaceBlock | null>;
   uploadImage: (file: File, afterId: number | null) => Promise<WorkspaceBlock | null>;
 
-  flush: () => Promise<void>;
+  /**
+   * Send the paragraphs that changed. `keepTrailingRow` (default) also asks for
+   * the empty paragraph under the last one; joining rows upwards switches it off.
+   */
+  flush: (options?: { keepTrailingRow?: boolean }) => Promise<void>;
   poll: () => Promise<void>;
 }
 
@@ -389,9 +393,12 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   /**
    * The row under the last one, whenever the last one has words in it.
    *
-   * A picture is the only paragraph nobody types into, and a pasted address fills
-   * the row it lands in — so neither may be the end of a document: the next thing
-   * pasted needs somewhere to go, and only an empty paragraph is that place.
+   * A document that ends on a full row has no place for the next entry: a picture
+   * takes no caret and a filled paragraph is already taken, so leaving a line
+   * without `Enter` would leave the person with nothing to click into. Idempotent
+   * by construction — a document that already ends with an empty paragraph asks
+   * for nothing, which is what makes it safe to call after every save.
+   *
    * `pending` counts as the text of a paragraph, because the letters typed a
    * second ago are what the person sees, not what the server stored yet.
    */
@@ -445,7 +452,9 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     });
 
     try {
-      await get().flush();
+      // Łączenie w górę to człowiek, który wiersz **zabiera**, a nie prosi o nowy —
+      // pusty wiersz wróci sam przy następnym zapisie, jeśli będzie potrzebny.
+      await get().flush({ keepTrailingRow: false });
       await workspaceApi.removeBlock(activeId, id);
       set({
         blocks: get().blocks.filter((block) => block.id !== id),
@@ -511,7 +520,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
    * stays pending and goes with the next one, so nothing typed during a save is
    * ever lost or double-sent.
    */
-  flush: async () => {
+  flush: async ({ keepTrailingRow = true } = {}) => {
     const { activeId, pending, pendingShape } = get();
     if (activeId === null) return;
 
@@ -543,6 +552,11 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       set({ blocks: sortBlocks([...byId.values()]), pending: rest, pendingShape: restShape, saving: false });
       // Somebody kept typing while we were sending: it goes now, not in an hour.
       if (Object.keys(rest).length > 0 || Object.keys(restShape).length > 0) schedulePush(get);
+      // Saving is the one moment where the window knows what the document really
+      // ends with, so this is where the empty row under the last one is asked for:
+      // it covers typing, leaving a paragraph (blur commits too) and the toolbar —
+      // without anybody having to press Enter for the next entry.
+      if (keepTrailingRow) await get().ensureLastBlock();
     } catch (error) {
       set({ saving: false, error: describe(error) });
     }
