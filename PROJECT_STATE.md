@@ -1142,3 +1142,51 @@ Testy nowe/przepisane (telefon): paska nie ma wcale, a pod kropkami jest wszystk
 nazwie dokumentu i liście zaproszonych; kolorowanie ze rozłożonego paska wysyła `foreColor`; „Zwiń"
 zabiera pasek i zostawia dokument; dokument do czytania nie dostaje kropek w ogóle; szerokie okno nie
 ma kropek i pokazuje wszystko po staremu.
+
+## Decyzje (poprawka: jedne kropki, nie dwa; usuwanie dokumentu pyta)
+
+Zgłoszenie po piątym wdrożeniu: „dodałeś nowe 3 kropeczki niepotrzebnie — już istnieją 3 kropeczki,
+gdzie jest »usuń dokument«, tam przenieś to, co zrobiłeś. Przy usuwaniu dokumentu ma być pytanie,
+czy na pewno chcesz usunąć dokument".
+
+- **Drugie kropki były błędem, nie oszczędnością.** Poziome (formatowanie) stały obok pionowych
+  (`RowMenu`, „Usuń dokument") w tym samym nagłówku: dwa przyciski o tym samym kształcie i różnym
+  znaczeniu to na 390 px rzecz do odgadywania, a nie miejsce odzyskane. `formatToggle` i
+  `OverflowIcon` wyleciały; `RowMenu` dokumentu dostaje `documentActions` i na telefonie ma dodatkowo
+  wpis **„Formatowanie tekstu"**, który rozkłada pasek. Wpis zmienia się w **„Zwiń formatowanie"**, kiedy
+  pasek wisi — menu mówi prawdę o stanie, którego dotyczy.
+- **Wpis tylko na telefonie.** Na szerokim oknie pasek wsiada na swoje miejsce na stałe, więc wpis
+  o niego byłby martwy (klikalny i bez efektu) — `editable && narrow`, nie samo `editable`.
+- **Menu jest dla każdego, kto może pisać.** Wcześniej `RowMenu` w nagłówku rysował się wyłącznie dla
+  właściciela; razem z formatowaniem pod kropkami redaktor straciłby dostęp do paska razem z prawem do
+  usunięcia. `RowMenu` sam znika, gdy lista jest pusta, więc dokument do czytania prowadzony przez
+  kogoś innego dalej nie ma kropek wcale.
+- **Usunięcie pyta.** Jedno tapnięcie w kropki nie może kasować dokumentu, którego nie da się
+  przywrócić. Panel `role="dialog"` (`remove-confirm`) z **nazwą dokumentu** i zdaniem, że znikają też
+  obrazy i rozmowa, odpowiedzi „Tak, usuń dokument" / „Zostaw". Świadomie **nie** `window.confirm`:
+  natywny dialog nie pokaże nazwy tego, co się kasuje, a w „OK" klika się bez czytania — poza tym w
+  tym projekcie nie ma go nigdzie indziej i nie pojawiałby się pierwszy raz przy najbardziej niszczącym
+  kliknięciu. `removeForGood()` zamyka pytanie i pasek **przed** `removeActive()`, żeby panel nie
+  został nad dokumentem, którego już nie ma.
+- **Stan paska nadal w `WorkspaceApp`** (`formatOpen`), bo wywołanie siedzi w menu, a pasek pod
+  nagłówkiem — zmiana tylko taka, że `RowMenu` zamyka się po wyborze wpisu, więc pasek pojawia się pod
+  już zamkniętym menu.
+
+## Wdrożone 2026-12-07, szósty raz: formatowanie pod istniejacymi kropkami + pytanie o usuniecie
+
+`4c38005`, deprecjonuje poprzedni akapit o poziomym `⋯` (ten przycisk nie istnieje). Znowu **wyłącznie
+`frontend/**`**, zero migracji. Testy 289 backend + **1087** frontend, lint czysto, `./deploy/push.sh`
+→ `install.sh` staje na porcie 8120 → `sudo systemctl restart note.wincyj.pl` → `active`,
+`/api/health` → `{"status":"ok"}`, `/api/workspaces` bez ciasteczka → 401.
+
+Produkcja podaje `assets/index-BvvPuKiD.js` + `assets/index-Do4VvgvT.css` (te same hash lokalnie i
+przez `curl`). W JS są „Formatowanie tekstu", „Zwiń formatowanie", `remove-confirm` i „Tak, usuń
+dokument", a **nie ma `toolbar-more` ani napisu „Czcionka i kolory"** — drugiego przycisku kropek już
+w aplikacji nie ma.
+
+Testy nowe/przepisane: telefon — paska nie ma, pod kropkami jest wszystko i w nagłówku jest **dokładnie
+jedne** kropki, nazwa oraz lista zaproszonych widoczne od razu, kolorowanie z rozłożonego paska
+(`foreColor`), zwijanie obiema drogami (`toolbar-close` i „Zwiń formatowanie"), brak kropek dla
+dokumentu do czytania; szerokie okno — pasek wisi, a w menu nie ma martwego wpisu; usuwanie — pyta i
+kasuje dopiero po „Tak, usuń dokument" (`DELETE /api/workspaces/1`), „Zostaw" nie kasuje nic, redaktor
+nie ma wpisu o usunięciu.
