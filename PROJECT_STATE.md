@@ -1285,3 +1285,82 @@ Produkcja podaje `assets/index-C4Syg1T5.css` + `assets/index-DRUt1m2h.js` — te
 `curl`. W arkuszu na żywie: `._rowMenu_…{position:absolute;right:2px;top:0;bottom:0;display:flex;
 align-items:center}`, a `translateY(-50%)` nie ma w pliku **ani jednego** wystąpienia. Tym arkuszem
 zrobiłem ostatni przebieg w Chromium — menu pod kropkami, lista bez przyrostu przewijania.
+
+## Decyzje (Tłumacz: tylko najważniejsze opcje na wierzchu, reszta pod kropkami)
+
+Zgłoszenie: „zoptymalizuj przestrzeń dla aplikacji tłumacza, zostaw tylko najważniejsze opcje, a resztę
+ukryj pod trzema kropeczkami".
+
+- **`RowMenu`, nie własny przycisk „więcej".** Kropki są w tym projekcie jednym gestem od ośmiu aplikacji;
+  drugi rodzaj „chowania" (rozwijany pasek, koło guzików) uczylałby od nowa tego, co człowiek już zna.
+  Zgodnie z lekcją z dokumentu — **jedne kropki na jeden przedmiot**: pasek ma swoje („Ustawienia
+  tłumacza"), lewe pole swoje („Czynności tekstu źródłowego"), bo to inne rzeczy, więc i menu inne.
+- **Co zostało na szkle:** para języków z zamianą, model z kroplą jego zdrowia, zdjęcie i aparat (po to
+  to okno istnieje), kopiowanie wyniku i „Tłumacz". **Pod kropkami paska:** kontekst, para domyślna
+  (zapis i przywrócenie), auto-przewijanie wyniku. **Pod kropkami lewego pola:** wklejenie ze schowka,
+  kopiowanie źródła, auto-tłumaczenie po odczycie zdjęcia, wyczyszczenie pól (`danger`, bo nie ma cofnięcia).
+- **Stan przełącznika jest w etykiecie wpisu** („Auto-przewijanie wyniku: włączone"), nie w `aria-pressed`
+  guzika, którego nie ma — inaczej sprawdzenie, co stoi, wymagałoby otwarcia menu. Wpis, który nic by nie
+  zmienił (kontekst, którego wiersz już wisi na ekranie), **nie wchodzi do menu** — martwy wpis byłby
+  gorszy niż jego brak.
+- **Wiersz kontekstu istnieje, tylko gdy coś znaczy:** `contextOpen || context.trim() !== ''`. Pole
+  pustego, opcjonalnego hinta nie może kosztować rzędu przy każdym otwarciu okna. `onFocus` na tym polu
+  nie jest ozdobą: bez niego skasowanie ostatniej litery zabrałoby pole sprzed kursora w połowie pisania,
+  a `✕` obok pola czyści **i** chowa (inaczej „ukryj" byłoby kłamstwem, bo treść nadal by leciała do modelu).
+- **Na telefonie model schodzi z paska do tych samych kropek.** Para + zamiana + model + kropki nie mieszczą
+  się w 390 px (mierzone w Chromium), a flex-line łamie przed kurczeniem selektorów — pasek miał dwa rzędy.
+  Czwarta kontrolka kupowała swój rząd rzędem tekstu, więc na wąskim oknie zostaje para, zdjęcie i „Tłumacz",
+  a lista modeli wchodzi do menu z tym, co na szerokim oknie mówi kropla: `s2 — dostępny`, `s1 — brak
+  odpowiedzi`, `Model domyślny serwisu`, z `✓` na tym, który jest wybrany. Na szerokim oknie selektor zostaje:
+  tam jest miejsce, a kolor kropli widać bez klikania.
+- **Liczniki znaków pojechały do rzędów narzędzi** (źródło przy zdjęciach, wynik przy „Tłumaczu"). Osobny
+  pasek na dole pola mówił to samo i zabierał linijkę tekstu obu panelom naraz.
+- **Szerokość minimalna okna (280 px) nie może dać poziomego paska.** Trzy rzeczy: `min-width: 0` na
+  `textarea` (ma własną szerokość z `cols` i nie chciała zmieścić się w kolumnie), licznik, który kurczy się
+  do zera z wielokropkiem, i `flex-wrap` w rzędzie narzędzi — w oknie 280 px rząd przechodzi na dwie linie
+  zamiast wypychać „Tłumacza" za krawędź (przedtem właśnie tak było: ~36 px poza oknem).
+  **Pokusa, której nie uległem:** licznik chować „gdy wąsko" chciałem zrobić przez `container-type` na
+  panelu. To dokładnie ta sama pułapka co `transform` na otoczce kropek — `container-type` (jak `contain`,
+  `filter`, `will-change`) robi z przodka blok zawierający dla `position: fixed` i menu `RowMenu` siadłoby
+  na panelu, nie na ekranie. Zamiast tego `flex-wrap`, który niczego nie więzi.
+- **Kropki na dotyku muszą mieć rozmiar kciuka.** `RowMenu.dots` to 26x24 i po tej zmianie jest jedyną
+  drogą do wklejenia, kasowania i przełączników, więc w `@media (max-width: 760px)` dostają 38x38
+  selektorem `.app.narrow .bar > button` — dwoma klasami, bo `.dots` współdzielonego modułu ma
+  specyficzność niższą i wygrywamy niezależnie od kolejności arkuszy w buildzie (o tym, że kolejność
+  bywa zaskoczeniem, przekonałem się przy `translateY(-50%)`).
+
+## Wdrożone 2026-12-07, dziewiąty raz: Tłumacz pod kropkami (`910a508`)
+
+**Wyłącznie `frontend/**`** (plus akapit w README), zero migracji, zero zmian w API — sklepowe końcówki
+`/api/translator/*` i `translator_settings` są nietknięte, więc kopia bazy nie była potrzebna.
+Testy 296 backend + 1101 frontend, lint czysto, `./deploy/push.sh` → `install.sh` staje na porcie 8120 →
+`sudo systemctl restart note.wincyj.pl` → `active`, `/api/health` → `{"status":"ok"}`.
+
+Produkcja podaje `assets/index-n2pACuDs.js` + `assets/index-DGDmNofQ.css` — te same hash lokalnie i przez
+`curl`. W JS na żywo są „Ustawienia tłumacza", „Czynności tekstu źródłowego", „Model domyślny serwisu",
+„Wyczyść i ukryj kontekst", a **nie ma** „⭐ Domyślne", „↩️ Przywróć" ani „Blokuj auto-przewijanie wyniku".
+W arkuszu na żywie jest `._app…_narrow… ._bar…>button{min-width:38px;height:38px}`, a klasy `.iconOn`
+i `.count` (martwe po tej zmianie) zniknęły. Chromium na `https://note.wincyj.pl/`: 200, brak błędów
+konsoli poza jednym oczekiwanym 401: `/api/auth/me` przed logowaniem.
+
+Pomiary w Chromium (arkusz z builda, ten sam markup co React):
+
+| | przed | po |
+|---|---|---|
+| pasek, okno 960×640 | 49 px (dwa rzędy) | **43 px (jeden rząd)** |
+| rząd narzędzi | 43 px | **39 px** |
+| pasek, telefon 390×780 | 141 px | **51 px** |
+| oba pola tekstu, telefon | 447 px | **605 px (+35%)** |
+| przelew poziomy, okno 280 px | ~36 px | **0** |
+
+Kropki sprawdzone tak samo jak przy czacie: menu `fixed` z klasą `RowMenu` siada **dokładnie** pod
+guzikiem (lewo = prawa krawędź guzika − 180, góra = jej dół + 4, `delta 0/0`), wpis jest
+`elementFromPoint`em osiągalny (nic go nie przykrywa), a całość mieści się w ekranie 390 px.
+
+Testy nowe/przepisane: co zostaje na szkle (a czego nie da się już kliknąć: „Wklej tekst", „Kopiuj tekst",
+„Auto-tłumaczenie po odczycie zdjęcia", „Blokuj auto-przewijanie wyniku", „Wyczyść pola", „⭐ Domyślne",
+„↩️ Przywróć"), stan przełącznika w etykiecie wpisu (dwa otwarcia menu, `scrollLocked` i `ocr_auto` w sklepie),
+wklejenie ze schowka przez kropki, czyszczenie obu pól przez kropki, wiersz kontekstu tylko gdy ma treść
+(+ `toHaveFocus` po wezwaniu z menu, + „Wyczyść i ukryj kontekst" zeruje `context` i przywraca wpis do menu),
+auto-tłumaczenie po zdjęciu uszanowane po wyłączeniu, telefon (`stubViewport(420)`): selektora „Model" nie ma,
+jego lista jest w menu z dopiskiem i `✓`, a para, zdjęcie i „Tłumacz" zostają na wierzchu.
