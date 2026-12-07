@@ -418,8 +418,55 @@
   background: #10151f;
 }
 
+/*
+ * Wpis to wiersz dokumentu: znak przy lewym marginesie mówi, gdzie się zaczyna,
+ * nitka nad nim — że poprzedni już się skończył. Oba są celowo ciche (treść jest
+ * pierwsza) i jaśnieją, kiedy mysz nad wierszem staje albo gdy siedzi w nim
+ * kursor. Znak siedzi na otoczce, nie w `.block` — w pole z kursorem nie wchodzi
+ * nic, czego nie da się zaznaczyć ani skasować.
+ */
 .blockRow {
   position: relative;
+  padding-left: 16px;
+}
+
+.blockRow::before {
+  content: '›';
+  position: absolute;
+  left: 3px;
+  top: 1px;
+  color: var(--link-mark);
+  font-size: 14px;
+  line-height: 1.6;
+  pointer-events: none;
+  user-select: none;
+}
+
+.blockRow:hover::before,
+.blockRow:focus-within::before {
+  color: var(--link);
+}
+
+.page > :not(:first-child) {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.page > :not(:first-child):hover,
+.page > :not(:first-child):focus-within {
+  border-top-color: rgba(124, 192, 255, 0.4);
+}
+
+/* Lista ma własne znaki — drugi przed tym samym punktem tylko przeszkadza. */
+.bulletList .blockRow,
+.numberList .blockRow {
+  padding-left: 0;
+}
+
+.bulletList .blockRow::before,
+.numberList .blockRow::before {
+  content: none;
 }
 
 .block {
@@ -438,17 +485,21 @@
 
 /* Adres w akapicie jest odnośnikiem i ma nim wyglądać: granat, jakiego chce
    przeglądarka, znika na ciemnej kartce dokumentu. Ten sam kolor co linki w
-   czacie — jeden adres to jeden znak w całej aplikacji. */
+   czacie (`--link`) — jeden adres to jeden znak w całej aplikacji. */
 .block a,
 .block a:visited {
-  color: #a9cbff;
+  color: var(--link);
   text-decoration: underline;
+  text-decoration-thickness: 1px;
   text-underline-offset: 2px;
   cursor: pointer;
 }
 
-.block a:hover {
-  filter: brightness(1.25);
+.block a:hover,
+.block a:focus-visible {
+  color: var(--link-on);
+  background: rgba(124, 192, 255, 0.16);
+  border-radius: 3px;
 }
 
 /* Miejsce po pustym akapicie widać dopiero wtedy, gdy siedzi w nim kursor —

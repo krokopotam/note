@@ -4,6 +4,12 @@
   --topbar-h: 32px;
   --launcher-w: 56px;
   --dock-band: 96px;
+
+  /* Odnośnik na ciemnym tle: granat, jakiego chce przeglądarka, znika na
+     graficie pulpitu, więc kolor jest jeden — dla dokumentu i dla czatu. */
+  --link: #7cc0ff;
+  --link-on: #dcebff;
+  --link-mark: rgba(124, 192, 255, 0.55);
 }
 
 *,

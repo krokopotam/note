@@ -322,6 +322,12 @@ zostaje po adresem, w linku nie ma drugiego linku, a `javascript:` nie jest link
 otwiera adres w **nowej karcie** (`noopener,noreferrer`), ale **nie wtedy, kiedy kursor stoi w tym
 akapicie** — tam klik ma przesunąć kursor, nie wynosić na zewnątrz. Ctrl/Cmd otwiera zawsze.
 
+**Każdy wpis widać jako wpis.** Akapit dokumentu dostaje `›` przy lewym marginesie i włoską kreskę
+nad sobą — dwa wklejone pod sobą zdania nie udają już jednego tekstu (znak siedzi na otoczce wiersza,
+więc nie da się go zaznaczyć ani skasować; lista ma swoje punkty i znaku nie dostaje). Odnośnik ma
+jeden kolor w całej aplikacji — `--link` w `frontend/src/styles/global.css` — bo granat, którego chce
+przeglądarka, na ciemnej kartce był niewidoczny.
+
 **Wiersz do pisania dorasta sam.** Wklejenie, które skończyło dokument, i obraz wrzucony na jego koniec
 dostają pod spodem **pusty akapit z kursorem** — obraz kursora nie przyjmuje, a pełny akapit nie
 przyjmie następnego wsadu, więc bez tego każdy kolejny link kosztowałoby Enter. Wklejone w środek

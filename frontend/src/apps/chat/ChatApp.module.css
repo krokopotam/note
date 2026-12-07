@@ -271,20 +271,24 @@
   font-style: italic;
 }
 
-/* Adres w wiadomości jest linkiem i otwiera się w nowej karcie przeglądarki. */
+/* Adres w wiadomości jest linkiem i otwiera się w nowej karcie przeglądarki.
+   Ten sam odnośnik co w dokumencie — `--link` w `styles/global.css`. */
 .link {
-  color: #a9cbff;
+  color: var(--link);
   text-decoration: underline;
+  text-decoration-thickness: 1px;
   text-underline-offset: 2px;
   cursor: pointer;
 }
 
 .me .link {
-  color: #e2edff;
+  color: var(--link-on);
 }
 
 .link:hover {
-  filter: brightness(1.25);
+  color: var(--link-on);
+  background: rgba(124, 192, 255, 0.16);
+  border-radius: 3px;
 }
 
 /* A tombstone: the text is gone, the fact that something was said stays. */

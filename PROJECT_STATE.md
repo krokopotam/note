@@ -26,6 +26,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Workspace na telefonie: `Dokument` / `Czat` jako osobne zakładki + licznik przy wiadomości | gotowy, **wdrożony 2026-12-04**, sprawdzony w Chromium 390×844 na produkcji |
 | Adres wklejony do akapitu zostaje linkiem — każdą drogą schowka (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-04**, ścieżka nagiego tekstu poprawiona 2026-12-08 |
 | Pusty wiersz pod wklejoną treścią i pod obrazem na końcu dokumentu — nie trzeba naciskać Enter | gotowy, testy na DOM (jsdom) |
+| Wpisy dokumentu rozdzielone nitką i oznaczone `›` przy lewym marginesie; odnośnik w jednym kolorze (`--link`) w dokumencie i w czacie | gotowy, sprawdzony w Chromium (zrzut ekranu) |
 | Pusty ekran dokumentu na telefonie: `Nowy dokument` + `Dokumenty` w zasięgu palca | gotowy, sprawdzony w Chromium (usuwanie ostatniego dokumentu z UI) |
 | Edytor akapitowy: czcionka, wielkość, B/I/U/S, kolory, nagłówki, listy, wyrównanie, obrazy | gotowy, testy na DOM (jsdom) |
 | Synchronizacja bez gniazd: zapis po 500 ms, log zmian co 2 s (~2,5 s do cudzej zmiany) | gotowy, testy |
@@ -908,6 +909,14 @@ jacyś ludzie** i który da się zsunąć.
   `appendLinkified`), więc wszystko jedno, czy schowek przyniósł `<p>https://a.pl</p>`, samo
   `https://a.pl`, czy tylko `text/plain`: wychodzi odnośnik. Do tego `.block a` w arkuszu — granat,
   jakiego chce przeglądarka, znikał na ciemnej kartce dokumentu, więc link nie wyglądał jak link.
+- **Wpis ma swój znak i swoją nitkę.** Dwa akapity wklejone jeden pod drugim wyglądały na jeden
+  tekst, więc każdy wiersz dokumentu dostaje `›` przy lewym marginesie i włoską kreskę nad sobą
+  (`.blockRow::before`, `.page > :not(:first-child)`). Znak siedzi na **otoczce**, nie wewnątrz
+  `contenteditable`, więc nie da się go zaznaczyć ani skasować, a `pointer-events: none` sprawia, że
+  klik w niego jest klikiem w wiersz. Listy znaku nie dostają — mają własne punkty i cyfry.
+  Kolor odnośnika jest jeden w całej aplikacji: `--link` w `styles/global.css` (granat, jakiego chce
+  przeglądarka, na ciemnej kartce był po prostu niewidoczny), z jaśniejszym `--link-on` na
+  podświetleniu.
 - **Wiersz do pisania dorasta sam.** Wklejenie, które skończyło dokument, oraz obraz wrzucony na jego
   koniec dostają pod spodem pusty akapit i kursor w nim (`workspaceStore.ensureLastBlock`,
   `WorkspaceApp.keepWritingUnder`): obraz nie przyjmuje kursora, a pełny akapit nie przyjmie
