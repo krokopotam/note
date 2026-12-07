@@ -740,6 +740,12 @@ nic / łączenie w górę nic nie dokłada / „wpisałem i wyszedłem bez Enter
 Zamknięte mutacjami: usunięcie `ensureLastBlock()` z `flush` ubija dwa z nich, przywrócenie
 `flush()` w `joinWithPrevious` — trzy.
 
+Wdrożenie tym samym tokiem co dwie godziny wcześniej (znowu **tylko `frontend/**`**, zero migracji):
+`./deploy/push.sh` → `install.sh` staje na porcie 8120 → restart → `active`, `/api/health` ok.
+Produkcja podaje `assets/index-BeeeLxP2.js` (ten sam hash lokalnie i przez `curl`, w środku
+`ensureLastBlock`) i niezmieniony `assets/index-Ft1NUjqr.css` — tej poprawki w arkuszach nie ma, bo
+cała jest w logice sklepu. `/api/workspaces` bez ciasteczka → 401.
+
 ## Znane ograniczenia / następne kroki
 
 - Wybrane sterowanie bilarda pamięta **przeglądarka**, nie konto: na innym telefonie trzeba je
