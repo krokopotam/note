@@ -1190,3 +1190,56 @@ jedne** kropki, nazwa oraz lista zaproszonych widoczne od razu, kolorowanie z ro
 dokumentu do czytania; szerokie okno — pasek wisi, a w menu nie ma martwego wpisu; usuwanie — pyta i
 kasuje dopiero po „Tak, usuń dokument" (`DELETE /api/workspaces/1`), „Zostaw" nie kasuje nic, redaktor
 nie ma wpisu o usunięciu.
+
+## Decyzje (zamknięcie rozmowy: `hidden_at` na członkostwie)
+
+Zgłoszenie: „chciałbym móc zamykać czaty z osobami, z którymi już nie rozmawiam, żeby nie były
+wyświetlane na liście rozmówców; zainicjowanie nowej rozmowy przywraca rozmówcę".
+
+- **Znacznik na członkostwie, nie na rozmowie.** „Nie chcę jej widzieć" jest zdaniem o jednej osobie;
+  wątek, jego wiadomości i lista rozmówcy nie mają prawa drgnąć. `conversation_members.hidden_at`
+  (migracja `020_chat_hidden.sql`, `NULL` = widoczna).
+- **To nie jest wypisanie się.** `DELETE` wiersza członkostwa wygląda tak samo z boku, a gubi czyjś
+  `last_read_at` — rozmowa wróciłaby jako kompletnie nieprzeczytana. Zamknięcie zmienia tylko widok.
+- **Brak przycisku „otwórz z archiwum" — rozmowa wraca sama, w dwóch momentach:**
+  `sendMessage` zeruje `hidden_at` **wszystkim** (wiadomość nie może trafić do rozmowy, której adresat
+  nie ma na liście: byłaby to wiadomość, którą tylko da się przeoczyć), a `startConversation` zeruje go
+  u tego, kto sam o tę osobę poprosił (inaczej klik w kolegę z „Nowy czat" odpowiadałby oknem
+  pustym, bo rozmowa jest, ale jej nie widać). Osobny endpoint „pokaż" byłby trzecią rzeczą do
+  zapamiętania dla stanu, który i tak wraca przy pierwszym wpisie.
+- **Zamknięte nie liczą się do znaku na ikonie** (`unreadTotal` pomija `hidden_at`), inaczej pulpit
+  świeciłby licznikiem, którego nie ma gdzie kliknąć. `GET /conversations/:id` nadal zwraca zamkniętą
+  — zamknięcie nie jest ukrywaniem czegokolwiek przed samym sobą, tylko porządkiem na liście.
+- **Kropki przy wierszu obok przycisku, nie w nim**: cały wiersz listy jest `<button>`, a przycisku w
+  przycisku wstawiać nie wolno (ten sam powód, dla którego nazwa rozmowy o dokumencie jest `span`em z
+  `data-doc`). Stąd otoczka `.rowWrap` z własnym `data-testid="conversation-row-N"`. Pod `hover: none`
+  kropki są zawsze widoczne, a wiersz ma min. 44 px.
+- **Sklep zdejmuje wiersz od razu** (bez czekania na odpytanie) i domyka okno, jeśli to ta rozmowa
+  była otwarta — nie ma trzymać wątku, którego człowiek właśnie nie chce widzieć. Odmowa serwera
+  przywraca listę taką, jaka była, razem z powodem.
+
+## Wdrożone 2026-12-07, siódmy raz: zamykanie rozmów (`1072211`)
+
+Pierwszy raz tego dnia ze **zmianą schematu** — jedna migracja, `020_chat_hidden.sql`
+(`ALTER TABLE conversation_members ADD COLUMN hidden_at TEXT`), uruchamia się sama przy starcie
+aplikacji (`openDb` → `migrate`). Kopia bazy PRZED restartem, robiona nie `cp`, tylko przez
+`better-sqlite3.backup()` (WAL, więc `cp` mogłoby rozjechać się z `-wal`):
+`/home/ubuntu/backups/note-przed-chat-hidden-2026-12-07.db`.
+
+Tą samą kopię przeprowadziłem przez migracje **lokalnie**, zanim cokolwiek poszło na serwer:
+`hidden_at` dochodzi, `integrity_check: ok`, 9 rozmów / 16 członkostw / 127 wiadomości bez zmian,
+`hidden_at IS NULL` dla wszystkich 16 — więc po wdrozeniu niczyja lista sama się nie zmienia.
+
+Testy: 296 backend (7 nowych endpointowo: znika u siebie i zostaje u drugiego, wraca po wpisie
+rozmówcy, wraca po ponownym wyborze osoby — ten sam `id`, nie drugi obok, licznik `unread` nie liczy i
+liczy z powrotem, 404 dla cudzej rozmowy, zamknięcie jednej nie dotyka drugiej, grupa wraca po wpisie
+kogokolwiek) + 1093 frontend (sklep: zdjęcie z listy / domknięcie okna / oddanie listy po odmowie;
+okno: kropki → „Zamknij rozmowę", napis „wybierz rozmowę", powrót wiersza po błędzie). `db.test.js`
+dostał `020_chat_hidden.sql` do obu wykazów migracji — to ten test, który pilnuje, że nic nie wchodzi
+dwa razy.
+
+`./deploy/push.sh` → `install.sh` staje na porcie 8120 → restart → `active`, `/api/health` ok,
+na bazie produkcyjnej: `020: 1`, kolumny `…,hidden_at`, `ukryte: 0 / wszystkie: 16`, `integrity: ok`.
+`POST /api/chat/conversations/1/hide` bez ciasteczka → 401 (endpoint jest za sesją, nie jest dziurą).
+Frontend: `assets/index-Bur1AWVF.js` + `assets/index-Mwrg6T5y.css`, te same hash lokalnie i przez
+`curl`; w JS są „Zamknij rozmowę" i „Czynności rozmowy".
