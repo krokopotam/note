@@ -18,7 +18,15 @@ import { shrinkPicture } from '../../shared/pictures';
 import { formatStamp } from '../../shared/format';
 import { usePhone } from '../../shell/viewport';
 import { WorkspaceChat } from './WorkspaceChat';
-import { STYLE_LABELS, asAlignment, asBlockStyle, isEmptyHtml, renderRuns, stripTags } from './documentModel';
+import {
+  STYLE_LABELS,
+  asAlignment,
+  asBlockStyle,
+  isEmptyHtml,
+  renderRuns,
+  sortBlocks,
+  stripTags,
+} from './documentModel';
 import { cancelWorkspacePush, useWorkspace } from './workspaceStore';
 import {
   caretAtStart,
@@ -132,6 +140,28 @@ export function WorkspaceApp({ payload }: AppProps) {
   useEffect(() => {
     if (chatVisible) useWorkspace.getState().clearChatUnread();
   }, [chatVisible]);
+
+  /**
+   * A document whose last row was deleted has nothing left to click, to type in
+   * or to paste into — so an editable one is never left without a paragraph.
+   * The ref is the in-flight guard: this effect runs again while the answer from
+   * the server is still on its way and must not ask for a second row.
+   */
+  const fillingFirstRow = useRef(false);
+  useEffect(() => {
+    if (state.blocks.length > 0) {
+      fillingFirstRow.current = false;
+      return;
+    }
+    if (!editable || state.status !== 'ready' || fillingFirstRow.current) return;
+
+    fillingFirstRow.current = true;
+    void useWorkspace.getState().addBlock({ afterId: null, html: '', style: 'p' }).then((created) => {
+      // Nic z tego: następna zmiana stanu (odpytanie) spróbuje raz jeszcze.
+      if (created === null) fillingFirstRow.current = false;
+    });
+  }, [editable, state.status, state.blocks.length]);
+
   const focusedBlock = state.blocks.find((block) => block.id === state.focusedId) ?? null;
   const runs = renderRuns(state.blocks);
 
@@ -223,12 +253,17 @@ export function WorkspaceApp({ payload }: AppProps) {
       return;
     }
 
+    // Wiersz pusty przed wklejeniem to wiersz, który się wypełnił — po nim kursor
+    // ma iść w dół; w środek zdania nie wolno go wynosić znad wklejanego słowa.
+    const rowWasEmpty = isEmptyHtml(event.currentTarget.innerHTML);
     const [first, ...rest] = html !== ''
       ? pastedBlocks(html)
       : [{ html: plainToHtml(plain), style: asBlockStyle(block.style) }];
     insertInlineHtml(first.html);
     commit(event.currentTarget);
-    void chainBlocks(rest, block.id);
+    // Wklejenie, które skończyło dokument, dostaje pod spodem pusty wiersz —
+    // następny adres ma gdzie iść bez naciśnięcia Enter.
+    void chainBlocks(rest, block.id).then((lastId) => keepWritingUnder(lastId, rowWasEmpty));
   };
 
   const onDrop = (block: WorkspaceBlock) => (event: ReactDragEvent<HTMLElement>) => {
@@ -248,15 +283,40 @@ export function WorkspaceApp({ payload }: AppProps) {
       if (created === null) return;
       anchor = created.id;
     }
+    await keepWritingUnder(anchor);
   };
 
-  const chainBlocks = async (list: Array<{ html: string; style: WorkspaceBlockStyle }>, afterId: number) => {
+  /** Walks the pasted rows down the document, returning the last one they occupy. */
+  const chainBlocks = async (
+    list: Array<{ html: string; style: WorkspaceBlockStyle }>,
+    afterId: number,
+  ): Promise<number> => {
     let anchor = afterId;
     for (const item of list) {
       const created = await useWorkspace.getState().addBlock({ afterId: anchor, html: item.html, style: item.style });
-      if (created === null) return;
+      if (created === null) break;
       anchor = created.id;
     }
+    return anchor;
+  };
+
+  /**
+   * A row to keep writing in, under whatever was just added.
+   *
+   * A picture is the one paragraph nobody types into and a pasted address fills
+   * the row it lands in, so either of them ending a document leaves the next
+   * paste with nowhere to go. This is `Enter` pressing itself: an empty paragraph
+   * appears under the last row and the caret moves into it (`moveCaret`). What was
+   * added in the middle of a document is left alone — the rows under it already
+   * are writable.
+   */
+  const keepWritingUnder = async (addedId: number | null, moveCaret = true) => {
+    const ordered = sortBlocks(useWorkspace.getState().blocks);
+    const last = ordered[ordered.length - 1] ?? null;
+    if (last === null || (addedId !== null && last.id !== addedId)) return;
+
+    const created = await useWorkspace.getState().ensureLastBlock();
+    if (created !== null && moveCaret) setCaret({ id: created.id, at: 'start' });
   };
 
   const createDocument = async () => {

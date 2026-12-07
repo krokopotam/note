@@ -231,6 +231,41 @@ describe('linki we wklejanym HTML-u', () => {
 
     expect(blocks[0].html).toBe('<b>link: <a href="https://wincyj.pl">https://wincyj.pl</a></b>');
   });
+
+  it('makes a link out of an address the clipboard gave as bare text', () => {
+    // Chromium oddaje adres z paska adresu jako HTML bez zadnych znacznikow —
+    // wlasnie tak trafia tu najczesciej wklejony link.
+    expect(pastedBlocks('https://wincyj.pl/plan')).toEqual([
+      { html: '<a href="https://wincyj.pl/plan">https://wincyj.pl/plan</a>', style: 'p' },
+    ]);
+    expect(pastedBlocks('http://192.168.0.1:8080/x')).toEqual([
+      { html: '<a href="http://192.168.0.1:8080/x">http://192.168.0.1:8080/x</a>', style: 'p' },
+    ]);
+  });
+
+  it('links an address standing between words of a bare line', () => {
+    expect(pastedBlocks('to jest strona https://a.pl, zobacz wieczorem')).toEqual([
+      { html: 'to jest strona <a href="https://a.pl">https://a.pl</a>, zobacz wieczorem', style: 'p' },
+    ]);
+  });
+
+  it('links an address in every line of a text that came without markup', () => {
+    const blocks = pastedBlocks('https://a.pl<br>http://b.pl/x');
+
+    expect(blocks.map((item) => item.html)).toEqual([
+      '<a href="https://a.pl">https://a.pl</a>',
+      '<a href="http://b.pl/x">http://b.pl/x</a>',
+    ]);
+  });
+
+  it('escapes the words around a bare address instead of trusting them', () => {
+    expect(pastedBlocks('kupon 5% & https://a.pl/x?u=1&v=2')).toEqual([
+      {
+        html: 'kupon 5% &amp; <a href="https://a.pl/x?u=1&amp;v=2">https://a.pl/x?u=1&amp;v=2</a>',
+        style: 'p',
+      },
+    ]);
+  });
 });
 
 describe('pastedImages — obrazki ze schowka', () => {

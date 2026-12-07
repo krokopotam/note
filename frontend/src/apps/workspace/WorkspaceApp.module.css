@@ -436,6 +436,21 @@
   box-shadow: inset 0 0 0 1px rgba(47, 111, 237, 0.6);
 }
 
+/* Adres w akapicie jest odnośnikiem i ma nim wyglądać: granat, jakiego chce
+   przeglądarka, znika na ciemnej kartce dokumentu. Ten sam kolor co linki w
+   czacie — jeden adres to jeden znak w całej aplikacji. */
+.block a,
+.block a:visited {
+  color: #a9cbff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.block a:hover {
+  filter: brightness(1.25);
+}
+
 /* Miejsce po pustym akapicie widać dopiero wtedy, gdy siedzi w nim kursor —
    inaczej dokument sprawiałby wrażenie listy samych podpowiedzi. */
 .block:focus:empty::before,

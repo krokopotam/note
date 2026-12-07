@@ -362,6 +362,62 @@ describe('podzial i laczenie akapitow', () => {
   });
 });
 
+describe('pusty wiersz na koncu dokumentu', () => {
+  it('asks for one under the last paragraph when the last one has words', async () => {
+    api.doc.mockResolvedValue(doc({ blocks: [block(1), block(2)] }));
+    await useWorkspace.getState().open(1);
+
+    api.addBlock.mockResolvedValue(block(3, { html: '', position: 3 }));
+    const created = await useWorkspace.getState().ensureLastBlock();
+
+    expect(api.addBlock).toHaveBeenCalledWith(1, { after: 2, html: '', style: 'p' });
+    expect(created?.id).toBe(3);
+    expect(useWorkspace.getState().blocks.map((item) => item.id)).toEqual([1, 2, 3]);
+  });
+
+  it('leaves a document that already ends with an empty paragraph alone', async () => {
+    api.doc.mockResolvedValue(doc({ blocks: [block(1), block(2, { html: '' })] }));
+    await useWorkspace.getState().open(1);
+
+    await expect(useWorkspace.getState().ensureLastBlock()).resolves.toBeNull();
+    expect(api.addBlock).not.toHaveBeenCalled();
+  });
+
+  it('counts the words typed but not sent yet as filling the last row', async () => {
+    api.doc.mockResolvedValue(doc({ blocks: [block(1, { html: '' })] }));
+    await useWorkspace.getState().open(1);
+
+    // Wklejony adres jest w `pending`: na ekranie wiersz jest pelny, serwer o tym
+    // jeszcze nie wie i pusty wiersz pod nim nalezy sie dokladnie tak samo.
+    useWorkspace.getState().editBlock(1, '<a href="https://a.pl">https://a.pl</a>');
+    api.addBlock.mockResolvedValue(block(2, { html: '', position: 2 }));
+
+    await useWorkspace.getState().ensureLastBlock();
+
+    expect(api.addBlock).toHaveBeenCalledWith(1, { after: 1, html: '', style: 'p' });
+  });
+
+  it('treats a picture as a row that cannot be written in', async () => {
+    api.doc.mockResolvedValue(doc({ blocks: [block(1), block(7, { kind: 'image', html: '' })] }));
+    await useWorkspace.getState().open(1);
+
+    api.addBlock.mockResolvedValue(block(8, { html: '', position: 8 }));
+    await useWorkspace.getState().ensureLastBlock();
+
+    expect(api.addBlock).toHaveBeenCalledWith(1, { after: 7, html: '', style: 'p' });
+  });
+
+  it('starts a document that has no paragraph at all', async () => {
+    api.doc.mockResolvedValue(doc({ blocks: [] }));
+    await useWorkspace.getState().open(1);
+
+    api.addBlock.mockResolvedValue(block(4, { html: '' }));
+    await useWorkspace.getState().ensureLastBlock();
+
+    expect(api.addBlock).toHaveBeenCalledWith(1, { after: null, html: '', style: 'p' });
+  });
+});
+
 describe('obraz w tresci', () => {
   it('uploads a picture and gives it a paragraph of its own', async () => {
     api.doc.mockResolvedValue(doc({ blocks: [block(1)] }));

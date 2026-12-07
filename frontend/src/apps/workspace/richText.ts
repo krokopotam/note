@@ -219,6 +219,13 @@ export interface PastedBlock {
  * paste is *not* markup in the text: the window uploads it as its own paragraph
  * (see `files`), which is the only place a picture belongs in this document.
  *
+ * An address becomes a link whichever shape the clipboard brought it in: wrapped
+ * in `<p>`, wrapped in `<span>`, or as the bare text some browsers hand over for
+ * an address copied out of the location bar. Every path out of here goes through
+ * `appendLinkified` or `copyNodeInto`, so nobody has to guess which one ran — the
+ * rows below are what the store sends to the server, and a row that skipped the
+ * linkifier stays letters there forever.
+ *
  * @param html what the clipboard carried (`text/html`), may be nothing at all
  */
 export function pastedBlocks(html: string): PastedBlock[] {
@@ -245,7 +252,9 @@ function walkPasted(node: Node, blocks: PastedBlock[]): void {
 
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === 3) {
-      inlineRun += escapeText(child.textContent ?? '');
+      // Bare clipboard text — an address among these words is an address, even
+      // when the sender wrapped nothing around it.
+      inlineRun += linkifiedMarkup(child.textContent ?? '');
       continue;
     }
     if (child.nodeType !== 1) continue;
@@ -328,6 +337,18 @@ function appendLinkified(text: string, target: Node): void {
     link.textContent = part.text;
     target.appendChild(link);
   }
+}
+
+/**
+ * Plain text as a string of markup, addresses included.
+ *
+ * Same door as `appendLinkified` — nodes built by the DOM, never parsed from a
+ * string — so escaping (`&`, `<`) comes from the browser rather than from us.
+ */
+function linkifiedMarkup(text: string): string {
+  const box = document.createElement('div');
+  appendLinkified(text, box);
+  return box.innerHTML;
 }
 
 /** …and the same for a string of HTML the paragraph is built from. */

@@ -314,12 +314,19 @@ kropka przy nim mówi, że przyszła wiadomość. Nie ma dokumentu w ogóle — 
 `Załóż pierwszy dokument.` i daje pod nim przycisk **Nowy dokument** (jedno tapnięcie; tytuł
 nadaje serwer, potem można go zmienić w nagłówku) oraz **Dokumenty** u góry.
 
-**Adres w dokumencie jest linkiem.** Wklejony czysty tekst i adres w środku cudzego HTML-a dostają
-`<a href>` — ta sama reguła co w czacie (`frontend/src/shared/links.ts`), więc `www.to.pl/x` jedzie
-jako `https://www.to.pl/x`, kropka zdania zostaje po adresem, w linku nie ma drugiego linku, a
-`javascript:` nie jest linkiem. Klik w link otwiera adres w **nowej karcie** (`noopener,noreferrer`),
-ale **nie wtedy, kiedy kursor stoi w tym akapicie** — tam klik ma przesunąć kursor, nie wynosić na
-zewnątrz. Ctrl/Cmd otwiera zawsze.
+**Adres w dokumencie jest linkiem — każdą drogą, jaką przyniesie go schowek.** Czysty tekst, adres w
+środku cudzego HTML-a i adres bez żadnych znaczników (`text/html`, którym Chromium oddaje to, co
+skopiowałeś z paska adresu) dostają `<a href>` — ta sama reguła co w czacie
+(`frontend/src/shared/links.ts`), więc `www.to.pl/x` jedzie jako `https://www.to.pl/x`, kropka zdania
+zostaje po adresem, w linku nie ma drugiego linku, a `javascript:` nie jest linkiem. Klik w link
+otwiera adres w **nowej karcie** (`noopener,noreferrer`), ale **nie wtedy, kiedy kursor stoi w tym
+akapicie** — tam klik ma przesunąć kursor, nie wynosić na zewnątrz. Ctrl/Cmd otwiera zawsze.
+
+**Wiersz do pisania dorasta sam.** Wklejenie, które skończyło dokument, i obraz wrzucony na jego koniec
+dostają pod spodem **pusty akapit z kursorem** — obraz kursora nie przyjmuje, a pełny akapit nie
+przyjmie następnego wsadu, więc bez tego każdy kolejny link kosztowałoby Enter. Wklejone w środek
+dokumentu nie dorzuca niczego (pod spodem i tak są wiersze), a dokument, z którego usunięto ostatni
+akapit, dostaje jeden nowy — inaczej nie ma w nim gdzie kliknąć.
 
 **Obrazy** idą dokładnie tą samą ścieżką co w czacie: `frontend/src/shared/pictures.ts` zmniejsza
 do 1600 px i zamienia na JPEG w przeglądarce (kilkaset kB zamiast kilku MB), surowe bajty lecą na

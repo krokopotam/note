@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { WORKSPACE_PUSH_DEBOUNCE_MS } from '@note/shared/manifest';
 import { ApiError } from '../../api/client';
 import { workspaceApi } from './workspaceApi';
-import { applyEvents, asBlockStyle, sortBlocks, styleForNewBlock } from './documentModel';
+import { applyEvents, asBlockStyle, isEmptyHtml, sortBlocks, styleForNewBlock } from './documentModel';
 import type {
   Workspace,
   WorkspaceAlignment,
@@ -95,6 +95,11 @@ interface WorkspaceStore {
   editBlock: (id: number, html: string) => void;
   setShape: (id: number, patch: { style?: WorkspaceBlockStyle; align?: WorkspaceAlignment }) => void;
   addBlock: (input: { afterId: number | null; html?: string; style?: WorkspaceBlockStyle }) => Promise<WorkspaceBlock | null>;
+  /**
+   * A paragraph to write in at the very end of the document, created when the
+   * document does not end with an empty one. `null` when it already does.
+   */
+  ensureLastBlock: () => Promise<WorkspaceBlock | null>;
   /** Enter: this paragraph keeps `before`, a new one under it takes `after`. */
   splitBlock: (id: number, before: string, after: string) => Promise<WorkspaceBlock | null>;
   /** Backspace at the start: both halves become one paragraph, focused at the seam. */
@@ -379,6 +384,24 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       set({ error: describe(error) });
       return null;
     }
+  },
+
+  /**
+   * The row under the last one, whenever the last one has words in it.
+   *
+   * A picture is the only paragraph nobody types into, and a pasted address fills
+   * the row it lands in — so neither may be the end of a document: the next thing
+   * pasted needs somewhere to go, and only an empty paragraph is that place.
+   * `pending` counts as the text of a paragraph, because the letters typed a
+   * second ago are what the person sees, not what the server stored yet.
+   */
+  ensureLastBlock: async () => {
+    const { blocks, pending } = get();
+    const ordered = sortBlocks(blocks);
+    const last = ordered[ordered.length - 1] ?? null;
+
+    if (last !== null && last.kind === 'text' && isEmptyHtml(pending[last.id] ?? last.html)) return null;
+    return get().addBlock({ afterId: last?.id ?? null, html: '', style: 'p' });
   },
 
   splitBlock: async (id, before, after) => {

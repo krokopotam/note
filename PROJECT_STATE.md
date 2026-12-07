@@ -24,7 +24,8 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
 | Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
 | Workspace na telefonie: `Dokument` / `Czat` jako osobne zakładki + licznik przy wiadomości | gotowy, **wdrożony 2026-12-04**, sprawdzony w Chromium 390×844 na produkcji |
-| Adres wklejony do akapitu zostaje linkiem (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-04** |
+| Adres wklejony do akapitu zostaje linkiem — każdą drogą schowka (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-04**, ścieżka nagiego tekstu poprawiona 2026-12-08 |
+| Pusty wiersz pod wklejoną treścią i pod obrazem na końcu dokumentu — nie trzeba naciskać Enter | gotowy, testy na DOM (jsdom) |
 | Pusty ekran dokumentu na telefonie: `Nowy dokument` + `Dokumenty` w zasięgu palca | gotowy, sprawdzony w Chromium (usuwanie ostatniego dokumentu z UI) |
 | Edytor akapitowy: czcionka, wielkość, B/I/U/S, kolory, nagłówki, listy, wyrównanie, obrazy | gotowy, testy na DOM (jsdom) |
 | Synchronizacja bez gniazd: zapis po 500 ms, log zmian co 2 s (~2,5 s do cudzej zmiany) | gotowy, testy |
@@ -40,7 +41,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1334 przechodzi (backend 285, frontend 1049). `npm run lint` → czysto.
+Testy: `npm test` → 1351 przechodzi (backend 285, frontend 1066). `npm run lint` → czysto.
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na
@@ -900,3 +901,19 @@ jacyś ludzie** i który da się zsunąć.
   razy**, bo pętla zostawiała `rest` tam, gdzie był, i końcowy `push` dorzucał go ponownie; a
   `isAddress` dla nagiego `www.` wymagał dwóch znaków bez kropki, więc **krótkie domeny nie były
   linkami**. Testy `shared/links.test.ts` zamykają obie ścieżki.
+- **Każda ścieżka wklejenia linkuje, nie tylko ta w znacznikach.** Chromium oddaje adres skopiowany
+  z paska adresu jako `text/html` **bez żadnych znaczników**, a `walkPasted` linkował dotąd tylko
+  tekst siedzący w znacznikach (`copyNodeInto`) — nagi tekst wchodził boczną furtką i zostawał
+  literami. Teraz wiersz ze schowka idzie przez `linkifiedMarkup` (ta sama reguła co
+  `appendLinkified`), więc wszystko jedno, czy schowek przyniósł `<p>https://a.pl</p>`, samo
+  `https://a.pl`, czy tylko `text/plain`: wychodzi odnośnik. Do tego `.block a` w arkuszu — granat,
+  jakiego chce przeglądarka, znikał na ciemnej kartce dokumentu, więc link nie wyglądał jak link.
+- **Wiersz do pisania dorasta sam.** Wklejenie, które skończyło dokument, oraz obraz wrzucony na jego
+  koniec dostają pod spodem pusty akapit i kursor w nim (`workspaceStore.ensureLastBlock`,
+  `WorkspaceApp.keepWritingUnder`): obraz nie przyjmuje kursora, a pełny akapit nie przyjmie
+  następnego wsadu, więc bez tego każdy kolejny link kosztowałoby naciśnięcie Enter. Reguła pilnuje
+  **końca** dokumentu — wklejone w środek nie dorzuca niczego, bo pod spodem już są wiersze do
+  pisania. `ensureLastBlock` liczy `pending` jako tekst akapitu, bo wklejony adres jest u piszącego w
+  tej samej sekundzie, w której serwer jeszcze o nim nie wie. Kiedy ostatni wiersz zostanie usunięty,
+  okno prosi o jeden nowy (strażnik w `ref`, żeby nie prosić dwa razy, zanim nadejdzie odpowiedź) —
+  dokument bez ani jednego akapitu nie ma gdzie kliknąć.

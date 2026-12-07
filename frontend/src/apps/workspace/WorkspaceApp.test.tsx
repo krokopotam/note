@@ -414,9 +414,10 @@ describe('obraz w tresci dokumentu', () => {
     const picture = new File(['b'], 'rzeka.png', { type: 'image/png' });
     vi.mocked(shrinkPicture).mockResolvedValue(picture);
     api.uploadImage.mockResolvedValue(image());
-    api.addBlock.mockResolvedValue(
-      block(7, { kind: 'image', html: '', image: image(), position: 2.5 }),
-    );
+    api.addBlock
+      .mockResolvedValueOnce(block(7, { kind: 'image', html: '', image: image(), position: 2.5 }))
+      // wiersz, ktory pod obrazem dorasta sam — bez niego nie ma gdzie pisac dalej
+      .mockResolvedValue(block(8, { html: '', position: 3 }));
 
     renderWindow();
     await screen.findByTestId('block-1');
@@ -428,6 +429,10 @@ describe('obraz w tresci dokumentu', () => {
     await waitFor(() => expect(api.uploadImage).toHaveBeenCalledWith(1, picture));
     expect(await screen.findByTestId('image-block-7')).toBeInTheDocument();
     expect(screen.getByAltText('rzeka.png')).toHaveAttribute('src', '/api/workspace-images/60');
+
+    // Obraz nie moze byc ostatnim wierszem dokumentu: pod nim rosnie pusty.
+    await waitFor(() => expect(api.addBlock).toHaveBeenLastCalledWith(1, { after: 7, html: '', style: 'p' }));
+    expect(await screen.findByTestId('block-8')).toBeInTheDocument();
   });
 
   it('shows the picture bigger when it is clicked, and lets it go', async () => {
@@ -925,6 +930,43 @@ describe('klawisze, ktore przebudowuja dokument', () => {
   });
 });
 
+describe('wiersz, ktory dorasta sam', () => {
+  it('gives back a row to write in when the last one was thrown away', async () => {
+    api.doc.mockResolvedValue(doc({ blocks: [block(1, { html: 'jedyny' })] }));
+    api.addBlock.mockResolvedValue(block(5, { html: '', position: 2 }));
+    renderWindow();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Usuń akapit 1' }));
+
+    // Bez tego dokument nie mialby gdzie wkleic nastepnej rzeczy — ani jednego
+    // akapitu, w ktory mozna kliknac.
+    await waitFor(() => expect(api.addBlock).toHaveBeenCalledWith(1, { after: null, html: '', style: 'p' }));
+    expect(await screen.findByTestId('block-5')).toBeInTheDocument();
+  });
+
+  it('asks for one row only, even while the first answer is still on its way', async () => {
+    api.doc.mockResolvedValue(doc({ blocks: [block(1, { html: 'jedyny' })] }));
+    renderWindow();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Usuń akapit 1' }));
+    await waitFor(() => expect(api.addBlock).toHaveBeenCalledTimes(1));
+    // Dokument nadal pusty (odpowiedz w locie) — drugiego ządania nie bedzie.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(api.addBlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not touch a document that is only to read', async () => {
+    api.doc.mockResolvedValue(doc({ workspace: workspace({ role: 'read' }), blocks: [] }));
+    renderWindow();
+
+    await screen.findByTestId('document');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(api.addBlock).not.toHaveBeenCalled();
+  });
+});
+
 describe('wklejanie', () => {
   it('takes the words out of foreign HTML and leaves the scripts behind', async () => {
     const data: Record<string, string> = {
@@ -949,7 +991,7 @@ describe('wklejanie', () => {
   });
 
   it('turns pasted bullet points into paragraphs of the list shape', async () => {
-    api.addBlock.mockResolvedValue(block(11, { style: 'bullet' }));
+    api.addBlock.mockResolvedValue(block(11, { style: 'bullet', position: 1.5 }));
     const data: Record<string, string> = { 'text/html': '<ul><li>raz</li><li>dwa</li></ul>', 'text/plain': 'raz\ndwa' };
     renderWindow();
 
@@ -966,12 +1008,104 @@ describe('wklejanie', () => {
     const picture = new File(['b'], 'ze-schowka.png', { type: 'image/png' });
     vi.mocked(shrinkPicture).mockResolvedValue(picture);
     api.uploadImage.mockResolvedValue(image({ id: 61 }));
-    api.addBlock.mockResolvedValue(block(12, { kind: 'image', html: '', image: image({ id: 61 }) }));
+    api.addBlock
+      .mockResolvedValueOnce(block(12, { kind: 'image', html: '', image: image({ id: 61 }), position: 2.5 }))
+      .mockResolvedValue(block(13, { html: '', position: 3 }));
     renderWindow();
 
     const first = await screen.findByTestId('block-1');
     fireEvent.paste(first, { clipboardData: { getData: () => '', files: [picture] } });
 
     await waitFor(() => expect(api.uploadImage).toHaveBeenCalledWith(1, picture));
+  });
+
+  it('makes an address out of what the clipboard gave as bare text', async () => {
+    const data: Record<string, string> = { 'text/html': 'https://wincyj.pl/plan', 'text/plain': 'https://wincyj.pl/plan' };
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+    first.innerHTML = '';
+    caretInEmpty(first);
+
+    fireEvent.paste(first, { clipboardData: { getData: (kind: string) => data[kind] ?? '', files: [] } });
+
+    await waitFor(() => expect(first.querySelector('a')).not.toBeNull());
+    expect(first.querySelector('a')).toHaveAttribute('href', 'https://wincyj.pl/plan');
+    // To samo leci na serwer — inny okno zobaczy ten sam odnośnik.
+    expect(useWorkspace.getState().pending[1]).toContain('<a href="https://wincyj.pl/plan">');
+  });
+
+  it('opens a fresh row under the last one after a pasted address', async () => {
+    api.addBlock.mockResolvedValue(block(3, { html: '', position: 3 }));
+    const data: Record<string, string> = { 'text/html': 'https://wincyj.pl/plan', 'text/plain': 'https://wincyj.pl/plan' };
+    renderWindow();
+
+    const last = await screen.findByTestId('block-2');
+    last.innerHTML = '';
+    caretInEmpty(last);
+
+    fireEvent.paste(last, { clipboardData: { getData: (kind: string) => data[kind] ?? '', files: [] } });
+
+    // Nie ma czekania na Enter: pusty wiersz jest, kursor siedzi w nim.
+    await waitFor(() => expect(api.addBlock).toHaveBeenCalledWith(1, { after: 2, html: '', style: 'p' }));
+    const fresh = await screen.findByTestId('block-3');
+    await waitFor(() => expect(document.activeElement).toBe(fresh));
+  });
+
+  it('sends every pasted row with its address as a link, not only the first one', async () => {
+    // Wiersze poza pierwszym ida na serwer prosto z `pastedBlocks` — jesli ktorys
+    // z nich zgubi adres, zostaje literami w bazie i w kazdym innym oknie.
+    api.addBlock.mockResolvedValue(block(11, { position: 1.5 }));
+    const data: Record<string, string> = {
+      'text/html': 'https://a.pl<br>https://b.pl/x',
+      'text/plain': 'https://a.pl\nhttps://b.pl/x',
+    };
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+    first.innerHTML = '';
+    caretInEmpty(first);
+
+    fireEvent.paste(first, { clipboardData: { getData: (kind: string) => data[kind] ?? '', files: [] } });
+
+    await waitFor(() =>
+      expect(api.addBlock).toHaveBeenCalledWith(1, {
+        after: 1,
+        html: '<a href="https://b.pl/x">https://b.pl/x</a>',
+        style: 'p',
+      }),
+    );
+  });
+
+  it('grows a row under a filled last one without taking the caret out of the sentence', async () => {
+    api.addBlock.mockResolvedValue(block(3, { html: '', position: 3 }));
+    const data: Record<string, string> = { 'text/html': 'https://wincyj.pl/plan', 'text/plain': 'https://wincyj.pl/plan' };
+    renderWindow();
+
+    const last = await screen.findByTestId('block-2');
+    caretIn(last, 5);
+
+    fireEvent.paste(last, { clipboardData: { getData: (kind: string) => data[kind] ?? '', files: [] } });
+    await waitFor(() => expect(api.addBlock).toHaveBeenCalledWith(1, { after: 2, html: '', style: 'p' }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(screen.getByTestId('block-3')).toBeInTheDocument();
+    expect(document.activeElement).not.toBe(screen.getByTestId('block-3'));
+  });
+
+  it('leaves the rows under a middle paragraph alone when something is pasted there', async () => {
+    const data: Record<string, string> = { 'text/html': 'https://wincyj.pl/plan', 'text/plain': 'https://wincyj.pl/plan' };
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+    first.innerHTML = '';
+    caretInEmpty(first);
+
+    fireEvent.paste(first, { clipboardData: { getData: (kind: string) => data[kind] ?? '', files: [] } });
+    await waitFor(() => expect(useWorkspace.getState().pending[1]).toContain('wincyj.pl'));
+    // Dokonczenia dokumentu nie dotknelismy — nie ma czego dorastac.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(api.addBlock).not.toHaveBeenCalled();
   });
 });
