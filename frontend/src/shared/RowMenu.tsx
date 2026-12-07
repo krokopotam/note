@@ -23,7 +23,20 @@ const GAP = 6;
  * the row: rows live in scrolling panes, and an absolutely positioned child would be
  * clipped by the pane the moment it reached its edge.
  */
-export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] }) {
+export function RowMenu({
+  label,
+  items,
+  className,
+}: {
+  label: string;
+  items: RowMenuItem[];
+  /**
+   * Dodatkowa klasa **na guziku kropek** — nie na otoczce: menu i jego tło
+   * renderują się obok guzika, więc chcąc ściszyć tylko guzik (lista, która pokazuje
+   * kropki dopiero po najechaniu), nie wolno tego robić na przodku całego menu.
+   */
+  className?: string;
+}) {
   const button = useRef<HTMLButtonElement>(null);
   const [spot, setSpot] = useState<{ left: number; top: number } | null>(null);
 
@@ -61,7 +74,7 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
       <button
         ref={button}
         type="button"
-        className={styles.dots}
+        className={className ? `${styles.dots} ${className}` : styles.dots}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={spot !== null}

@@ -326,6 +326,7 @@ function ConversationRow({
     </button>
       <span className={styles.rowMenu}>
         <RowMenu
+          className={styles.rowDots}
           label={`Czynności rozmowy ${conversation.title}`}
           items={[
             {
