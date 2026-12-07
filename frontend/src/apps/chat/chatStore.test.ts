@@ -16,6 +16,7 @@ vi.mock('./chatApi', () => ({
     start: vi.fn(),
     createGroup: vi.fn(),
     addMember: vi.fn(),
+    hide: vi.fn(),
     unread: vi.fn(),
     messages: vi.fn(),
     send: vi.fn(),
@@ -380,5 +381,40 @@ describe('a new conversation', () => {
     useChat.getState().closeAddMember();
 
     expect(useChat.getState()).toMatchObject({ newChatOpen: false, addMemberOpen: false });
+  });
+});
+
+describe('zamknięcie rozmowy', () => {
+  it('zdejmuje ją z listy i pyta serwera', async () => {
+    useChat.setState({ conversations: [conversation(1), conversation(2)], activeId: 2 });
+    api.hide.mockResolvedValue(undefined);
+
+    await useChat.getState().hide(1);
+
+    expect(api.hide).toHaveBeenCalledWith(1);
+    expect(useChat.getState().conversations.map((item) => item.id)).toEqual([2]);
+    // Zamknięta nie była otwarta — okno zostaje tam, gdzie stało.
+    expect(useChat.getState().activeId).toBe(2);
+  });
+
+  it('zamyka okno, kiedy to otwarta rozmowa zniknęła', async () => {
+    useChat.setState({ conversations: [conversation(1)], activeId: 1, messages: [message(1)], members: [ola] });
+    api.hide.mockResolvedValue(undefined);
+
+    await useChat.getState().hide(1);
+
+    expect(useChat.getState()).toMatchObject({ activeId: null, messages: [], watermark: '' });
+    expect(useChat.getState().members).toEqual([]);
+  });
+
+  it('oddaje listę, kiedy serwer nie przyjął zamknięcia', async () => {
+    useChat.setState({ conversations: [conversation(1), conversation(2)], activeId: 1, messages: [message(1)] });
+    api.hide.mockRejectedValue(new ApiError(404, 'not_found', 'rozmowa nie istnieje'));
+
+    await useChat.getState().hide(1);
+
+    expect(useChat.getState().conversations.map((item) => item.id)).toEqual([1, 2]);
+    expect(useChat.getState().activeId).toBe(1);
+    expect(useChat.getState().error).toBe('rozmowa nie istnieje');
   });
 });

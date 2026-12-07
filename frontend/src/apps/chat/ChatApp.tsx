@@ -256,6 +256,13 @@ function Avatar({ name, size = 26 }: { name: string; size?: number }) {
   );
 }
 
+/**
+ * Jeden wiersz listy rozmów.
+ *
+ * Kropki „Zamknij rozmowę" siedzą **obok** przycisku, nie w nim: cały wiersz jest
+ * przyciskiem, a przycisku w przycisku wstawiać nie wolno (ten sam powód, dla którego
+ * nazwa rozmowy o dokumencie jest `span`em z `data-doc`, nie `<button>`).
+ */
 function ConversationRow({
   conversation,
   onOpen,
@@ -264,10 +271,14 @@ function ConversationRow({
   onOpen: () => void;
 }) {
   const activeId = useChat((state) => state.activeId);
+  const hide = useChat((state) => state.hide);
   const on = conversation.id === activeId;
   const doc = documentOf(conversation);
 
   return (
+    // Otoczka ma swój `data-testid`: kropki nie siedzą w przycisku (przycisk w
+    // przycisku), więc test, który chce w nie trafić, nie może sięgnąć po `row`.
+    <div className={styles.rowWrap} data-testid={`conversation-row-${conversation.id}`}>
     <button
       type="button"
       className={on ? styles.rowOn : styles.row}
@@ -313,6 +324,20 @@ function ConversationRow({
         </span>
       </span>
     </button>
+      <span className={styles.rowMenu}>
+        <RowMenu
+          label={`Czynności rozmowy ${conversation.title}`}
+          items={[
+            {
+              // Nie „usuń": wątek zostaje, znika tylko z tej jednej listy — wraca,
+              // kiedy ktoś napisze albo kiedy wybierze się tę osobę ponownie.
+              label: 'Zamknij rozmowę',
+              onSelect: () => void hide(conversation.id),
+            },
+          ]}
+        />
+      </span>
+    </div>
   );
 }
 

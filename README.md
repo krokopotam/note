@@ -128,6 +128,7 @@ przez role/etykiety, więc zmiana CSS albo markupu nie przewraca testów.
 | POST | `/api/chat/conversations/group` | `{ title?, member_ids[] }` — rozmowa z kilkoma osobami |
 | GET | `/api/chat/conversations/:id` | rozmowa razem z listą członków |
 | POST | `/api/chat/conversations/:id/members` | `{ user_id }` — dopisanie osoby do grupy |
+| POST | `/api/chat/conversations/:id/hide` | zamknięcie rozmowy **u siebie** (u rozmówcy zostaje wszystko; wraca sama) |
 | GET | `/api/chat/conversations/:id/messages?since=` | wiadomości (od najstarszej; `since` = wszystko, co zmieniło się od tamtej chwili: nowe, poprawione, usunięte) |
 | POST | `/api/chat/conversations/:id/attachments` | wrzucenie zdjęcia do rozmowy — ciało to surowe bajty, nazwa w `?name=` |
 | GET | `/api/chat/attachments/:id?v=` | pobranie zdjęcia (tylko dla osób z rozmowy); `v` to moment wrzucenia — adres nie może dwóch zdjęć znaczyć |
@@ -215,6 +216,15 @@ rozmowy dwie-osoby nie da się „rozrostem" zamienić w grupę, bo jej klucz na
 nowsze niż wiadomość 12": wraca więc to, że ktoś **poprawił** swoją wcześniejszą wiadomość i to, że ją
 **usunął**. Usunięcie zostawia w bazie nagrobek (`deleted_at`, pusta treść), a rozmówca widzi
 “wiadomość usunięta" — inaczej nie miałby jak się dowiedzieć, że czegoś już nie ma.
+
+**Rozmowę można zamknąć, nie usuwając.** Kropki przy wierszu listy ("Zamknij rozmowę") zdejmują ją
+z tej **jednej** listy: wątek, jego wiadomości i lista rozmówcy pozostają nietknięte, bo znacznik
+`hidden_at` siedzi na **członkostwie**, nie na rozmowie (i nie jest wypisaniem się — czyjś
+`last_read_at` zostaje tam, gdzie był). Rozmowa wraca sama w dwóch momentach: kiedy **ktoś w niej
+napisze** (`sendMessage` zeruje `hidden_at` wszystkim — wiadomość nie może trafić do rozmowy, której
+adresat nie ma na liście) i kiedy **samemu wybierze się tę osobę ponownie** (`startConversation`).
+Zamknięte rozmowy nie liczą się do znaku na ikonie czatu — inaczej świeciłby licznikiem, którego nie ma
+gdzie kliknąć.
 
 **Znak na ikonie czatu** liczy nieprzeczytane we wszystkich rozmowach (`GET /api/chat/unread`) i zapala
 się na ikonie w doku, na launcherze i na pulpicie, nawet przy zamkniętym oknie czatu — pulpit pyta co

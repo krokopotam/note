@@ -107,14 +107,40 @@ function shapeConversation(row, userId) {
   };
 }
 
-/** Sidebar: every conversation this user is in, most recent activity first. */
+/**
+ * Sidebar: every conversation this user is in and has not closed, most recent
+ * activity first.
+ *
+ * `hidden_at` is the only filter here on purpose: a closed conversation is not
+ * deleted, cancelled or muted — it is simply not this person's list any more,
+ * and it comes back on its own the moment anybody writes in it (see
+ * `sendMessage`) or the moment they ask for that contact again (`startConversation`).
+ */
 export function listConversations(db, userId) {
   const me = assertUserId(userId);
   const rows = db
-    .prepare(`${CONVERSATION_SELECT} ORDER BY COALESCE(last.created_at, c.created_at) DESC`)
+    .prepare(`${CONVERSATION_SELECT} WHERE mine.hidden_at IS NULL ORDER BY COALESCE(last.created_at, c.created_at) DESC`)
     .all({ user: me });
 
   return { items: rows.map((row) => shapeConversation(row, me)) };
+}
+
+/**
+ * „Zamknij tę rozmowę.” Only this person's membership row changes: the thread,
+ * its messages and the other person's copy of the list are untouched.
+ *
+ * Deliberately not a leave: leaving would throw this person's `last_read_at` away
+ * and re-open the thread as if nothing had ever been read.
+ */
+export function hideConversation(db, userId, conversationId, now = nowIso()) {
+  const me = assertUserId(userId);
+  if (!isMember(db, me, conversationId)) return { error: 'conversation' };
+
+  db.prepare(
+    'UPDATE conversation_members SET hidden_at = ? WHERE conversation_id = ? AND user_id = ?',
+  ).run(now, conversationId, me);
+
+  return { ok: true };
 }
 
 /** One conversation, or null when this user is not a member of it. */
@@ -161,7 +187,7 @@ export function unreadTotal(db, userId) {
                     AND m.deleted_at IS NULL
                     AND COALESCE(m.author_id, -1) <> @user) AS n
            FROM conversation_members mine
-          WHERE mine.user_id = @user
+          WHERE mine.user_id = @user AND mine.hidden_at IS NULL
        ) counts`,
     )
     .get({ user: me });
@@ -210,7 +236,16 @@ export function startConversation(db, userId, peerId, now = nowIso()) {
 
   const key = pairKey(me, peerId);
   const existing = db.prepare('SELECT id FROM conversations WHERE pair_key = ?').get(key);
-  if (existing) return getConversation(db, me, existing.id);
+  if (existing) {
+    // Asking for this person again is exactly how a closed conversation is opened
+    // a second time; without this the click on a colleague would land on a thread
+    // that is not on the list and answers with an empty window.
+    db.prepare(
+      'UPDATE conversation_members SET hidden_at = NULL WHERE conversation_id = ? AND user_id = ?',
+    ).run(existing.id, me);
+
+    return getConversation(db, me, existing.id);
+  }
 
   try {
     db.transaction(() => {
@@ -389,6 +424,12 @@ export function sendMessage(db, userId, conversationId, { body = '', attachmentI
     db.prepare(
       'UPDATE conversation_members SET last_read_at = ? WHERE conversation_id = ? AND user_id = ?',
     ).run(stamp, conversationId, me);
+
+    // A thread somebody is writing in is not “closed” for anybody. Leaving it closed
+    // would deliver the line into a conversation the recipient no longer has on the
+    // list — a message that can only be missed.
+    db.prepare('UPDATE conversation_members SET hidden_at = NULL WHERE conversation_id = ?')
+      .run(conversationId);
 
     return info.lastInsertRowid;
   });

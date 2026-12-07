@@ -28,6 +28,7 @@ import {
   deleteMessage,
   editMessage,
   getConversation,
+  hideConversation,
   isMemberOf,
   listConversations,
   listMessages,
@@ -117,6 +118,17 @@ export function chatRouter(db, { store = null, maxAttachmentBytes = CHAT_ATTACHM
     const conversation = getConversation(db, req.userId, idOf(req.params.id, 'rozmowa'));
     if (!conversation) throw REFUSAL.not_found();
     res.json(conversation);
+  });
+
+  /**
+   * „Zamknij rozmowę": znika z listy tej osoby, a nie z świata. Wątek, jego
+   * wiadomości i lista rozmówcy pozostają nietknięte; rozmowa wraca sama, kiedy
+   * ktoś w niej napisze albo kiedy ta osoba sama wybierze rozmówcę ponownie.
+   */
+  router.post('/conversations/:id/hide', (req, res) => {
+    const result = hideConversation(db, req.userId, idOf(req.params.id, 'rozmowa'));
+    refusal(result);
+    res.status(204).end();
   });
 
   /** Invite somebody — groups only, and only from inside the group. */

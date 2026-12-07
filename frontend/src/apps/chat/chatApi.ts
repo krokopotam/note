@@ -34,6 +34,14 @@ export const chatApi = {
     }),
 
   /**
+   * „Zamknij rozmowę" — znika z tej jednej listy, nie znika wątek. Druga osoba
+   * niczego nie traci, a rozmowa wraca sama: kiedy ktoś w niej napisze albo kiedy
+   * tę osobę wybierze się ponownie (`start`).
+   */
+  hide: (conversationId: number) =>
+    request<void>(`/chat/conversations/${conversationId}/hide`, { method: 'POST' }),
+
+  /**
    * `since` is the watermark from the previous answer. It brings what arrived
    * since then, what was corrected and what was deleted — not only new lines.
    */

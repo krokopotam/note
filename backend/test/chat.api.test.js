@@ -464,3 +464,100 @@ describe('dokument, którego rozmowa jest czatem', () => {
     expect(row.workspace_id).toBeNull();
   });
 });
+
+describe('zamknięcie rozmowy', () => {
+  const hide = (api, id) => api.post(`/api/chat/conversations/${id}/hide`);
+  const titles = async (api) => (await api.get('/api/chat/conversations')).body.items.map((i) => i.title);
+
+  it('znika z listy u tego, kto ją zamknął, i zostaje u drugiego', async () => {
+    const { ala, ola, db } = await twoAccounts();
+    const conv = await thread(ala.api, ola.user.id);
+    await say(ala.api, conv.id, 'hej');
+
+    expect((await hide(ala.api, conv.id)).status).toBe(204);
+
+    expect(await titles(ala.api)).toEqual([]);
+    // Dla rozmówcy nic się nie stało: wątek, jego treść i jego lista.
+    expect(await titles(ola.api)).toEqual(['ala']);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM messages').get().n).toBe(1);
+  });
+
+  it('wraca sama, kiedy rozmówca w niej napisze', async () => {
+    const { ala, ola } = await twoAccounts();
+    const conv = await thread(ala.api, ola.user.id);
+    await hide(ala.api, conv.id);
+
+    await say(ola.api, conv.id, 'hej, żyjesz?');
+
+    expect(await titles(ala.api)).toEqual(['ola']);
+    const row = (await ala.api.get('/api/chat/conversations')).body.items[0];
+    expect(row).toMatchObject({ last_body: 'hej, żyjesz?', unread: 1 });
+  });
+
+  it('wraca, kiedy samemu wybierze się tę osobę ponownie', async () => {
+    const { ala, ola } = await twoAccounts();
+    const conv = await thread(ala.api, ola.user.id);
+    await hide(ala.api, conv.id);
+
+    const again = await thread(ala.api, ola.user.id);
+
+    expect(again.id).toBe(conv.id);
+    expect(await titles(ala.api)).toEqual(['ola']);
+    // To nadal ten sam wątek, nie drugi obok.
+    expect((await ala.api.get(`/api/chat/conversations/${conv.id}/messages`)).body.items).toHaveLength(0);
+  });
+
+  it('nie liczy zamkniętej rozmowy w znaku na ikonie — i liczy ją z powrotem', async () => {
+    const { ala, ola } = await twoAccounts();
+    const conv = await thread(ala.api, ola.user.id);
+    await say(ola.api, conv.id, 'a');
+    await say(ola.api, conv.id, 'b');
+    expect((await ala.api.get('/api/chat/unread')).body.total).toBe(2);
+
+    await hide(ala.api, conv.id);
+    expect((await ala.api.get('/api/chat/unread')).body.total).toBe(0);
+
+    await say(ola.api, conv.id, 'c');
+    expect((await ala.api.get('/api/chat/unread')).body.total).toBe(3);
+  });
+
+  it('nie zamyka rozmowy, której nie ma się w niej', async () => {
+    const { ala, ola } = await twoAccounts();
+    const conv = await thread(ala.api, ola.user.id);
+    const obca = await signInAnother(ala, { username: 'piotrek' });
+
+    expect((await hide(obca.api, conv.id)).status).toBe(404);
+    expect((await hide(ala.api, 9999)).status).toBe(404);
+  });
+
+  it('zamyka jedną rozmowę, zostawiając pozostałe', async () => {
+    const { ala, ola, db } = await twoAccounts();
+    const olaConv = await thread(ala.api, ola.user.id);
+    const piotrek = await signInAnother(ala, { username: 'piotrek' });
+    const otherConv = await thread(ala.api, piotrek.user.id);
+
+    await hide(ala.api, olaConv.id);
+
+    expect(await titles(ala.api)).toEqual(['piotrek']);
+    expect(db.prepare('SELECT hidden_at IS NOT NULL AS hidden FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+      .get(olaConv.id, ala.user.id).hidden).toBe(1);
+    expect(db.prepare('SELECT hidden_at FROM conversation_members WHERE conversation_id = ? AND user_id = ?')
+      .get(otherConv.id, ala.user.id).hidden_at).toBeNull();
+  });
+
+  it('grupa zamknięta przez jedną osobę wraca, kiedy ktokolwiek w niej napisze', async () => {
+    const { ala, ola } = await twoAccounts();
+    const piotrek = await signInAnother(ala, { username: 'piotrek' });
+    const group = await ala.api
+      .post('/api/chat/conversations/group')
+      .send({ title: 'Wspólny stół', member_ids: [ola.user.id, piotrek.user.id] });
+    expect(group.status).toBe(201);
+
+    await hide(ala.api, group.body.id);
+    expect(await titles(ala.api)).toEqual([]);
+
+    await say(piotrek.api, group.body.id, 'siadajcie');
+
+    expect(await titles(ala.api)).toEqual(['Wspólny stół']);
+  });
+});

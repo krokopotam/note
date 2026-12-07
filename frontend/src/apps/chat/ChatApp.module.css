@@ -68,6 +68,36 @@
   flex-direction: column;
 }
 
+/*
+ * Kropki wiersza. Osobno od przycisku (przycisk w przycisku jest nielegalny) i
+ * przyklejone do prawej, więc wiersz nie musi rezerwować na nie stałego miejsca —
+ * dostają je z `padding-right` linii tekstu. Pod myszą widać je po najechaniu, bo
+ * na liście rozmów osiemnaście wierszy z szarymi kropkami to szum.
+ */
+.rowWrap {
+  position: relative;
+}
+
+.rowWrap .row,
+.rowWrap .rowOn {
+  padding-right: 32px;
+}
+
+.rowMenu {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.rowWrap:hover .rowMenu,
+.rowWrap:focus-within .rowMenu {
+  opacity: 1;
+}
+
 .rowTop,
 .rowBottom {
   display: flex;
@@ -857,6 +887,17 @@ button:disabled {
 /* Na ekranie dotykowym nie ma „spojrzenia": chip z czasem i kropkami jest widoczny
    cały czas, bo inaczej dałoby się go tylko zgadnąć. */
 @media (hover: none) {
+  /* Brak „hover" oznacza brak w ogóle — więc jest zawsze. */
+  .rowMenu {
+    opacity: 1;
+  }
+
+  .rowWrap .row,
+  .rowWrap .rowOn {
+    /* Kropki obok wiersza muszą trafić w palec, nie w piksel. */
+    min-height: 44px;
+  }
+
   .tools {
     opacity: 1;
     background: rgba(10, 16, 26, 0.92);

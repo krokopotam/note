@@ -50,6 +50,12 @@ interface ChatStore {
   send: (body: string, files?: File[]) => Promise<boolean>;
   edit: (id: number, body: string) => Promise<boolean>;
   remove: (id: number) => Promise<void>;
+  /**
+   * „Zamknij rozmowę" — znika z listy u tej osoby, wątek zostaje. Jeżeli to ona
+   * była otwarta, okno wraca do „wybierz rozmowę": nie ma trzymać wątku, którego
+   * człowiek właśnie nie chce widzieć.
+   */
+  hide: (id: number) => Promise<void>;
 }
 
 export const chatDefaults: Pick<
@@ -244,6 +250,28 @@ export const useChat = create<ChatStore>((set, get) => ({
         set({ error: reason });
       }
       return false;
+    }
+  },
+
+  /**
+   * Zamknięcie rozmowy. Lista zmienia się od razu (bez czekania na odpytanie), a
+   * zamknięta znika też ze środka okna, jeśli była na wierzchu — serwer pamięta ją
+   * i tak, więc nic nie trzeba cofać: wystarczy w nią napisać albo wybrać rozmówcę
+   * ponownie.
+   */
+  hide: async (id) => {
+    const before = get();
+    set((state) => ({
+      conversations: state.conversations.filter((conversation) => conversation.id !== id),
+      ...(state.activeId === id
+        ? { activeId: null, messages: [], members: [], watermark: '' }
+        : {}),
+    }));
+    try {
+      await chatApi.hide(id);
+    } catch (error) {
+      // Serwer nie przyjął — lista wraca taka, jaka była, razem z powodem.
+      set({ conversations: before.conversations, activeId: before.activeId, error: describe(error) });
     }
   },
 

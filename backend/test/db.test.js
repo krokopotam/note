@@ -192,6 +192,7 @@ describe('database bootstrap', () => {
       { version: '017_galaga.sql' },
       { version: '018_graveyard.sql' },
       { version: '019_workspace.sql' },
+      { version: '020_chat_hidden.sql' },
     ]);
     second.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -255,6 +256,7 @@ describe('upgrading a database that predates accounts', () => {
       '017_galaga.sql',
       '018_graveyard.sql',
       '019_workspace.sql',
+      '020_chat_hidden.sql',
     ]);
 
     const owner = findByUsername(db, 'wincyj');

@@ -26,6 +26,7 @@ vi.mock('./chatApi', async (importOriginal) => ({
     start: vi.fn(),
     createGroup: vi.fn(),
     addMember: vi.fn(),
+    hide: vi.fn(),
     unread: vi.fn(),
     messages: vi.fn(),
     send: vi.fn(),
@@ -113,6 +114,7 @@ beforeEach(() => {
   api.send.mockResolvedValue(message(9, { body: 'cześć' }));
   api.edit.mockImplementation(async (id, body) => message(id, { body, edited_at: '2026-01-05T10:02:00.000Z' }));
   api.remove.mockResolvedValue(undefined);
+  api.hide.mockResolvedValue(undefined);
 });
 
 describe('reading', () => {
@@ -874,5 +876,39 @@ describe('nazwa rozmowy, za którą stoi dokument', () => {
     await screen.findByText('wiadomość 1');
 
     expect(screen.queryByTestId('open-document')).not.toBeInTheDocument();
+  });
+});
+
+describe('zamknięcie rozmowy', () => {
+  it('zdejmuje ją z listy po „Zamknij rozmowę", zostawiając inne', async () => {
+    api.conversations.mockResolvedValue({ items: [conversation(1), conversation(2)] });
+    renderChat();
+
+    await screen.findByTestId('conversation-1');
+    await pickRowAction(screen.getByTestId('conversation-row-1'), 'Czynności rozmowy ola', 'Zamknij rozmowę');
+
+    expect(api.hide).toHaveBeenCalledWith(1);
+    await waitFor(() => expect(screen.queryByTestId('conversation-1')).not.toBeInTheDocument());
+    expect(screen.getByTestId('conversation-2')).toBeInTheDocument();
+  });
+
+  it('oddaje okno napisowi „wybierz rozmowę", kiedy zniknęła ta otwarta', async () => {
+    renderChat();
+    await screen.findByTestId('message-1');
+
+    await pickRowAction(screen.getByTestId('conversation-row-1'), 'Czynności rozmowy ola', 'Zamknij rozmowę');
+
+    expect(await screen.findByText('Wybierz rozmowę z listy albo napisz do kogoś nowego.')).toBeInTheDocument();
+    expect(screen.queryByTestId('thread')).not.toBeInTheDocument();
+  });
+
+  it('wraca na listę, kiedy serwer nie przyjął zamknięcia', async () => {
+    renderChat();
+    await screen.findByTestId('conversation-1');
+    api.hide.mockRejectedValue(new Error('offline'));
+
+    await pickRowAction(screen.getByTestId('conversation-row-1'), 'Czynności rozmowy ola', 'Zamknij rozmowę');
+
+    expect(await screen.findByTestId('conversation-1')).toBeInTheDocument();
   });
 });
