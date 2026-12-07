@@ -6,6 +6,7 @@ import {
   TRANSLATOR_TEXT_MAX,
 } from '@note/shared/manifest';
 import { usePhone } from '../../shell/viewport';
+import { RowMenu, type RowMenuItem } from '../../shared/RowMenu';
 import { LANGUAGES } from './languages';
 import { stopTranslator, useTranslator } from './translatorStore';
 import type { AppProps } from '../../shell/registry';
@@ -22,6 +23,24 @@ import styles from './TranslatorApp.module.css';
  *
  * Every decision of substance lives in translatorStore (and, for the wire, in
  * translatorApi), so the window can be read as a list of what a person can touch.
+ *
+ * **What a person can touch is deliberately short.** The window is two panes of
+ * text and the panes are what a translation needs; every control that took a row
+ * away from them went behind the same three dots the rest of the desktop uses
+ * (`shared/RowMenu`). Left on the glass: the language pair, the model and its
+ * health, the picture (the reason this window exists) and „Tłumacz”. Everything
+ * a person sets once and forgets — the hint, the default pair, the auto-translate
+ * and auto-scroll switches, clipboard and clearing — waits in the two menus, with
+ * its current state written in the entry so nothing has to be opened to be read.
+ *
+ * The one exception is the hint: it has its own row *only* while it says something
+ * (or the menu was asked for it), because an empty optional field should not cost
+ * a row on every opening.
+ *
+ * Na telefonie z paska schodzi także model: para języków, zdjęcie i „Tłumacz” mieszczą
+ * się tam w jednym rzędzie, a czwarty kontrolka dokładała drugi — okno płaciło za niego
+ * rzędem tekstu. Lista modeli weszła więc do tych samych kropek, a w etykiecie wpisu
+ * stoi to, co na szerokim oknie mówi kropla przy selektorze: czy ten model odpowiada.
  */
 export function TranslatorApp({ payload }: AppProps) {
   const state = useTranslator();
@@ -31,7 +50,10 @@ export function TranslatorApp({ payload }: AppProps) {
   const targetRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const cameraRef = useRef<HTMLInputElement | null>(null);
+  const contextRef = useRef<HTMLInputElement | null>(null);
   const [dropping, setDropping] = useState(false);
+  /** Czy wiersz kontekstu rozłożył wpis z menu — patrz `contextVisible` niżej. */
+  const [contextOpen, setContextOpen] = useState(false);
 
   useEffect(() => {
     void useTranslator.getState().init();
@@ -53,6 +75,11 @@ export function TranslatorApp({ payload }: AppProps) {
     const area = targetRef.current;
     if (area && !state.scrollLocked) area.scrollTop = area.scrollHeight;
   }, [state.targetText, state.scrollLocked]);
+
+  // Opened from the menu, the field takes the caret: it is one thing to write.
+  useEffect(() => {
+    if (contextOpen) contextRef.current?.focus();
+  }, [contextOpen]);
 
   /**
    * The file we will act on: the first picture among whatever was offered, or the
@@ -106,6 +133,70 @@ export function TranslatorApp({ payload }: AppProps) {
   const modelChoices = state.providers;
   const currentModel = state.llm ?? state.defaultLlm ?? '';
 
+  /**
+   * Wiersz kontekstu kosztuje rząd ekranu, którego chcą obie panele — stoi więc
+   * tylko wtedy, gdy coś znaczy: konto już coś w nim ma, albo człowiek właśnie
+   * poprosił o niego z menu. `onFocus` w polu dokłada resztę: kasując ostatnią
+   * literę nie można stracić pola spod kursora.
+   */
+  const contextVisible = contextOpen || state.context.trim() !== '';
+
+  const saveDefaultPair = () =>
+    state.setDefaultPair(state.source === TRANSLATOR_AUTO ? state.default_source : state.source, state.target);
+
+  /**
+   * Na telefonie model nie ma swojego miejsca na ekranie: parę języków, zdjęcie i
+   * „Tłumacz” da się upchnąć w jednym rzędzie, a selektor modelu dokładał drugi — i
+   * okno płaciło za to rzędem tekstu. Wybór wchodzi więc do tych samych kropek, z
+   * odpowiedzią na zapytanie o zdrowie wprost w etykiecie wpisu.
+   */
+  const modelActions: RowMenuItem[] = narrow
+    ? [
+        ...modelChoices.map((provider) => ({
+          label: `${provider.name} — ${provider.online ? 'dostępny' : 'brak odpowiedzi'}${
+            state.llm === provider.alias ? ' ✓' : ''
+          }`,
+          onSelect: () => state.setLlm(provider.alias),
+        })),
+        {
+          label: `Model domyślny serwisu${state.llm === null ? ' ✓' : ''}`,
+          onSelect: () => state.setLlm(null),
+        },
+      ]
+    : [];
+
+  /**
+   * Ustawienia okna pod kropkami w pasku. Wpis o kontekście znika, gdy wiersz
+   * już wisi na ekranie — menu nie może mieć wpisu, który nic nie zmienia; stan
+   * przełączników jest w samej etykiecie, żeby nie trzeba było ich otwierać, żeby
+   * sprawdzić, czy stoją.
+   */
+  const barActions: RowMenuItem[] = [
+    ...modelActions,
+    ...(contextVisible ? [] : [{ label: 'Kontekst dla tłumacza', onSelect: () => setContextOpen(true) }]),
+    {
+      label: state.scrollLocked ? 'Auto-przewijanie wyniku: wyłączone' : 'Auto-przewijanie wyniku: włączone',
+      onSelect: state.toggleScrollLock,
+    },
+    { label: 'Zapisz parę jako domyślną', onSelect: saveDefaultPair },
+    { label: 'Przywróć parę domyślną', onSelect: state.applyDefaults },
+  ];
+
+  /**
+   * Czynności lewego pola pod jego własnymi kropkami — wklejenie i kopiowanie ma
+   * każdy, ale robi to raz na parę tłumaczeń, a zdjęcie (które zostało na wierzchu)
+   * wpada do tego samego pola, więc przełącznik auto-tłumaczenia mieszka przy nim.
+   */
+  const sourceActions: RowMenuItem[] = [
+    { label: 'Wklej ze schowka', onSelect: () => void pasteText() },
+    { label: 'Kopiuj tekst źródłowy', onSelect: () => void copy(state.sourceText) },
+    {
+      label: state.ocr_auto ? 'Tłumacz po odczytaniu zdjęcia: włączone' : 'Tłumacz po odczytaniu zdjęcia: wyłączone',
+      onSelect: state.toggleOcrAuto,
+    },
+    { label: 'Wyczyść pola', onSelect: () => state.clear(), danger: true },
+  ];
+
   const statusClass =
     state.message?.kind === 'success'
       ? `${styles.status} ${styles.statusSuccess}`
@@ -155,51 +246,63 @@ export function TranslatorApp({ payload }: AppProps) {
           </select>
         </div>
 
-        <input
-          className={state.context ? `${styles.context} ${styles.contextOn}` : styles.context}
-          type="text"
-          maxLength={TRANSLATOR_CONTEXT_MAX}
-          placeholder="Kontekst dla tłumacza (opcjonalnie)"
-          aria-label="Kontekst tłumaczenia"
-          value={state.context}
-          onChange={(event) => state.setContext(event.target.value)}
-        />
+        <span className={styles.barSpacer} />
 
-        <div className={styles.model}>
-          <span
-            className={modelDot(state, currentModel)}
-            title={modelTitle(state, currentModel)}
-            aria-hidden="true"
-          />
-          <select
-            className={styles.select}
-            aria-label="Model"
-            value={currentModel}
-            onChange={(event) => state.setLlm(event.target.value || null)}
-          >
-            {modelChoices.length === 0 && <option value="">—</option>}
-            {modelChoices.map((provider) => (
-              <option key={provider.alias} value={provider.alias}>
-                {provider.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* Na szerokim oknie model stoi w pasku — tu jest miejsce, a jego kropla
+            zdrowia (zielona / czerwona) mówi więcej niż wpis w menu. */}
+        {!narrow && (
+          <div className={styles.model}>
+            <span
+              className={modelDot(state, currentModel)}
+              title={modelTitle(state, currentModel)}
+              aria-hidden="true"
+            />
+            <select
+              className={styles.select}
+              aria-label="Model"
+              value={currentModel}
+              onChange={(event) => state.setLlm(event.target.value || null)}
+            >
+              {modelChoices.length === 0 && <option value="">—</option>}
+              {modelChoices.map((provider) => (
+                <option key={provider.alias} value={provider.alias}>
+                  {provider.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
-        <button
-          type="button"
-          className={styles.button}
-          title="Zapisz bieżącą parę języków jako domyślną"
-          onClick={() =>
-            state.setDefaultPair(state.source === TRANSLATOR_AUTO ? state.default_source : state.source, state.target)
-          }
-        >
-          ⭐ Domyślne
-        </button>
-        <button type="button" className={styles.button} title="Przywróć parę domyślną" onClick={state.applyDefaults}>
-          ↩️ Przywróć
-        </button>
+        <RowMenu label="Ustawienia tłumacza" items={barActions} />
       </div>
+
+      {contextVisible && (
+        <div className={styles.contextRow} data-testid="context-row">
+          <input
+            ref={contextRef}
+            className={state.context ? `${styles.context} ${styles.contextOn}` : styles.context}
+            type="text"
+            maxLength={TRANSLATOR_CONTEXT_MAX}
+            placeholder="Kontekst dla tłumacza (opcjonalnie)"
+            aria-label="Kontekst tłumaczenia"
+            value={state.context}
+            onChange={(event) => state.setContext(event.target.value)}
+            onFocus={() => setContextOpen(true)}
+          />
+          <button
+            type="button"
+            className={styles.icon}
+            title="Wyczyść kontekst i schowaj ten wiersz"
+            aria-label="Wyczyść i ukryj kontekst"
+            onClick={() => {
+              state.setContext('');
+              setContextOpen(false);
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       <div className={styles.panes}>
         <section
@@ -220,13 +323,6 @@ export function TranslatorApp({ payload }: AppProps) {
           }}
         >
           <div className={styles.tools}>
-            <button type="button" className={styles.icon} title="Kopiuj" aria-label="Kopiuj tekst" onClick={() => void copy(state.sourceText)}>
-              📋
-            </button>
-            <button type="button" className={styles.icon} title="Wklej" aria-label="Wklej tekst" onClick={() => void pasteText()}>
-              📄
-            </button>
-            <span className={styles.toolsSpacer} />
             <button
               type="button"
               className={styles.icon}
@@ -247,19 +343,13 @@ export function TranslatorApp({ payload }: AppProps) {
             >
               📷
             </button>
-            <button
-              type="button"
-              className={state.ocr_auto ? `${styles.icon} ${styles.iconOn}` : styles.icon}
-              title="Auto-tłumaczenie po odczytaniu zdjęcia"
-              aria-label="Auto-tłumaczenie po odczycie zdjęcia"
-              aria-pressed={state.ocr_auto}
-              onClick={state.toggleOcrAuto}
-            >
-              🔁
-            </button>
-            <button type="button" className={styles.icon} title="Wyczyść" aria-label="Wyczyść pola" onClick={state.clear}>
-              ✕
-            </button>
+            <span className={styles.toolsSpacer} />
+            {/* Licznik źródła pojechał za zdjęciem, licznik wyniku — za „Tłumacz”:
+                oba pola mają dzięki temu tekst od górnej krawędzi do dolnej. */}
+            <span className={styles.countInline}>
+              {state.sourceText.length} / {TRANSLATOR_TEXT_MAX} znaków
+            </span>
+            <RowMenu label="Czynności tekstu źródłowego" items={sourceActions} />
           </div>
 
           {state.picture && (
@@ -300,9 +390,6 @@ export function TranslatorApp({ payload }: AppProps) {
             }}
           />
 
-          <div className={styles.count}>
-            {state.sourceText.length} / {TRANSLATOR_TEXT_MAX} znaków
-          </div>
         </section>
 
         <section className={styles.pane}>
@@ -316,17 +403,10 @@ export function TranslatorApp({ payload }: AppProps) {
             >
               📋
             </button>
-            <button
-              type="button"
-              className={state.scrollLocked ? `${styles.icon} ${styles.iconOn}` : styles.icon}
-              title={state.scrollLocked ? 'Auto-przewijanie zablokowane' : 'Auto-przewijanie włączone'}
-              aria-label="Blokuj auto-przewijanie wyniku"
-              aria-pressed={state.scrollLocked}
-              onClick={state.toggleScrollLock}
-            >
-              🔒
-            </button>
             <span className={styles.toolsSpacer} />
+            {/* Licznik wyniku pojechał do tego rzędu: osobny pasek na dole mówił to
+                samo i zabierał linijkę tłumaczenia. */}
+            <span className={styles.countInline}>{state.targetText.length} znaków</span>
             <button
               type="button"
               className={styles.buttonPrimary}
@@ -345,8 +425,6 @@ export function TranslatorApp({ payload }: AppProps) {
             value={state.targetText}
             aria-label="Tłumaczenie"
           />
-
-          <div className={styles.count}>{state.targetText.length} znaków</div>
         </section>
       </div>
 

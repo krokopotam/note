@@ -42,7 +42,8 @@ deploy/      systemd + nginx + podstawowy install
 Akcje wiersza — „Popraw", „Usuń", „Udostępnij" — chowają się pod **trzema kropkami** po prawej stronie
 wiersza: wspólny `frontend/src/shared/RowMenu.tsx`, więc w pliku, karteczce, wiadomości i zasobie gest
 jest ten sam. Na wierzchu zostaje tworzenie („Nowa notatka", „Dodaj zasób", „Nowy czat") i kolory
-karteczek, czyli to, co wybiera się często.
+karteczek, czyli to, co wybiera się często. Tymi samymi kropkami chowa się to, co nie jest potrzebne
+przy każdej czynności — pasek formatowania dokumentu na telefonie i ustawienia Tłumacza (poniżej).
 
 ## Kształt okna
 
@@ -195,6 +196,23 @@ Ustawienia konta (para języków, kontekst, czy zdjęcie tłumaczyć od razu) s�
 jedna linia na konto — więc telefon pamięta to samo co laptop. Wybrany model **nie** jest zapamiętywany:
 która maszyna żyje zmienia się w ciągu dnia i wybór z wczoraj byłby dziś kłamstwem; o tym mówi
 `/api/translator/status`, odpytywany co 20 s.
+
+**Okno jest ciasne z rozmysłu**, bo dwa pola tekstu to cała jego robota. Na wierzchu zostało to, czego
+trzeba przy każdym tłumaczeniu: para języków z zamianą, model z kroplą jego zdrowia, zdjęcie (po to to
+okno istnieje) i „Tłumacz". Reszta czeka pod `shared/RowMenu` — w kropkach paska: kontekst, para
+domyślna (zapis i przywrócenie) oraz auto-przewijanie wyniku; w kropkach lewego pola: wklejenie ze
+schowka, kopiowanie, auto-tłumaczenie po odczycie zdjęcia i wyczyszczenie pól. Stan przełącznika siedzi
+w etykiecie jego wpisu („…: włączone"), więc nie trzeba niczego otwierać, żeby sprawdzić, co stoi, a
+wpis, który nic by nie zmienił (kontekst, którego wiersz już wisi na ekranie), w ogóle nie wchodzi do
+menu. Wiersz kontekstu istnieje tylko wtedy, gdy coś znaczy — konto już coś w nim ma albo człowiek o
+niego poprosił. **Na telefonie z paska schodzi także model**: para języków, zdjęcie i „Tłumacz" mieszczą
+się w jednym rzędzie, a czwarta kontrolka dokładała drugi i okno płaciło za nią rzędem tekstu — lista
+modeli weszła więc do tych samych kropek, z dopiskiem, który model odpowiada.
+
+Ile to daje (Chromium, arkusz z builda): pasek 49 → 43 px (zawsze jeden rząd), rząd narzędzi 43 → 39 px,
+liczniki znaków w rzędach narzędzi zamiast pod polami. Na telefonie pasek 141 → 51 px, więc oba pola
+razem mają 605 px zamiast 447 (+35% widocznego tekstu). W oknie o szerokości minimum (280 px) nic się
+nie przelewa — licznik kurczy się do zera, a rząd narzędzi, gdy musi, przechodzi na dwie linie.
 
 Lokalnie, żeby okno miało z czym gadać:
 

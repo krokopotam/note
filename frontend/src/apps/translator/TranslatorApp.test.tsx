@@ -6,9 +6,11 @@
  * proved here is that the window asks for the right thing at the right moment and
  * says something a person can read when it does not work.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openRowMenu, pickRowAction } from '../../test/rowMenu';
+import { clearViewportStub, stubViewport } from '../../test/viewport';
 import { translatorApi } from './translatorApi';
 import { TranslatorApp } from './TranslatorApp';
 import { stopTranslator, translatorDefaults, useTranslator } from './translatorStore';
@@ -39,10 +41,16 @@ const picture = (name: string, type: string) =>
 const fileInput = (container: HTMLElement, index: number) =>
   container.querySelectorAll('input[type="file"]')[index] as HTMLInputElement;
 
+/** Scope for the dots of the bar (the panes have their own). */
+const theWindow = () => screen.getByTestId('translator');
+const barMenu = () => openRowMenu(theWindow(), 'Ustawienia tłumacza');
+const sourceMenu = () => openRowMenu(screen.getByTestId('pane-source'), 'Czynności tekstu źródłowego');
+
 beforeEach(() => {
   stopTranslator();
   useTranslator.setState(translatorDefaults);
   vi.clearAllMocks();
+  stubViewport(1280);
 
   api.status.mockResolvedValue({
     default: 's2',
@@ -73,6 +81,7 @@ beforeEach(() => {
 
 afterEach(() => {
   stopTranslator();
+  clearViewportStub();
 });
 
 describe('opening', () => {
@@ -98,8 +107,22 @@ describe('opening', () => {
 
     await waitFor(() => expect(screen.getByLabelText('Język źródłowy')).toHaveDisplayValue('Niemiecki'));
     expect(screen.getByLabelText('Język docelowy')).toHaveDisplayValue('Polski');
+    // Kontekst jest niepusty, więc jego wiersz stoi sam — bez szukania go w menu.
     expect(screen.getByLabelText('Kontekst tłumaczenia')).toHaveValue('umowa');
-    expect(screen.getByLabelText('Auto-tłumaczenie po odczycie zdjęcia')).toHaveAttribute('aria-pressed', 'false');
+
+    const menu = await sourceMenu();
+    expect(within(menu).getByRole('menuitem', { name: 'Tłumacz po odczytaniu zdjęcia: wyłączone' })).toBeInTheDocument();
+  });
+
+  it('leaves the hint row away until there is something in it', async () => {
+    renderWindow();
+    await screen.findByLabelText('Model');
+
+    expect(screen.queryByLabelText('Kontekst tłumaczenia')).not.toBeInTheDocument();
+
+    await pickRowAction(theWindow(), 'Ustawienia tłumacza', 'Kontekst dla tłumacza');
+
+    expect(screen.getByLabelText('Kontekst tłumaczenia')).toHaveFocus();
   });
 
   it('takes the text it was opened with', async () => {
@@ -129,10 +152,11 @@ describe('translating', () => {
     );
   });
 
-  it('sends the hint typed above the panes', async () => {
+  it('sends the hint asked for from the menu', async () => {
     renderWindow();
     await screen.findByLabelText('Model');
 
+    await pickRowAction(theWindow(), 'Ustawienia tłumacza', 'Kontekst dla tłumacza');
     await userEvent.type(screen.getByLabelText('Kontekst tłumaczenia'), 'umowa prawna');
     await userEvent.type(source(), 'tekst');
     await userEvent.click(screen.getByRole('button', { name: 'Tłumacz' }));
@@ -224,7 +248,7 @@ describe('languages', () => {
 
     await userEvent.selectOptions(screen.getByLabelText('Język źródłowy'), 'de');
     await userEvent.selectOptions(screen.getByLabelText('Język docelowy'), 'it');
-    await userEvent.click(screen.getByRole('button', { name: '⭐ Domyślne' }));
+    await pickRowAction(theWindow(), 'Ustawienia tłumacza', 'Zapisz parę jako domyślną');
 
     await waitFor(() => expect(api.saveSettings).toHaveBeenCalled());
     const saved = api.saveSettings.mock.calls.at(-1)?.[0];
@@ -244,9 +268,45 @@ describe('languages', () => {
     await screen.findByLabelText('Model');
 
     await userEvent.selectOptions(screen.getByLabelText('Język docelowy'), 'zh');
-    await userEvent.click(screen.getByRole('button', { name: '↩️ Przywróć' }));
+    await pickRowAction(theWindow(), 'Ustawienia tłumacza', 'Przywróć parę domyślną');
 
     expect(screen.getByLabelText('Język docelowy')).toHaveDisplayValue('Niemiecki');
+  });
+});
+
+describe('na telefonie', () => {
+  /**
+   * Jedyny rzad, który się tam mieści, należy do pary języków, zdjęcia i „Tłumacza”.
+   * Model nie znika — zmienia tylko miejsce: jego lista siedzi w tych samych kropkach,
+   * a odpowiedź na zapytanie o zdrowie jest w etykiecie, nie w kolorze kropli.
+   */
+  it('model schodzi z paska pod te same kropki', async () => {
+    stubViewport(420);
+    renderWindow();
+    await screen.findByLabelText('Język źródłowy');
+
+    expect(screen.queryByLabelText('Model')).not.toBeInTheDocument();
+
+    const first = await barMenu();
+    expect(within(first).getByRole('menuitem', { name: /s1 — brak odpowiedzi/ })).toBeInTheDocument();
+    await userEvent.click(within(first).getByRole('menuitem', { name: /s1 — brak odpowiedzi/ }));
+    expect(useTranslator.getState().llm).toBe('s1');
+
+    const second = await barMenu();
+    expect(within(second).getByRole('menuitem', { name: /s1 — brak odpowiedzi ✓/ })).toBeInTheDocument();
+    expect(within(second).getByRole('menuitem', { name: /Model domyślny serwisu/ })).toBeInTheDocument();
+  });
+
+  it('para języków, zdjęcie i „Tłumacz” zostają na wierzchu', async () => {
+    stubViewport(420);
+    renderWindow();
+    await screen.findByLabelText('Język źródłowy');
+
+    expect(screen.getByRole('button', { name: 'Zamień języki i teksty' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Wybierz zdjęcie' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zrób zdjęcie' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kopiuj tłumaczenie' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tłumacz' })).toBeInTheDocument();
   });
 });
 
@@ -285,6 +345,112 @@ describe('a picture', () => {
   });
 });
 
+describe('what stays on the glass and what goes behind the dots', () => {
+  /**
+   * Okno ma dwa pola do czytania, nie wystawę guzików. Wszystko, co człowiek
+   * ustawia raz i zapomina, czeka pod kropkami — i ma tam w etykiecie swój stan,
+   * żeby nie trzeba było menu otwierać, żeby sprawdzić, czy coś jest włączone.
+   */
+  it('shows the pair, the model, the picture and „Tłumacz” — nothing else', async () => {
+    renderWindow();
+    await screen.findByLabelText('Model');
+
+    expect(screen.getByLabelText('Język źródłowy')).toBeInTheDocument();
+    expect(screen.getByLabelText('Język docelowy')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zamień języki i teksty' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Wybierz zdjęcie' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zrób zdjęcie' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kopiuj tłumaczenie' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tłumacz' })).toBeInTheDocument();
+
+    // Wszystko poniżej zniknęło z ekranu — nic z tego nie da się kliknąć „przez pomyłkę”.
+    for (const name of [
+      'Wklej tekst',
+      'Kopiuj tekst',
+      'Auto-tłumaczenie po odczycie zdjęcia',
+      'Blokuj auto-przewijanie wyniku',
+      'Wyczyść pola',
+      '⭐ Domyślne',
+      '↩️ Przywróć',
+    ]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it('carries the state of a switch in its own entry', async () => {
+    renderWindow();
+    await screen.findByLabelText('Model');
+
+    const first = await barMenu();
+    await userEvent.click(within(first).getByRole('menuitem', { name: 'Auto-przewijanie wyniku: włączone' }));
+
+    const second = await barMenu();
+    expect(within(second).getByRole('menuitem', { name: 'Auto-przewijanie wyniku: wyłączone' })).toBeInTheDocument();
+    expect(useTranslator.getState().scrollLocked).toBe(true);
+
+    // Kropki drugiego menu zostają zamknięte: jego tlo przykrywa caly ekran i nie
+    // przepusciliby klikniecia w nastepne kropki (tak samo widzi to czlowiek).
+    await userEvent.keyboard('{Escape}');
+
+    const third = await sourceMenu();
+    await userEvent.click(
+      within(third).getByRole('menuitem', { name: 'Tłumacz po odczytaniu zdjęcia: włączone' }),
+    );
+    expect(useTranslator.getState().ocr_auto).toBe(false);
+  });
+
+  it('pastes from the clipboard through the dots', async () => {
+    Object.assign(navigator, { clipboard: { readText: vi.fn().mockResolvedValue('tekst ze schowka') } });
+    renderWindow();
+    await screen.findByLabelText('Model');
+
+    await pickRowAction(screen.getByTestId('pane-source'), 'Czynności tekstu źródłowego', 'Wklej ze schowka');
+
+    await waitFor(() => expect(source().value).toBe('tekst ze schowka'));
+  });
+
+  it('does not translate after a picture when the switch says so', async () => {
+    api.settings.mockResolvedValue({
+      source: 'pl',
+      target: 'en',
+      default_source: 'pl',
+      default_target: 'en',
+      context: '',
+      ocr_auto: false,
+    });
+    const { container } = renderWindow();
+    await screen.findByLabelText('Model');
+
+    fireEvent.drop(container.querySelector('[data-testid="pane-source"]')!, {
+      dataTransfer: { types: ['Files'], files: [picture('paragon.jpg', 'image/jpeg')] },
+    });
+
+    await waitFor(() => expect(source().value).toBe('PARAGON'));
+    expect(api.translate).not.toHaveBeenCalled();
+  });
+
+  it('hides the hint row with its content, not only the row', async () => {
+    api.settings.mockResolvedValue({
+      source: 'pl',
+      target: 'en',
+      default_source: 'pl',
+      default_target: 'en',
+      context: 'umowa',
+      ocr_auto: true,
+    });
+    renderWindow();
+    await screen.findByLabelText('Model');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Wyczyść i ukryj kontekst' }));
+
+    expect(screen.queryByLabelText('Kontekst tłumaczenia')).not.toBeInTheDocument();
+    expect(useTranslator.getState().context).toBe('');
+    // W menu wraca wpis o jego rozłożenie — bez martwego punktu do klikania.
+    const menu = await barMenu();
+    expect(within(menu).getByRole('menuitem', { name: 'Kontekst dla tłumacza' })).toBeInTheDocument();
+  });
+});
+
 describe('result tools', () => {
   it('copies the translation', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -304,7 +470,7 @@ describe('result tools', () => {
     renderWindow();
     await screen.findByLabelText('Model');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Wyczyść pola' }));
+    await pickRowAction(screen.getByTestId('pane-source'), 'Czynności tekstu źródłowego', 'Wyczyść pola');
 
     expect(source().value).toBe('');
     expect(result().value).toBe('');

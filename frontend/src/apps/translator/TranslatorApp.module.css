@@ -1,9 +1,17 @@
+/*
+ * Jeden rząd: para języków po lewej, model i kropki po prawej. Przedtem ten sam
+ * pasek rozkładał się na dwa, czasem trzy rzędy (kontekst, „Domyślne”, „Przywróć”),
+ * a każdy rząd paska to linijka tekstu mniej w panach — więc to, co nie jest
+ * potrzebne przy każdym tłumaczeniu, poszło pod kropki.
+ * `wrap` zostaje na wypadek okna 280 px: tam trzy selektory obok siebie nie zmieszczą
+ * się i lepiej, żeby pasek urósł, niż żeby ucięło nazwę języka w połowie.
+ */
 .bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 8px 10px;
+  gap: 6px 8px;
+  padding: 6px 8px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.03);
 }
@@ -12,6 +20,13 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+
+/* Rozdziela parę języków od modelu i kropek, zamiast trzymać je w jednym garnku. */
+.barSpacer {
+  flex: 1 1 8px;
+  min-width: 0;
 }
 
 .pairLabel {
@@ -30,6 +45,10 @@
   font: inherit;
 }
 
+.select {
+  min-width: 0;
+}
+
 .select:focus-visible,
 .context:focus-visible,
 .pane textarea:focus-visible {
@@ -37,9 +56,19 @@
   outline: none;
 }
 
+/* Wiersz, którego nie ma, dopóki kontekst nie ma treści — patrz `contextVisible`. */
+.contextRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(88, 148, 246, 0.06);
+}
+
 .context {
-  flex: 1 1 200px;
-  min-width: 140px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .contextOn {
@@ -50,6 +79,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 
 /* A model that did not answer the probe: said with colour and title, not with a
@@ -70,7 +100,6 @@
   background: #ef6b6b;
 }
 
-.button,
 .buttonPrimary,
 .icon {
   display: inline-flex;
@@ -87,12 +116,10 @@
   cursor: pointer;
 }
 
-.button:hover:not(:disabled),
 .icon:hover:not(:disabled) {
   background: #26324a;
 }
 
-.button:disabled,
 .icon:disabled,
 .buttonPrimary:disabled {
   opacity: 0.5;
@@ -115,11 +142,6 @@
   width: 30px;
   padding: 0;
   font-size: 15px;
-}
-
-.iconOn {
-  border-color: rgba(122, 162, 255, 0.8);
-  background: rgba(88, 148, 246, 0.22);
 }
 
 /* --- pany ------------------------------------------------------------------ */
@@ -145,8 +167,9 @@
 .tools {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
-  padding: 6px 8px;
+  padding: 4px 8px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
@@ -154,8 +177,26 @@
   flex: 1;
 }
 
+/*
+ * Licznik znaków — w rzędzie narzędzi, nie pod polem (osobny pasek na dole mówił to
+ * samo i zabierał linijkę tekstu). Kurczy się do zera: okno ma minimum 280 px, a obok
+ * siedzi „Tłumacz”, który nie może uciec za krawędź.
+ */
+.countInline {
+  font-size: 12px;
+  color: #7f8ea8;
+  margin-right: 6px;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .area {
   flex: 1;
+  /* `textarea` ma własną szerokość domyślną (cols); bez tego w oknie 280 px
+     pole nie zmieściłoby się w kolumnie i całe okno dostało poziomy pasek. */
+  min-width: 0;
   min-height: 90px;
   padding: 10px 12px;
   border: 0;
@@ -168,13 +209,6 @@
 
 .area::placeholder {
   color: #6d7b93;
-}
-
-.count {
-  padding: 4px 12px 6px;
-  font-size: 12px;
-  color: #7f8ea8;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
 
 .drop {
@@ -281,14 +315,20 @@
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .app.narrow .context {
-    flex-basis: 100%;
+  .app.narrow .select {
+    height: 38px;
   }
 
-  .app.narrow .icon,
-  .app.narrow .button,
-  .app.narrow .buttonPrimary,
-  .app.narrow .select {
+  /*
+   * Kropki `RowMenu` mają 26x24 — na dotyku to cel na pół kciuka, a po tej
+   * zmianie są jedyną drogą do wklejenia, kasowania i przełączników. Rozszerzamy
+   * je selektorem z dwiema klasami: `.dots` współdzielonego menu ma specyficzność
+   * niższą, więc wygrywamy niezależnie od kolejności arkuszy w buildzie (lekcję o
+   * więzieniu `position: fixed` na otoczce kropek opisuje `ChatApp.module.css`).
+   */
+  .app.narrow .bar > button,
+  .app.narrow .tools > button {
+    min-width: 38px;
     height: 38px;
   }
 }
