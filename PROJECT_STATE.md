@@ -1075,3 +1075,29 @@ kiedy jestem w jakiejś aplikacji".
   pasek znika w aplikacji i wraca na pulpicie, szerokie okno nadal ma pasek przy otwartym oknie.
   Poprawione trzy testy, które twierdziły, że dolny pasek istnieje (`phone-bar`, `phone-home`,
   `phone-drawer`) — zamiast udawać, że przycisk jest, sprawdzają teraz tę samą drogę przez pulpit.
+
+## Wdrożone 2026-12-07, czwarty raz: telefon bez belek, formatowanie pod przyciskiem
+
+`60dd22d`, **wyłącznie `frontend/**`** — zero migracji, zero zmian w backendzie. `./deploy/push.sh`
+(testy 289 backend + 1083 frontend, lint, `npm run build`, `rsync`) → `install.sh` staje na
+sprawdzaniu portu 8120 (i o to chodzi) → `sudo systemctl restart note.wincyj.pl` → `active`,
+`/api/health` → `{"status":"ok"}`, `/api/workspaces` bez ciasteczka → 401.
+
+Produkcja podaje nowy build — ten sam hash lokalnie i przez `curl`: `assets/index-BIxIyB4s.js` +
+`assets/index-D1Gj6V7U.css`. W CSS siedzi `@media (max-width: 760px) { :root { --dock-band: 0px } }`
+(oraz `_more_`, `_format_`, `_sheetFull`), w JS jest „Czcionka i kolory" i `toolbar-more`, a **nie ma
+`phone-bar`** — dolnego paska na telefonie naprawdę nie ma, nie jest tylko niewidzialny.
+
+Co weszło (decyzje opisane wyżej w „Telefon bez belek"):
+
+- **Dolny pasek aplikacji skasowany na telefonie** — ~60 px wraca do aplikacji; wyjście z okna to
+  jego strzałka, wejście — ikona na pulpitcie albo „Wszystkie aplikacje" pod ikonami.
+- **Górna belka (nazwa konta, „Wyloguj", zegar) znika w aplikacji** i wraca na pulpicie, więc
+  wylogowanie nadal jest o jedno tapnięcie (strzałka w tył).
+- **Pasek formatowania dokumentu: krój, wielkość, kolory, zakreslenie i wyrównanie pod przyciskiem**
+  na telefonie; na szerokim oknie bez zmian, bez przycisku, w tej samej kolejności co dotąd.
+
+Testy, które twierdziły, że dolny pasek istnieje (`phone-bar`, `phone-home`, `phone-drawer`),
+przepisane na drogę przez pulpit — nie na udawanie, że przycisk jest. Cztery nowe dla paska
+dokumentu (kryje / pokazuje na życzenie / koloruje z panelu / zwija), dwie nowe dla belek telefonu
+(znika w aplikacji, wraca na pulpicie; szerokie okno nadal ma pasek przy otwartym oknie).
