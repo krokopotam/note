@@ -24,9 +24,9 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
 | Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
 | Workspace na telefonie: `Dokument` / `Czat` jako osobne zakładki + licznik przy wiadomości | gotowy, **wdrożony 2026-12-04**, sprawdzony w Chromium 390×844 na produkcji |
-| Adres wklejony do akapitu zostaje linkiem — każdą drogą schowka (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-04**, ścieżka nagiego tekstu poprawiona 2026-12-08 |
-| Pusty wiersz pod wklejoną treścią i pod obrazem na końcu dokumentu — nie trzeba naciskać Enter | gotowy, testy na DOM (jsdom) |
-| Wpisy dokumentu rozdzielone nitką i oznaczone `›` przy lewym marginesie; odnośnik w jednym kolorze (`--link`) w dokumencie i w czacie | gotowy, sprawdzony w Chromium (zrzut ekranu) |
+| Adres wklejony do akapitu zostaje linkiem — każdą drogą schowka (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-07** |
+| Pusty wiersz pod wklejoną treścią i pod obrazem na końcu dokumentu — nie trzeba naciskać Enter | gotowy, **wdrożony 2026-12-07** |
+| Wpisy dokumentu rozdzielone nitką i oznaczone `›` przy lewym marginesie; odnośnik w jednym kolorze (`--link`) w dokumencie i w czacie | gotowy, **wdrożony 2026-12-07** |
 | Pusty ekran dokumentu na telefonie: `Nowy dokument` + `Dokumenty` w zasięgu palca | gotowy, sprawdzony w Chromium (usuwanie ostatniego dokumentu z UI) |
 | Edytor akapitowy: czcionka, wielkość, B/I/U/S, kolory, nagłówki, listy, wyrównanie, obrazy | gotowy, testy na DOM (jsdom) |
 | Synchronizacja bez gniazd: zapis po 500 ms, log zmian co 2 s (~2,5 s do cudzej zmiany) | gotowy, testy |
@@ -688,6 +688,37 @@ Po próbie: `users 7`, `workspaces 0`, `workspace_blocks/members/images/events 0
 Ten sam scenariusz był przejrzany lokalnie (backend na kopii bazy w `.scratch`, vite na 5173) —
 lokalnie wyszły dwa błądy, których jsdom nie widział: rozmiar paska zakładek (siatka) i `seen = 0`
 jako bazeline nieprzeczytanych (rozmowa, która była pusta, nie zapalała licznika nigdy).
+
+## Wdrożone 2026-12-07 (workspace: wklejony adres, pusty wiersz, znak wpisu)
+
+Dwa commity (`4135dec`, `f8bbf9b`), **wyłącznie `frontend/**`** — ani jednej migracji, ani jednej
+zmiany w backendzie. `git push` → `./deploy/push.sh` (testy 1351, lint, `npm run build`, `rsync`;
+`install.sh` staje na sprawdzaniu portu 8120 i o to chodzi) → restart serwisu. Kopia bazy zrobiona
+przez ostrożność, nie przez migrację: `/home/ubuntu/backups/note-przed-workspace-2026-12-07T12-18-33.db`,
+`integrity_check: ok`. Po restarcie: `active`, `/api/health` → `{"status":"ok"}`.
+
+Produkcja podaje nowy build — ten sam hash lokalnie i przez `curl`:
+`assets/index-CY3XxPcG.js` + `assets/index-Ft1NUjqr.css` (oba 200), a w samym CSS siedzi teraz
+`--link: #7cc0ff`, `_page > :not(:first-child) { border-top: 1px … }` i `_blockRow::before { content: "›" }`.
+`/api/workspaces` bez ciasteczka oddaje 401, czyli API żyje i pilnuje dostępu.
+
+Co poprawione:
+
+- **Wklejony adres był linkiem tylko w jednej ścieżce.** `walkPasted` linkował tekst siedzący w
+  znacznikach, a nagi tekst ze schowka (tak Chromium oddaje adres z paska adresu) i **wszystkie
+  wiersze poza pierwszym** szły bokiem — w bazie zostawały literami. Teraz każdy wiersz przechodzi
+  przez `linkifiedMarkup`. Testy padają bez tej poprawki (sprawdzone mutacją).
+- **Pod wpisem dorasta pusty wiersz** (`ensureLastBlock`): wklejenie kończące dokument i obraz na
+  jego końcu. Wcześniej każdy kolejny wpis kosztował naciśnięcie Enter, a skasowanie ostatniego
+  akapitu zostawiało dokument, do którego nie było gdzie kliknąć.
+- **Odnośnik widoczny** (`--link` zamiast granatu przeglądarki, ten sam w dokumencie i w czacie) i
+  **wpisy rozróżnialne**: `›` przy lewym marginesie + włoska kreska nad wierszem, jaśniejące w fokusie.
+
+Wzorzec wizualny przejrzany w headless Chromium na **dokładnej kopii arkuszy** (800 px i 390 px):
+cztery wpisy z adresami, cytat, lista, pusty wiersz na końcu — linki czytelne, kreska widać, lista nie
+dostaje drugiego znaku. **Nie** robione na koncie produkcyjnym (backend bez zmian, a filtr akapitów
+jest tym samym kodem, który przechodzi testy backendu) — jeśli coś na żywym dokumencie będzie
+nieczytelne, korekta jest w `WorkspaceApp.module.css` (`--link`, `content`, `border-top`).
 
 ## Znane ograniczenia / następne kroki
 
