@@ -317,6 +317,12 @@ export const ConversationSchema = z.object({
   last_has_attachment: z.boolean(),
   unread: z.number().int(),
   created_at: z.string(),
+  /**
+   * The workspace document whose chat this conversation is, or null. Set only for
+   * the people who can open that document (its owner or an invited member), which
+   * is what lets the chat window offer „otwórz dokument" instead of guessing.
+   */
+  workspace_id: z.number().int().nullable(),
 });
 
 export const ConversationListSchema = z.object({ items: z.array(ConversationSchema) });

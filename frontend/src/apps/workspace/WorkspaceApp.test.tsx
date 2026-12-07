@@ -1132,3 +1132,29 @@ describe('wklejanie', () => {
     expect(api.addBlock).not.toHaveBeenCalled();
   });
 });
+
+describe('dokument wskazany z okna Czatu', () => {
+  it('przełącza okno na dokument, o który poproszono po raz drugi', async () => {
+    const view = render(<WorkspaceApp windowKey="workspace" appId="workspace" payload={{ workspaceId: 1 }} />);
+    await screen.findByTestId('block-1');
+    expect(api.doc).toHaveBeenCalledWith(1);
+
+    // Czatu się nie zamyka i nowe okno się nie zakłada — podmienia się tylko
+    // payload tego, które stoi, więc to ono ma pokazać wskazany dokument.
+    view.rerender(<WorkspaceApp windowKey="workspace" appId="workspace" payload={{ workspaceId: 4 }} />);
+
+    await waitFor(() => expect(api.doc).toHaveBeenCalledWith(4));
+    expect(useWorkspace.getState().activeId).toBe(4);
+  });
+
+  it('nie prosi o dokument, którego payload nie wskazuje', async () => {
+    const view = render(<WorkspaceApp windowKey="workspace" appId="workspace" payload={{}} />);
+    await screen.findByTestId('block-1');
+    const asked = api.doc.mock.calls.length;
+
+    view.rerender(<WorkspaceApp windowKey="workspace" appId="workspace" payload={{ tab: 'lista' }} />);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(api.doc).toHaveBeenCalledTimes(asked);
+  });
+});

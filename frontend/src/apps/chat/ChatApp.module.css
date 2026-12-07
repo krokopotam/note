@@ -291,6 +291,37 @@
   border-radius: 3px;
 }
 
+/*
+ * Nazwa rozmowy, za którą stoi dokument Workspace. W liście to tylko rozpoznanie
+ * po kolorze (cały wiersz jest przyciskiem i nim zostaje), w nagłówku wątku —
+ * prawdziwy przycisk, więc klawiatura też ma skąd otworzyć dokument.
+ */
+.docName,
+.docLink {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.docName:hover,
+.docLink:hover {
+  color: var(--link-on);
+  background: rgba(124, 192, 255, 0.16);
+  border-radius: 3px;
+}
+
+/* Nagłówek wątku: przycisk nie może udawać przycisku ani zjadać światła tytułu. */
+.docLink {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  margin: 0;
+  font: inherit;
+  text-align: left;
+}
+
 /* A tombstone: the text is gone, the fact that something was said stays. */
 .tomb {
   background: transparent;

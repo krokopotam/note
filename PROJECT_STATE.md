@@ -23,6 +23,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Pliki (zasoby, drag & drop, pobieranie, zmiana nazw, udostępnianie read/edit) | gotowy, działa |
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
 | Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
+| Klik w nazwę rozmowy dokumentu w Czatach otwiera Workspace na tym dokumencie (`Conversation.workspace_id`) | gotowy, testy API + DOM |
 | Workspace na telefonie: `Dokument` / `Czat` jako osobne zakładki + licznik przy wiadomości | gotowy, **wdrożony 2026-12-04**, sprawdzony w Chromium 390×844 na produkcji |
 | Adres wklejony do akapitu zostaje linkiem — każdą drogą schowka (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-07** |
 | Pusty wiersz na końcu dokumentu zawsze: po wpisaniu tekstu (także po wyjściu z linii bez Enter), po wklejeniu, po obrazie | gotowy, **wdrożony 2026-12-07** (drugi raz tego samego dnia) |
@@ -42,7 +43,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1355 przechodzi (backend 285, frontend 1070). `npm run lint` → czysto.
+Testy: `npm test` → 1366 przechodzi (backend 289, frontend 1077). `npm run lint` → czysto.
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na
@@ -949,6 +950,20 @@ jacyś ludzie** i który da się zsunąć.
   brak zagnieżdżania linków działają identycznie w wiadomości i w akapicie. W edytorze link powstaje
   na **wklejeniu** (`plainToHtml` dla czystego tekstu, `copyNodeInto` dla cudzego HTML-a), a nie przy
   każdym naciśnięciu klawisza — inaczej psułby zaznaczenie w połowie wpisywanego adresu.
+- **Rozmowa wie, czyim jest czatem, ale mówi to tylko swoim.** `CONVERSATION_SELECT` dokłada
+  podzapytanie o dokument (`workspaces.conversation_id = c.id`) z warunkiem, że pyta właściciel albo
+  zaproszony — więc listą Czatu jedzie `workspace_id` tylko dla kogoś, kto ten dokument otworzy, a nie
+  dla każdego członka grupy (ktoś wpisany do rozmowy SQL-em nie zobaczy nic). Podzapytanie z `LIMIT 1`,
+  nie `JOIN`, bo wiersz listy rozmnażający się przy okazji to błąd do Findowania potem; przy
+  usuniętym dokumencie zostaje null i rozmowa wygląda znowu jak zwykła grupa. Okno Czatu nie zgaduje
+  po nazwie ani nie pyta `/api/workspaces` — bierze to, co i tak dostało.
+  Klik w nazwę (podkreśloną kolorem odnośnika) otwiera `openApp('workspace', { payload: { workspaceId } })`,
+  w nagłówku wątku jest do tego prawdziwy `<button>` — cały wiersz listy jest przyciskiem, a przycisku w
+  przycisku wstawiać nie wolno. Wiersz i tak wybiera rozmowę, więc powrót do Czatu zastaje ten sam
+  wątek. Workspace **reaguje na nowy payload obiektu**, nie na liczbę: okno już otwarte podmienia się
+  tylko przez payload (`windowStore.open`), a człowiek mógł w międzyczasie przeskoczyć na inny
+  dokument — klik w tę samą nazwę ma go z powrotem przyprowadzić (dokładnie ten sam wzorzec co
+  „Nowa notatka" w notatniku).
 - **Klik w link decyduje kursor, nie mysz.** `onPointerDown` zapamiętuje, czy zaznaczenie siedziało w
   tym akapicie; jeśli tak i nie ma Ctrl/Cmd → klik nie otwiera nic (ma przesunąć kursor). Bez tego
   każdy klik w słowo z adresem wynosił piszącego na zewnątrz strony. `window.open(href, '_blank',

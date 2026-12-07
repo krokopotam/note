@@ -59,7 +59,18 @@ const CONVERSATION_SELECT = `
            WHERE unread.conversation_id = c.id
              AND unread.created_at > mine.last_read_at
              AND unread.deleted_at IS NULL
-             AND COALESCE(unread.author_id, -1) <> @user) AS unread
+             AND COALESCE(unread.author_id, -1) <> @user) AS unread,
+         -- Dokument, którego ta rozmowa jest czatem — i tylko dla kogoś, kto ten
+         -- dokument otworzy (właściciel albo zaproszony). Okno Czaty pyta o to, żeby
+         -- klik w nazwę rozmowy przeniósł do Workspace; reszta świata nie dowiaduje
+         -- się, że jakikolwiek dokument istnieje. LIMIT 1 trzyma listę przy jednym
+         -- wierszu na rozmowę, tak jak reszta podzapytań.
+         (SELECT w.id FROM workspaces w
+           WHERE w.conversation_id = c.id
+             AND (w.owner_id = @user OR EXISTS (
+                    SELECT 1 FROM workspace_members x
+                     WHERE x.workspace_id = w.id AND x.user_id = @user))
+           ORDER BY w.id LIMIT 1) AS workspace_id
     FROM conversations c
     JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = @user
     LEFT JOIN messages last ON last.id =
@@ -91,6 +102,8 @@ function shapeConversation(row, userId) {
     last_has_attachment: row.last_has_attachment === 1,
     unread: row.unread,
     created_at: row.created_at,
+    /** The document this conversation is the chat of, when this person opens it. */
+    workspace_id: row.workspace_id ?? null,
   };
 }
 

@@ -86,6 +86,20 @@ export function WorkspaceApp({ payload }: AppProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * „Otwórz ten dokument” z okna Czatu nie zakłada nowego okna — podmienia tylko
+   * payload tego, które stoi. Więc to obiekt payloadu, nie jego liczba, mówi że
+   * człowiek poprosił ponownie: mógł w międzyczasie przeskoczyć w tym oknie na
+   * inny dokument i klik w tę samą nazwę ma go tu z powrotem przyprowadzić.
+   */
+  const askedPayload = useRef(payload);
+  useEffect(() => {
+    if (payload === askedPayload.current) return;
+    askedPayload.current = payload;
+    if (typeof payload.workspaceId !== 'number') return;
+    void useWorkspace.getState().open(payload.workspaceId);
+  }, [payload]);
+
   // The other people. Two seconds is the agreed ceiling on how long a change from
   // another window may take; a hidden tab asks for nothing.
   useEffect(() => {

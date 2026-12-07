@@ -8,6 +8,7 @@ import {
   MESSAGE_MAX_LENGTH,
 } from '@note/shared/manifest';
 import { formatCountdown, formatStamp } from '../../shared/format';
+import { openApp } from '../../shell/openApp';
 import { RowMenu } from '../../shared/RowMenu';
 import { attachmentUrl } from './chatApi';
 import { EmojiPicker } from './EmojiPicker';
@@ -22,6 +23,24 @@ import styles from './ChatApp.module.css';
 
 /** Below this width the list of conversations folds behind a button. */
 const NARROW_QUERY = '(max-width: 620px)';
+
+/**
+ * The document whose chat this conversation is, or null for an ordinary thread.
+ *
+ * The server only ever names a document this person may open, so the chat window
+ * does not have to guess — and a thread of a document somebody else took away
+ * simply looks like a plain group again.
+ */
+function documentOf(conversation: Conversation | null): number | null {
+  return typeof conversation?.workspace_id === 'number' ? conversation.workspace_id : null;
+}
+
+/** The workspace window, at that document — the same window, brought forward. */
+function openDocument(conversation: Conversation): void {
+  const workspaceId = documentOf(conversation);
+  if (workspaceId === null) return;
+  openApp('workspace', { payload: { workspaceId } });
+}
 
 /** Bytes a single picture may reach on the way to the server. */
 const PICTURE_LIMIT = CHAT_ATTACHMENT_MAX_MB * 1024 * 1024;
@@ -146,7 +165,23 @@ export function ChatApp(_props: AppProps) {
               </button>
               <Avatar name={active.title} size={30} />
               <div className={styles.headText}>
-                <h2 className={styles.title}>{active.title}</h2>
+                {/* Nazwa rozmowy o dokumencie jest drogą do tego dokumentu — tutaj
+                    prawdziwym przyciskiem, więc sięga po nią i klawiatura. */}
+                <h2 className={styles.title}>
+                  {documentOf(active) === null ? (
+                    active.title
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.docLink}
+                      onClick={() => openDocument(active)}
+                      title="Otwórz dokument w Workspace"
+                      data-testid="open-document"
+                    >
+                      {active.title}
+                    </button>
+                  )}
+                </h2>
                 {active.is_group && (
                   <span className={styles.sub}>{state.members.map((member) => member.username).join(', ')}</span>
                 )}
@@ -230,18 +265,36 @@ function ConversationRow({
 }) {
   const activeId = useChat((state) => state.activeId);
   const on = conversation.id === activeId;
+  const doc = documentOf(conversation);
+
   return (
     <button
       type="button"
       className={on ? styles.rowOn : styles.row}
       aria-current={on}
-      onClick={onOpen}
+      onClick={(event) => {
+        // Klik w nazwę rozmowy o dokumencie zabiera do dokumentu; klik w cokolwiek
+        // innego w wierszu zostaje przy rozmowie. Rozmowa i tak się wybiera, więc
+        // wracając do Czatu człowiek zastaje dokładnie ten wątek.
+        if (doc !== null && (event.target as HTMLElement).closest(`[data-doc="${doc}"]`) !== null) {
+          openDocument(conversation);
+        }
+        onOpen();
+      }}
       data-testid={`conversation-${conversation.id}`}
     >
       <Avatar name={conversation.title} />
       <span className={styles.rowText}>
         <span className={styles.rowTop}>
-          <span className={styles.peer}>{conversation.title}</span>
+          <span className={styles.peer}>
+            {doc === null ? (
+              conversation.title
+            ) : (
+              <span className={styles.docName} data-doc={doc} title="Otwórz dokument w Workspace">
+                {conversation.title}
+              </span>
+            )}
+          </span>
           {conversation.last_at && <span className={styles.stamp}>{formatStamp(conversation.last_at)}</span>}
         </span>
         <span className={styles.rowBottom}>

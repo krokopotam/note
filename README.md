@@ -241,6 +241,15 @@ w tym samym oknie.
 (`target="_blank"`, `rel="noopener noreferrer"`), więc rozmowa zostaje tam, gdzie była. Działa `https://…`,
 `http://…` i gołe `www.…` (dostaje `https://`), a kropka na końcu zdania zostaje ze zdaniem, nie z adresem.
 
+**Rozmowa dokumentu zna swój dokument.** Grupa założona przez zaproszenie do Workspace dostaje w
+`Conversation.workspace_id` identyfikator tego dokumentu — i **tylko dla ludzi, którzy mogą go otworzyć**
+(właściciel albo zaproszony; dokument usunięty → znowu null). Dlatego klik w **nazwę** takiej rozmowy na
+liście otwiera okno Workspace na tym dokumencie (nazwa jest podkreślona kolorem odnośnika, żeby było
+widać, że coś za nią stoi), a w nagłówku wątku jest do tego prawdziwy przycisk — sięga po niego i
+klawiatura. Klik w cokolwiek innego w wierszu zostaje przy rozmowie, a rozmowa przy klikiem w nazwę
+te się wybiera, więc wracając do Czatu zastaje się ten sam wątek. Zwyczajna rozmowa nie ma nazwy-
+odnośnika ani przycisku.
+
 **Wiadomość można zmienić przez 5 minut od jej napisania** (`MESSAGE_EDIT_MINUTES`). Okno liczy się od
 chwili wysłania, więc poprawka w czwartej minucie nie dokłada kolejnych pięciu. Po upływie czasu
 serwer odpowiada `403 edit_window_closed`; interfejs pokazuje przycisk „Popraw" tylko dopóki czas nie

@@ -402,3 +402,65 @@ describe('znak na ikonie czatu', () => {
     });
   });
 });
+
+describe('dokument, którego rozmowa jest czatem', () => {
+  /** Document + an invited account: the invite is what ties the thread to it. */
+  async function documentChat() {
+    const { db, ala, ola } = await twoAccounts();
+    const created = await ala.api.post('/api/workspaces').send({ title: 'Plan tygodnia' });
+    const id = created.body.workspace.id;
+    const invited = await ala.api
+      .put(`/api/workspaces/${id}/members`)
+      .send({ user_id: ola.user.id, permission: 'edit' });
+
+    return { db, ala, ola, id, conversationId: invited.body.workspace.conversation_id };
+  }
+
+  it('names the document for the owner and for the invited account', async () => {
+    const { ala, ola, id, conversationId } = await documentChat();
+
+    const forOwner = await ala.api.get('/api/chat/conversations');
+    const forFriend = await ola.api.get('/api/chat/conversations');
+
+    expect(forOwner.body.items.find((item) => item.id === conversationId).workspace_id).toBe(id);
+    expect(forFriend.body.items.find((item) => item.id === conversationId).workspace_id).toBe(id);
+    // Also on the thread itself, because the header of an open conversation offers
+    // the same way back to the document.
+    expect((await ola.api.get(`/api/chat/conversations/${conversationId}`)).body.workspace_id).toBe(id);
+  });
+
+  it('says nothing for a thread that is nobody’s document', async () => {
+    const { ala, ola } = await twoAccounts();
+    const conv = await thread(ala.api, ola.user.id);
+
+    const list = await ala.api.get('/api/chat/conversations');
+
+    expect(list.body.items.find((item) => item.id === conv.id).workspace_id).toBeNull();
+  });
+
+  it('goes quiet when the document stops existing', async () => {
+    const { ala, id, conversationId } = await documentChat();
+
+    await ala.api.delete(`/api/workspaces/${id}`);
+
+    const list = await ala.api.get('/api/chat/conversations');
+    expect(list.body.items.find((item) => item.id === conversationId).workspace_id).toBeNull();
+  });
+
+  it('keeps the document to the people who may open it', async () => {
+    const { db, ala, conversationId } = await documentChat();
+    // Somebody put into the *conversation* but never invited to the document: he
+    // reads the thread, and learns nothing about a document he cannot open.
+    const ivo = await signInAnother(ala, { username: 'ivo' });
+    db.prepare(
+      `INSERT INTO conversation_members (conversation_id, user_id, last_read_at, created_at)
+       VALUES (?, ?, ?, ?)`,
+    ).run(conversationId, ivo.user.id, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+
+    const forIvo = await ivo.api.get('/api/chat/conversations');
+    const row = forIvo.body.items.find((item) => item.id === conversationId);
+
+    expect(row).toBeDefined();
+    expect(row.workspace_id).toBeNull();
+  });
+});

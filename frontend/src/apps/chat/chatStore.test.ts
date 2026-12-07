@@ -44,6 +44,8 @@ const conversation = (id: number, overrides: Partial<Conversation> = {}): Conver
   last_has_attachment: false,
   unread: 0,
   created_at: '2026-01-01T00:00:00.000Z',
+  /** Zwykła rozmowa: żadnego dokumentu za nazwą, dopóki test nie powie inaczej. */
+  workspace_id: null,
   ...overrides,
 });
 

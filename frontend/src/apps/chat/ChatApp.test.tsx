@@ -9,6 +9,7 @@ import { pickRowAction } from '../../test/rowMenu';
 import { pretendSize, stubImagePipeline } from '../../test/images';
 import { CHAT_ATTACHMENT_MAX_MB, PICTURE_MAX_SIDE, PICTURE_PICK_MAX_MB } from '@note/shared/manifest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { openApp } from '../../shell/openApp';
 import { chatApi } from './chatApi';
 import { ChatApp } from './ChatApp';
 import { chatDefaults, useChat } from './chatStore';
@@ -34,7 +35,16 @@ vi.mock('./chatApi', async (importOriginal) => ({
   },
 }));
 
+// Pulpit jest tu szpiegiem: chodzi o to, o co okno Czatu *poprosi*, a nie o to,
+// czy okno faktycznie powstaje — za to odpowiada `windowStore` i ma swój test.
+vi.mock('../../shell/openApp', () => ({ openApp: vi.fn() }));
+
 const api = vi.mocked(chatApi);
+const launch = vi.mocked(openApp);
+
+/** Grupa założona przez dokument: nazwa rozmowy jest drogą do tego dokumentu. */
+const docChat = (overrides: Partial<Conversation> = {}) =>
+  conversation(1, { is_group: true, peer: null, title: 'Plan 2027', workspace_id: 7, ...overrides });
 
 /** Still inside the window: the client hides the buttons once this moment passes. */
 const stillEditable = new Date(Date.now() + 180_000).toISOString();
@@ -52,6 +62,8 @@ const conversation = (id: number, overrides: Partial<Conversation> = {}): Conver
   last_has_attachment: false,
   unread: 0,
   created_at: '2026-01-01T00:00:00.000Z',
+  /** Zwykła rozmowa: żadnego dokumentu za nazwą, dopóki test nie powie inaczej. */
+  workspace_id: null,
   ...overrides,
 });
 
@@ -806,5 +818,61 @@ describe('adresy w wiadomości', () => {
 
     expect(within(row).queryAllByRole('link')).toHaveLength(0);
     expect(row).toHaveTextContent('wiadomość 1');
+  });
+});
+
+describe('nazwa rozmowy, za którą stoi dokument', () => {
+  it('prosi pulpit o Workspace z tym dokumentem, kiedy kliknie się w nazwę', async () => {
+    api.conversations.mockResolvedValue({ items: [docChat()] });
+
+    renderChat();
+    const row = await screen.findByTestId('conversation-1');
+    fireEvent.click(within(row).getByText('Plan 2027'));
+
+    expect(launch).toHaveBeenCalledWith('workspace', { payload: { workspaceId: 7 } });
+    // Rozmowa i tak się wybiera: wracając do Czatu człowiek zastaje ten sam wątek.
+    expect(useChat.getState().activeId).toBe(1);
+  });
+
+  it('klik w zdanie pod nazwą zostaje przy rozmowie', async () => {
+    api.conversations.mockResolvedValue({ items: [docChat()] });
+
+    renderChat();
+    const row = await screen.findByTestId('conversation-1');
+    fireEvent.click(within(row).getByText('co słychać'));
+
+    expect(launch).not.toHaveBeenCalled();
+    expect(useChat.getState().activeId).toBe(1);
+  });
+
+  it('zwykła rozmowa w nic nie przenosi', async () => {
+    renderChat();
+    const row = await screen.findByTestId('conversation-1');
+
+    fireEvent.click(within(row).getByText('ola'));
+
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it('nagłówek wątku ma przycisk, który otwiera dokument', async () => {
+    api.conversations.mockResolvedValue({ items: [docChat()] });
+
+    renderChat();
+    // Wątek otwiera się sam przy wczytywaniu — więc przycisk jest w nagłówku.
+    const open = await screen.findByTestId('open-document');
+    expect(open).toHaveTextContent('Plan 2027');
+
+    fireEvent.click(open);
+
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(launch).toHaveBeenCalledWith('workspace', { payload: { workspaceId: 7 } });
+  });
+
+  it('nagłówek zwykłej rozmowy nie udaje drogi do dokumentu', async () => {
+    renderChat();
+
+    await screen.findByText('wiadomość 1');
+
+    expect(screen.queryByTestId('open-document')).not.toBeInTheDocument();
   });
 });
