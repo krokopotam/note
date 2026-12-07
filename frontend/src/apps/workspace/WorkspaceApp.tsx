@@ -13,7 +13,7 @@ import {
   WORKSPACE_POLL_MS,
   WORKSPACE_TEXT_COLORS,
 } from '@note/shared/manifest';
-import { RowMenu } from '../../shared/RowMenu';
+import { RowMenu, type RowMenuItem } from '../../shared/RowMenu';
 import { shrinkPicture } from '../../shared/pictures';
 import { formatStamp } from '../../shared/format';
 import { usePhone } from '../../shell/viewport';
@@ -78,11 +78,18 @@ export function WorkspaceApp({ payload }: AppProps) {
   const [draftTitle, setDraftTitle] = useState('');
   /**
    * Czy pasek formatowania jest rozłożony. Na telefonie nie ma go na ekranie, dopóki
-   * człowiek nie poprosi kropkami w nagłówku — całe sterowanie krojem, kolorem,
-   * pogrubieniem i obrazem jest wtedy jednym przyciskiem, a nie dwoma rzędami.
-   * Na szerokim oknie nie znaczy nic: tam pasek wisi zawsze.
+   * człowiek nie poprosi **istniejących już** kropek w nagłówku (`RowMenu`) — całe
+   * sterowanie krojem, kolorem, pogrubieniem i obrazem wchodzi jednym wpisem w menu,
+   * a nie własnym rzędem na ekranie. Na szerokim oknie nie znaczy nic: tam pasek wisi
+   * zawsze i żadnego menu nie potrzeba.
    */
   const [formatOpen, setFormatOpen] = useState(false);
+  /**
+   * Dokument nie usuwa się od razu: jedno tapnięcie w kropki nie może kasować wpisu,
+   * obrazów i rozmowy, których nie da się przywrócić. `true` znaczy, że na ekranie
+   * wisi pytanie; odpowiedź na nie jest jedyną drogą do `removeActive()`.
+   */
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const requestedId = typeof payload.workspaceId === 'number' ? payload.workspaceId : undefined;
 
@@ -346,6 +353,38 @@ export function WorkspaceApp({ payload }: AppProps) {
     setDraftTitle('');
   };
 
+  /**
+   * Odpowiedź na kropki w nagłówku. Pytanie o usunięcie zamyka się samo, zanim
+   * `removeActive()` zdąży cokolwiek ruszyć — inaczej panel wisiałby nad dokumentem,
+   * którego już nie ma.
+   */
+  const removeForGood = async () => {
+    setConfirmRemove(false);
+    setFormatOpen(false);
+    await useWorkspace.getState().removeActive();
+  };
+
+  /**
+   * Wpisy pod jednym przyciskiem `⋮`: pasek formatowania dla tego, kto może pisać
+   * (tylko na telefonie — na szerokim oknie ten pasek wisi cały czas, więc wpis byłby
+   * martwy), usunięcie dla właściciela. `RowMenu` nie pokazuje przycisku, gdy lista
+   * jest pusta — dokument do czytania prowadzony przez kogoś innego nie ma więc znikąd
+   * kropek.
+   */
+  const documentActions: RowMenuItem[] = [
+    ...(editable && narrow
+      ? [
+          {
+            label: formatOpen ? 'Zwiń formatowanie' : 'Formatowanie tekstu',
+            onSelect: () => setFormatOpen((open) => !open),
+          },
+        ]
+      : []),
+    ...(state.workspace?.role === 'owner'
+      ? [{ label: 'Usuń dokument', onSelect: () => setConfirmRemove(true), danger: true }]
+      : []),
+  ];
+
   const status = state.saving
     ? 'Zapisywanie…'
     : Object.keys(state.pending).length + Object.keys(state.pendingShape).length > 0
@@ -513,22 +552,6 @@ export function WorkspaceApp({ payload }: AppProps) {
                 ownerOnly={state.workspace.role === 'owner'}
                 onRevoke={(userId) => void useWorkspace.getState().revoke(userId)}
               />
-              {/* Na telefonie cały pasek formatowania chowa się pod tym kropkami —
-                  w nagłówku zostaje to, co człowiek musi widzieć bez proszenia:
-                  nazwa dokumentu i kto jest zaproszony. Kropki są poziome, bo
-                  pionowe (`RowMenu` obok) to inne czynnności tego dokumentu. */}
-              {narrow && editable && (
-                <button
-                  type="button"
-                  className={styles.formatToggle}
-                  aria-label="Formatowanie tekstu"
-                  aria-expanded={formatOpen}
-                  onClick={() => setFormatOpen((open) => !open)}
-                  data-testid="toolbar-more"
-                >
-                  <OverflowIcon />
-                </button>
-              )}
               {state.workspace.role === 'owner' && (
                 <button type="button" className={styles.invite} onClick={() => void useWorkspace.getState().openInvite()} data-testid="invite-open">
                   Zaproś
@@ -548,15 +571,48 @@ export function WorkspaceApp({ payload }: AppProps) {
                   )}
                 </button>
               )}
-              {state.workspace.role === 'owner' && (
-                <RowMenu
-                  label={`Czynności dokumentu ${state.workspace.title}`}
-                  items={[{ label: 'Usuń dokument', onSelect: () => void useWorkspace.getState().removeActive(), danger: true }]}
-                />
-              )}
+              {/*
+                Jedne kropki na dokument, nie dwa rodzaje. Na szerokim oknie mieści
+                tylko czynności dokumentu; na telefonie wchodzi do nich dodatkowo
+                pasek formatowania, bo własny przycisk dla paska zabierałby miejsce,
+                o które cała ta zmiana się rozchodzi. Menu jest więc dla każdego, kto
+                może pisać (`RowMenu` sam znika, gdy nie ma co pokazać).
+              */}
+              <RowMenu
+                label={`Czynności dokumentu ${state.workspace.title}`}
+                items={documentActions}
+              />
             </header>
 
             {state.inviteOpen && <InvitePanel />}
+
+            {confirmRemove && (
+              <section className={styles.confirm} role="dialog" aria-label="Usunięcie dokumentu" data-testid="remove-confirm">
+                <h3 className={styles.confirmTitle}>Usunąć dokument „{state.workspace.title}”?</h3>
+                <p className={styles.confirmText}>
+                  Zniknie razem z wpisami, obrazami i rozmową — dla wszystkich, którzy go widzą.
+                  Tej zmiany nie da się cofnąć.
+                </p>
+                <div className={styles.confirmRow}>
+                  <button
+                    type="button"
+                    className={styles.confirmYes}
+                    onClick={() => void removeForGood()}
+                    data-testid="remove-yes"
+                  >
+                    Tak, usuń dokument
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.confirmNo}
+                    onClick={() => setConfirmRemove(false)}
+                    data-testid="remove-no"
+                  >
+                    Zostaw
+                  </button>
+                </div>
+              </section>
+            )}
 
             {editable ? (
               <Toolbar
@@ -906,29 +962,17 @@ function InvitePanel() {
 }
 
 /**
- * Kropki „więcej” — poziome, żeby nie mylić ich z pionowymi kropkami `RowMenu`,
- * które są od czynności dokumentu (tuż obok, w tym samym nagłówku).
- */
-function OverflowIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden focusable="false">
-      <circle cx="3" cy="9" r="1.6" />
-      <circle cx="9" cy="9" r="1.6" />
-      <circle cx="15" cy="9" r="1.6" />
-    </svg>
-  );
-}
-
-/**
  * The strip that decides what the words look like.
  *
  * Na szerokim oknie wisi zawsze i mieści wszystko w jednym rzędzie, bo miejsca nie
- * brakuje. Na telefonie **nie ma go w ogóle**, dopóki człowiek nie poprosi kropkami
- * w nagłówku (`toolbar-more`): każdy rząd tego paska to rząd dokumentu mniej, a po
- * krój, kolor czy obraz nie sięga się przy każdym wpisie. Pod kropkami siedzi więc
- * wszystko — układ akapitu, `B I U S`, czcionka, wielkość, kolory słów, zakreślenie,
- * wyrównanie i obraz — a w nagłówku widoczne od razu zostają nazwa dokumentu i to,
- * kto jest zaproszony.
+ * brakuje. Na telefonie **nie ma go w ogóle**, dopóki człowiek nie poprosi — prośba
+ * mieszka pod istniejącymi kropkami `RowMenu` w nagłówku („Formatowanie tekstu"),
+ * bo każdy rząd tego paska to rząd dokumentu mniej, a po krój, kolor czy obraz nie
+ * sięga się przy każdym wpisie. Pod tym wpisem w menu siedzi więc wszystko — układ
+ * akapitu, `B I U S`, czcionka, wielkość, kolory słów, zakreślenie, wyrównanie i
+ * obraz — a w nagłówku widoczne od razu zostają nazwa dokumentu i to, kto jest
+ * zaproszony. „Zwiń" na końcu paska jest po to, żeby nie trzeba było w tym celu
+ * otwierać menu drugi raz.
  *
  * Otwarcie i zamknięcie nic nie zaznacza i nic nie zapisuje: to tylko decyzja, co
  * jest na ekranie, więc kursor w zdaniu zostaje tam, gdzie był. Decyzję trzyma

@@ -409,27 +409,54 @@
 }
 
 /*
- * Kropki „formatowanie" w nagłówku — tylko na telefonie, jeden przycisk za cały
- * pasek. Pod palcem 40 px (cele dotyku), a szerokości tyle, ile samo w sobie.
+ * Pytanie przed usunięciem dokumentu. Panel, nie `window.confirm`: okno jest ciemne
+ * i własne, a natywny dialog nie pokaże ani nazwy dokumentu, ani tego, że znikają
+ * też obrazy i rozmowa — człowiek klika „OK" w coś, czego nie przeczytał.
  */
-.formatToggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  min-height: 34px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+.confirm {
+  margin: 8px 10px;
+  border: 1px solid rgba(255, 122, 122, 0.45);
+  border-radius: 8px;
+  background: #241318;
+  padding: 10px;
+}
+
+.confirmTitle {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: #ffd9d5;
+}
+
+.confirmText {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #e3bcb8;
+}
+
+.confirmRow {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.confirmYes,
+.confirmNo {
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 6px;
   background: #101724;
-  color: #cfe0ff;
-  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 10px;
+  min-height: 40px;
   cursor: pointer;
 }
 
-.formatToggle[aria-expanded='true'] {
-  background: #2f6fed;
+.confirmYes {
   border-color: transparent;
-  color: #f2f7ff;
+  background: #b0333a;
+  color: #fff;
+  font-weight: 600;
 }
 
 /* „Zwiń" na końcu rozłożonego paska — taki sam drobny przycisk jak reszta paska. */

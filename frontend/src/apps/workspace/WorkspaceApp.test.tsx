@@ -6,8 +6,9 @@
  * The API is a mock — what is proved here is what happens on screen, not what the
  * database does.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openRowMenu, pickRowAction } from '../../test/rowMenu';
 import { workspaceApi } from './workspaceApi';
 import { WorkspaceApp } from './WorkspaceApp';
 import { resetWorkspace, useWorkspace } from './workspaceStore';
@@ -413,6 +414,9 @@ describe('pasek narzędzi', () => {
 });
 
 describe('pasek narzedzi na telefonie', () => {
+  /** Pasek wchodzi pod istniejacymi kropkami dokumentu — nie własnym przyciskiem. */
+  const openFormat = () => pickRowAction(screen.getByTestId('document-pane'), /Czynności dokumentu/, 'Formatowanie tekstu');
+
   it('nie ma go wcale — pod kropkami siedzi calosc, a w naglowku nazwa i zaproszeni', async () => {
     stubViewport(420);
     api.doc.mockResolvedValue(
@@ -434,17 +438,15 @@ describe('pasek narzedzi na telefonie', () => {
     expect(screen.queryByRole('button', { name: /Kolor tekstu/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Do środka' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('insert-picture')).not.toBeInTheDocument();
+    // I zadnej drugiej kropeczki przy tym: jedne, te same, co „Usuń dokument".
+    expect(screen.getAllByRole('button', { name: /Czynności dokumentu/ })).toHaveLength(1);
 
     // Widoczne od razu: nazwa dokumentu i kto jest zaproszony.
     expect(screen.getByLabelText('Tytuł dokumentu')).toHaveValue('Plan');
     expect(screen.getByTestId('people')).toHaveTextContent('ola');
 
-    const toggle = screen.getByTestId('toolbar-more');
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await openFormat();
 
-    fireEvent.click(toggle);
-
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('toolbar')).toBeInTheDocument();
     expect(screen.getByLabelText('Układ akapitu')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pogrubienie' })).toBeInTheDocument();
@@ -461,7 +463,7 @@ describe('pasek narzedzi na telefonie', () => {
     renderWindow();
 
     const first = await screen.findByTestId('block-1');
-    fireEvent.click(screen.getByTestId('toolbar-more'));
+    await openFormat();
     selectIn(first, 0, 4);
 
     fireEvent.click(screen.getByRole('button', { name: /Kolor tekstu #b0333a/ }));
@@ -470,18 +472,25 @@ describe('pasek narzedzi na telefonie', () => {
     expect(first.innerHTML).toContain('color:');
   });
 
-  it('zwija pasek z powrotem, oddajac caly ekran dokumentowi', async () => {
+  it('zwija sie — „Zwiń" w pasku i tym samym wpisem w menu', async () => {
     stubViewport(420);
     renderWindow();
+    await screen.findByTestId('block-1');
 
-    fireEvent.click(await screen.findByTestId('toolbar-more'));
+    await openFormat();
     expect(screen.getByTestId('toolbar')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('toolbar-close'));
 
     expect(screen.queryByTestId('toolbar')).not.toBeInTheDocument();
-    expect(screen.getByTestId('toolbar-more')).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByTestId('block-1')).toBeInTheDocument();
+
+    // Menu mowi prawde o stanie paska, kiedy jest otwarty.
+    await openFormat();
+    expect(screen.getByTestId('toolbar')).toBeInTheDocument();
+    await pickRowAction(screen.getByTestId('document-pane'), /Czynności dokumentu/, 'Zwiń formatowanie');
+
+    expect(screen.queryByTestId('toolbar')).not.toBeInTheDocument();
   });
 
   it('nie daje kropek tam, gdzie dokument jest tylko do czytania', async () => {
@@ -490,18 +499,65 @@ describe('pasek narzedzi na telefonie', () => {
     renderWindow();
 
     expect(await screen.findByText('Ten dokument masz tylko do czytania.')).toBeInTheDocument();
-    expect(screen.queryByTestId('toolbar-more')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Czynności dokumentu/ })).not.toBeInTheDocument();
   });
 
-  it('na szerokim oknie pokazuje wszystko bez pytania', async () => {
+  it('na szerokim oknie pokazuje wszystko bez pytania i bez wpisu w menu', async () => {
     renderWindow();
 
     await screen.findByTestId('toolbar');
 
-    expect(screen.queryByTestId('toolbar-more')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Czcionka')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Kolor tekstu #b0333a/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Do środka' })).toBeInTheDocument();
+
+    // Sam pasek wisi, więc wpis o niego byłby martwy.
+    const menu = await openRowMenu(screen.getByTestId('document-pane'), /Czynności dokumentu/);
+    expect(within(menu).queryByRole('menuitem', { name: /formatowanie/i })).not.toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Usuń dokument' })).toBeInTheDocument();
+  });
+});
+
+describe('usuniecie dokumentu', () => {
+  it('pyta, zanim usunie, i usuwa dopiero po potwierdzeniu', async () => {
+    api.remove.mockResolvedValue(undefined);
+    renderWindow();
+    await screen.findByTestId('block-1');
+
+    await pickRowAction(screen.getByTestId('document-pane'), /Czynności dokumentu/, 'Usuń dokument');
+
+    const ask = await screen.findByTestId('remove-confirm');
+    expect(ask).toHaveTextContent('Usunąć dokument „Plan”');
+    expect(ask).toHaveTextContent('nie da się cofnąć');
+    // Jedno tapnięcie w kropki niczego nie kasuje.
+    expect(api.remove).not.toHaveBeenCalled();
+
+    fireEvent.click(within(ask).getByTestId('remove-yes'));
+
+    await waitFor(() => expect(api.remove).toHaveBeenCalledWith(1));
+    expect(screen.queryByTestId('remove-confirm')).not.toBeInTheDocument();
+  });
+
+  it('zostawia dokument, kiedy człowiek się rozmyśli', async () => {
+    renderWindow();
+    await screen.findByTestId('block-1');
+
+    await pickRowAction(screen.getByTestId('document-pane'), /Czynności dokumentu/, 'Usuń dokument');
+    fireEvent.click(await screen.findByTestId('remove-no'));
+
+    expect(api.remove).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('remove-confirm')).not.toBeInTheDocument();
+    expect(screen.getByTestId('block-1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tytuł dokumentu')).toHaveValue('Plan');
+  });
+
+  it('nie pyta o usunięcie tego, kto dokument ma tylko do pisania', async () => {
+    api.doc.mockResolvedValue(doc({ workspace: workspace({ role: 'edit' }) }));
+    renderWindow();
+
+    await screen.findByTestId('block-1');
+
+    expect(screen.queryByRole('button', { name: /Czynności dokumentu/ })).not.toBeInTheDocument();
   });
 });
 

@@ -324,15 +324,21 @@ o nowiny i **zakładka „Czat" świeci licznikiem**, kiedy ktoś napisze w śro
 w czat gasi licznik. „Dokumenty" w tym samym pasku otwiera listę, więc z rozmowy da się wziąć inny
 dokument.
 
-**Na telefonie paska formatowania nie ma wcale — jest pod kropkami w nagłówku.** Poziome **`⋯`**
-(`aria-expanded`, `data-testid="toolbar-more"`) rozkłada cały pasek: układ akapitu, `B I U S`, krój,
-wielkość, kolory słów, zakreślenie, wyrównanie i obraz; **Zwiń** (`toolbar-close`) oddaje ekran
-dokumentowi. W nagłówku widoczne od razu zostaje tylko to, co człowiek musi widzieć bez proszenia:
-**nazwa dokumentu i kto jest zaproszony**. Kropki są poziome, bo pionowe (`RowMenu` obok) to czynności
-dokumentu („Usuń dokument"), a dwa rodzaje kropek o tym samym kształcie to dwie rzeczy do odgadywania.
-Pasek nic nie zaznacza i nic nie zapisuje — to tylko decyzja, co na ekranie, więc kursor w zdaniu
-zostaje tam, gdzie był. Na szerokim oknie kropek nie ma: wszystko stoi w jednym rzędzie tak jak
-wcześniej, z tych samych fragmentów JSX złożonych w innej kolejności. Na szerokim oknie nic nie zastępuje kolumny: przycisk „Czat" dalej ją zsuwa i rozsuwa, a
+**Na telefonie paska formatowania nie ma wcale — wchodzi pod istniejące kropki dokumentu.**
+`RowMenu` w nagłówku (te same, pod którymi jest „Usuń dokument") ma dodatkowo wpis
+**„Formatowanie tekstu"**, który rozkłada cały pasek: układ akapitu, `B I U S`, krój, wielkość, kolory
+słów, zakreślenie, wyrównanie i obraz; wpis zmienia się wtedy w **„Zwiń formatowanie"**, a **Zwiń**
+(`toolbar-close`) na końcu paska robi to samo bez otwierania menu. W nagłówku widoczne od razu zostaje
+to, co człowiek musi widzieć bez proszenia: **nazwa dokumentu i kto jest zaproszony**. Drugich kropek
+nie ma — jedne, te same, co zawsze; wpis w menu jest tylko na telefonie, bo na szerokim oknie pasek
+wisi cały czas i wpis o niego byłby martwy. Sam pasek nic nie zaznacza i nic nie zapisuje — to tylko
+decyzja, co na ekranie, więc kursor w zdaniu zostaje tam, gdzie był.
+
+**Usunięcie dokumentu pyta.** Klik w „Usuń dokument" niczego nie kasuje: pod nagłówkiem rozkłada się
+panel (`role="dialog"`, `data-testid="remove-confirm"`) z nazwą dokumentu i zdaniem, że znikają też
+obrazy i rozmowa, z odpowiedziami **„Tak, usuń dokument"** i **„Zostaw"**. To panel, nie
+`window.confirm`, bo natywny dialog nie pokaże nazwy tego, co się kasuje, a w „OK" klika się bez
+czytania. Na szerokim oknie nic nie zastępuje kolumny: przycisk „Czat" dalej ją zsuwa i rozsuwa, a
 kropka przy nim mówi, że przyszła wiadomość. Nie ma dokumentu w ogóle — ekran pusty mówi
 `Załóż pierwszy dokument.` i daje pod nim przycisk **Nowy dokument** (jedno tapnięcie; tytuł
 nadaje serwer, potem można go zmienić w nagłówku) oraz **Dokumenty** u góry.
