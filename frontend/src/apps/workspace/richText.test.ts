@@ -10,6 +10,7 @@ import {
   fontSizeStyle,
   inlineMarkup,
   insertInlineHtml,
+  linkifyElement,
   pastedBlocks,
   pastedImages,
   plainToHtml,
@@ -265,6 +266,67 @@ describe('linki we wklejanym HTML-u', () => {
         style: 'p',
       },
     ]);
+  });
+});
+
+describe('linkifyElement — adres wpisany palcami w akapit', () => {
+  it('makes a link out of an address standing between words', () => {
+    const element = paragraph('wejdź na https://wincyj.pl/plan wieczorem');
+
+    expect(linkifyElement(element)).toBe(true);
+    expect(element.innerHTML).toBe(
+      'wejdź na <a href="https://wincyj.pl/plan">https://wincyj.pl/plan</a> wieczorem',
+    );
+  });
+
+  it('changes nothing when the paragraph holds no address', () => {
+    const element = paragraph('zwykłe zdanie i kropka');
+
+    expect(linkifyElement(element)).toBe(false);
+    expect(element.innerHTML).toBe('zwykłe zdanie i kropka');
+  });
+
+  it('keeps the marks around the address and leaves the sentence period outside the link', () => {
+    const element = paragraph('<b>koniecznie</b> https://wincyj.pl.');
+
+    linkifyElement(element);
+
+    expect(element.innerHTML).toBe('<b>koniecznie</b> <a href="https://wincyj.pl">https://wincyj.pl</a>.');
+  });
+
+  it('leaves whatever is selected right now for the toolbar to work on', () => {
+    const element = paragraph('zobacz https://wincyj.pl');
+    selectText(element, 7, 17);
+
+    // Klikniecie w „B" w pasku rozmywa akapit, ale zaznaczenie zostaje w nim —
+    // podmieniony wezel zabrałby adres razem z zaznaczeniem.
+    expect(linkifyElement(element)).toBe(false);
+    expect(element.innerHTML).toBe('zobacz https://wincyj.pl');
+    expect(window.getSelection()?.toString()).toBe('https://wincyj.pl');
+  });
+
+  it('never nests a link inside a link and does not need doing twice', () => {
+    const element = paragraph('zobacz <a href="https://wincyj.pl">see https://inna.pl/x</a> i tyle');
+
+    linkifyElement(element);
+
+    expect(element.innerHTML).toBe('zobacz <a href="https://wincyj.pl">see https://inna.pl/x</a> i tyle');
+    expect(linkifyElement(element)).toBe(false);
+  });
+
+  it('leaves an address that is still being typed for what it is', () => {
+    const element = paragraph('https://');
+
+    expect(linkifyElement(element)).toBe(false);
+    expect(element.innerHTML).toBe('https://');
+  });
+
+  it('gives a bare www. an address to go to, keeping the letters on screen', () => {
+    const element = paragraph('strona www.to.pl/x');
+
+    linkifyElement(element);
+
+    expect(element.innerHTML).toBe('strona <a href="https://www.to.pl/x">www.to.pl/x</a>');
   });
 });
 

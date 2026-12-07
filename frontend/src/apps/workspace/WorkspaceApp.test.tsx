@@ -1282,6 +1282,42 @@ describe('wklejanie', () => {
   });
 });
 
+describe('adres wpisany w dokument', () => {
+  it('zostaje odnośnikiem, kiedy akapit zostanie opuszczony', async () => {
+    renderWindow();
+
+    const last = await screen.findByTestId('block-2');
+    last.focus();
+    last.innerHTML = 'strona https://wincyj.pl/plan';
+    fireEvent.input(last);
+
+    // W trakcie pisania adres jeszcze śpi: odnośnik wciśnięty między litery wyniósłby
+    // kursor znad zdania, którego człowiek nie skończył.
+    expect(last.querySelector('a')).toBeNull();
+
+    fireEvent.focusOut(last);
+
+    // Na ekranie i w tym, co idzie na serwer — inne okno ma przeczytać to samo.
+    expect(last.querySelector('a')).toHaveAttribute('href', 'https://wincyj.pl/plan');
+    expect(useWorkspace.getState().pending[2]).toBe(
+      'strona <a href="https://wincyj.pl/plan">https://wincyj.pl/plan</a>',
+    );
+  });
+
+  it('jest odnośnikiem także w akapicie, który przyszedł z bazy litami', async () => {
+    // Dokument pisany przed tą zmianą (albo wiersz przeniesiony Entera) ma w bazie
+    // czysty tekst. Czytający nie ma skąd go poprawić — więc adres widać pod nim.
+    api.doc.mockResolvedValue(
+      doc({ workspace: workspace({ role: 'read' }), blocks: [block(1, { html: 'dyskusja: https://wincyj.pl/raport' })] }),
+    );
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+
+    expect(first.querySelector('a')).toHaveAttribute('href', 'https://wincyj.pl/raport');
+  });
+});
+
 describe('dokument wskazany z okna Czatu', () => {
   it('przełącza okno na dokument, o który poproszono po raz drugi', async () => {
     const view = render(<WorkspaceApp windowKey="workspace" appId="workspace" payload={{ workspaceId: 1 }} />);

@@ -351,6 +351,66 @@ function linkifiedMarkup(text: string): string {
   return box.innerHTML;
 }
 
+/**
+ * Addresses in a paragraph that already lies on the page become anchors in place.
+ *
+ * Wpisany palcami adres znaczy dokładnie tyle co wklejony: `https://` to u ludzi
+ * odnośnik, nie litery. Zdanie jest przerabiane tam, gdzie stoi — podmieniane są
+ * tylko kawałki czystego tekstu, więc pogrubienie, kolor i krój słów wokół adresu
+ * zostają tam, gdzie były. Znaki schowane już w odnośniku są pomijane (odnośnik
+ * nie zagnieżdża odnośnika), a pusty `https://` wciąż jest tylko pisaniem, nie
+ * stroną — o tym rozstrzyga jedno miejsce, `shared/links.ts`.
+ *
+ * Wołający bierze na siebie chwilę, w której w akapicie nie ma kursora: `blur` i
+ * malowanie wiersza, który przyszedł z serwera. W środku pisania nic tu nie robimy
+ * — odnośnik wciśnięty między litery wyniósłby kursor znad zdania. Tego, co
+ * człowiek właśnie zaznaczył, też nie ruszamy: kliknięcie w pasek formatowania
+ * rozmywa akapit, ale zaznaczenie zostawia w nim, a podmieniony węzeł zabrałby je
+ * razem z adresem — zostałby komunikat „Zaznacz tekst w akapicie" zamiast pogrubienia.
+ * Adres spod zaznaczenia doczeka się odnośnika przy następnym wyjściu z akapitu.
+ *
+ * @returns czy coś się zmieniło — akapit bez adresu zostaje nietknięty
+ */
+export function linkifyElement(element: HTMLElement): boolean {
+  // Zebrane przed podmianą: TreeWalker w czasie zamiany węzłów gubi miejsce, w której stał.
+  const plain: Text[] = [];
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node: Node) =>
+      node.parentElement?.closest('a') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  });
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) plain.push(node as Text);
+
+  let changed = false;
+  for (const text of plain) {
+    if (isSelected(text)) continue;
+    if (!splitLinks(text.data).some((part) => part.href !== null)) continue;
+
+    const replacement = document.createDocumentFragment();
+    appendLinkified(text.data, replacement);
+    text.replaceWith(replacement);
+    changed = true;
+  }
+  return changed;
+}
+
+/**
+ * Czy ten kawałek tekstu leży w czymś, co człowiek ma zaznaczone w tej chwili?
+ *
+ * Sama `focus` nic tu nie mówi — po kliknięciu w guzik paska to akapit nadal
+ * trzyma zaznaczenie, choć kursor poszedł na zewnątrz. Liczy się zakres.
+ */
+function isSelected(text: Text): boolean {
+  const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
+  if (!selection) return false;
+
+  for (let index = 0; index < selection.rangeCount; index += 1) {
+    const range = selection.getRangeAt(index);
+    if (range.collapsed || typeof range.intersectsNode !== 'function') continue;
+    if (range.intersectsNode(text)) return true;
+  }
+  return false;
+}
+
 /** …and the same for a string of HTML the paragraph is built from. */
 const anchorHtml = (label: string, href: string): string =>
   `<a href="${escapeText(href)}">${escapeText(label)}</a>`;

@@ -371,13 +371,20 @@ kropka przy nim mówi, że przyszła wiadomość. Nie ma dokumentu w ogóle — 
 `Załóż pierwszy dokument.` i daje pod nim przycisk **Nowy dokument** (jedno tapnięcie; tytuł
 nadaje serwer, potem można go zmienić w nagłówku) oraz **Dokumenty** u góry.
 
-**Adres w dokumencie jest linkiem — każdą drogą, jaką przyniesie go schowek.** Czysty tekst, adres w
-środku cudzego HTML-a i adres bez żadnych znaczników (`text/html`, którym Chromium oddaje to, co
-skopiowałeś z paska adresu) dostają `<a href>` — ta sama reguła co w czacie
-(`frontend/src/shared/links.ts`), więc `www.to.pl/x` jedzie jako `https://www.to.pl/x`, kropka zdania
-zostaje po adresem, w linku nie ma drugiego linku, a `javascript:` nie jest linkiem. Klik w link
-otwiera adres w **nowej karcie** (`noopener,noreferrer`), ale **nie wtedy, kiedy kursor stoi w tym
-akapicie** — tam klik ma przesunąć kursor, nie wynosić na zewnątrz. Ctrl/Cmd otwiera zawsze.
+**Adres w dokumencie jest linkiem — niezależnie od tego, skąd się wziął.** Czysty tekst ze schowka, adres
+w środku cudzego HTML-a i adres bez żadnych znaczników (`text/html`, którym Chromium oddaje to, co
+skopiowałeś z paska adresu) dostają `<a href>`; tak samo **adres wpisany palcami** — odnośnik siada w
+akapicie w chwili, gdy go opuszczasz (blur), a nie w środku pisania, żeby kursor nie uciekł znad zdania.
+Odnośnikiem jest i adres, który leży w bazie jako czysty tekst (pisany wcześniej albo przeniesiony Enterem
+do nowego akapitu) — wiersz jest przerabiany przy malowaniu, więc widzi go każde okno, także to do czytania.
+Ta sama reguła co w czacie (`frontend/src/shared/links.ts`): `www.to.pl/x` jedzie jako
+`https://www.to.pl/x`, kropka zdania zostaje po adresem, w linku nie ma drugiego linku, `javascript:` nie
+jest linkiem, a pusty `https://` to jeszcze nie strona — tylko ktoś, kto dopiero pisze. **Adresu właśnie
+zaznaczonego nie ma podmiany:** kliknięcie w guzik paska formatowania rozmywa akapit, ale zaznaczenie
+zostawia w nim, a podmieniony węzeł zabrałby oba — tak pogrubienie adresu nadal działa, a odnośnik siada
+przy następnym wyjściu z linii.
+Klik w link otwiera adres w **nowej karcie** (`noopener,noreferrer`), ale **nie wtedy, kiedy kursor stoi w
+tym akapicie** — tam klik ma przesunąć kursor, nie wynosić na zewnątrz. Ctrl/Cmd otwiera zawsze.
 
 **Każdy wpis widać jako wpis.** Akapit dokumentu dostaje `›` przy lewym marginesie i włoską kreskę
 nad sobą — dwa wklejone pod sobą zdania nie udają już jednego tekstu (znak siedzi na otoczce wiersza,

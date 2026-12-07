@@ -35,6 +35,7 @@ import {
   focusEnd,
   focusStart,
   insertInlineHtml,
+  linkifyElement,
   pastedBlocks,
   pastedImages,
   plainToHtml,
@@ -758,7 +759,14 @@ function BlockRow({
     const element = surface.current;
     if (!element || block.kind === 'image') return;
     if (document.activeElement === element) return;
-    if (element.innerHTML !== block.html) element.innerHTML = block.html;
+    if (element.innerHTML !== block.html) {
+      element.innerHTML = block.html;
+      // Malujemy wiersz, jaki leży w bazie — adres wpisany kiedyś jako czysty tekst
+      // albo przeniesiony Enterem do nowego akapitu odnośnikiem staje się dopiero
+      // tutaj. Widzi go więc każde okno, także to do czytania, które niczego w dokumencie
+      // poprawiać nie może.
+      linkifyElement(element);
+    }
   }, [block.html, block.kind]);
 
   if (block.kind === 'image') {
@@ -823,8 +831,17 @@ function BlockRow({
   );
 }
 
-/** Blur commits too: leaving a paragraph saves what it holds without waiting. */
+/**
+ * Blur commits too: leaving a paragraph saves what it holds without waiting.
+ *
+ * This is also the moment a typed address becomes a link — the letters say what
+ * they are, exactly as with a paste, and leaving the paragraph is the first
+ * instant where putting an anchor between them cannot disturb anybody's caret.
+ * The anchor goes to the server with the rest, so the other windows read a link
+ * rather than letters even in a document whose author never looks at it again.
+ */
 function commitOnBlur(element: HTMLElement) {
+  linkifyElement(element);
   const id = Number(element.dataset.blockId);
   if (Number.isInteger(id) && id > 0) useWorkspace.getState().editBlock(id, element.innerHTML);
 }
