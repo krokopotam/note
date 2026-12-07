@@ -1243,3 +1243,45 @@ na bazie produkcyjnej: `020: 1`, kolumny `…,hidden_at`, `ukryte: 0 / wszystkie
 `POST /api/chat/conversations/1/hide` bez ciasteczka → 401 (endpoint jest za sesją, nie jest dziurą).
 Frontend: `assets/index-Bur1AWVF.js` + `assets/index-Mwrg6T5y.css`, te same hash lokalnie i przez
 `curl`; w JS są „Zamknij rozmowę" i „Czynności rozmowy".
+
+## Decyzje (poprawka: `transform` na otoczce kropek więzi `position: fixed`)
+
+Zgłoszenie zaraz po siódmym wdrożeniu: „coś turbo popsute — pojawiły się 3 kropeczki obok rozmówcy,
+ale kliknięcie wywołuje dziwny efekt dodania scrolla do okna rozmówców; nic się nie pojawia, nic nie
+widać; to samo na komputerze i to samo na telefonie".
+
+- **Przyczyna była w mojej otoczce kropek, nie w `RowMenu`.** Wyśrodkowanie `top: 50%` +
+  `transform: translateY(-50%)` robi z przodka **blok zawierający** dla `position: fixed` — dokładnie
+  tego, na czym `RowMenu` polega: menu i jego tło są `fixed`, więc liczyły współrzędne od wiersza, a
+  nie od ekranu. Efekt: menu za krawędzią listy („nic nie widać") i pasek przewijania w miejsce niczego
+  („dziwny scroll"). Dotyczyło każdej listy, gdzie `fixed` siedzi wewnątrz przekształconej otoczki —
+  telefony i desktop tak samo, bo to nie sprawa dotyku, tylko CSS-a.
+- **Wyśrodkowanie przez `top: 0; bottom: 0` + `align-items: center`.** Identyczny wygląd, zero
+  więzienia `fixed`. Ta sama reguła wykreśla `filter`, `backdrop-filter`, `contain`, `container-type` i
+  `will-change` z każdego przodka elementu `fixed` — jest napisana w komentarzu przy `.rowMenu`, bo
+  jsdom nie ma layoutu i żaden test tego nie złapie.
+- **`opacity` też zeszło z otoczki**, ale z innego powodu: nie więzi `fixed`, tylko wytłumiłoby samo
+  menu, które renderuje się w środku. Śmierśnie więc wyłącznie guzik (`.rowDots`), a `RowMenu` dostał
+  w tym celu opcjonalny `className` **na guzik** — nie na otoczkę.
+- **Jak to sprawdziliśmy bez testów.** Repro w prawdziwym Chromium (`/tmp/repro.mjs`): `fixed` wewnątrz
+  otoczki z `transform` dokłada przewijanej liście 210 px scrolla w poziomie, bez `transform` — zero.
+  Drugi przebieg (`/tmp/verify3.mjs`) na **arkuszu z builda i z produkcji**, z markupem `RowMenu`:
+  po poprawce menu siada dokładnie pod kropkami (lewo = prawa krawędź kropek − 180 px, góra = jej dół
+  + 4), a mutacja przywracająca `transform` przestawia je na lewą krawędź okna — czyli dokładnie objaw
+  ze zgłoszenia.
+- **Lekcja dla następnych:** `RowMenu` można wstawiać do przodka, który ma `position: relative` albo w
+  ogóle nic, ale nie do przodka z `transform`/`filter`/`contain`. Na telefonie dotyczy to też
+  `.side` Czatu, które ma `transform: translateX(-100%)`, gdy szuflada jest zamknięta — dlatego menu
+  działa, gdy lista jest otwarta (`data-side="open"` → `transform: none`), i dlatego nie wolno tego
+  „usprawnić" transformem na otwartym panelu.
+
+## Wdrożone 2026-12-07, ósmy raz: naprawione kropki rozmów (`d0c5ed7`)
+
+**Wyłącznie `frontend/**`** (plus jedna opcjonalna właściwość w `shared/RowMenu.tsx`), zero migracji,
+zero zmian w API. Testy 296 backend + 1093 frontend, lint czysto, `./deploy/push.sh` → `install.sh`
+staje na porcie 8120 → restart → `active`, `/api/health` → `{"status":"ok"}`.
+
+Produkcja podaje `assets/index-C4Syg1T5.css` + `assets/index-DRUt1m2h.js` — te same hash lokalnie i przez
+`curl`. W arkuszu na żywie: `._rowMenu_…{position:absolute;right:2px;top:0;bottom:0;display:flex;
+align-items:center}`, a `translateY(-50%)` nie ma w pliku **ani jednego** wystąpienia. Tym arkuszem
+zrobiłem ostatni przebieg w Chromium — menu pod kropkami, lista bez przyrostu przewijania.
