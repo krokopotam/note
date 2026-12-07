@@ -413,22 +413,31 @@ describe('pasek narzędzi', () => {
 });
 
 describe('pasek narzedzi na telefonie', () => {
-  it('kryje czcionke i kolory pod przyciskiem, a pokazuje je na życzenie', async () => {
+  it('nie ma go wcale — pod kropkami siedzi calosc, a w naglowku nazwa i zaproszeni', async () => {
     stubViewport(420);
+    api.doc.mockResolvedValue(
+      doc({
+        workspace: workspace({ conversation_id: 77, member_count: 1, member_names: ['ola'] }),
+        members: [{ user_id: 5, username: 'ola', permission: 'edit' }],
+      }),
+    );
     renderWindow();
 
-    await screen.findByTestId('toolbar');
+    await screen.findByTestId('block-1');
 
-    // To, po co siega sie w prawie kazdym akapicie, zostaje na wierzchu.
-    expect(screen.getByLabelText('Układ akapitu')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Pogrubienie' })).toBeInTheDocument();
-    expect(screen.getByTestId('insert-picture')).toBeInTheDocument();
-
-    // A to zajmuje pas ekranu, którego i tak brak — wiec wchodzi dopiero po prosbe.
+    // Zadna kontrola formatowania nie zajmuje ekranu, dopoki nikt nie poprosil.
+    expect(screen.queryByTestId('toolbar')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Układ akapitu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pogrubienie' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Czcionka')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Wielkość')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Kolor tekstu/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Do środka' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('insert-picture')).not.toBeInTheDocument();
+
+    // Widoczne od razu: nazwa dokumentu i kto jest zaproszony.
+    expect(screen.getByLabelText('Tytuł dokumentu')).toHaveValue('Plan');
+    expect(screen.getByTestId('people')).toHaveTextContent('ola');
 
     const toggle = screen.getByTestId('toolbar-more');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -436,13 +445,17 @@ describe('pasek narzedzi na telefonie', () => {
     fireEvent.click(toggle);
 
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('toolbar')).toBeInTheDocument();
+    expect(screen.getByLabelText('Układ akapitu')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pogrubienie' })).toBeInTheDocument();
     expect(screen.getByLabelText('Czcionka')).toBeInTheDocument();
     expect(screen.getByLabelText('Wielkość')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Kolor tekstu/ }).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Do środka' })).toBeInTheDocument();
+    expect(screen.getByTestId('insert-picture')).toBeInTheDocument();
   });
 
-  it('koloruje zaznaczone slowa z rozwiniętego panelu i tak samo jest winna serwerowi', async () => {
+  it('koloruje zaznaczone slowa z rozwiniętego paska i tak samo jest winna serwerowi', async () => {
     const exec = stubExecCommand();
     stubViewport(420);
     renderWindow();
@@ -457,18 +470,27 @@ describe('pasek narzedzi na telefonie', () => {
     expect(first.innerHTML).toContain('color:');
   });
 
-  it('zwija panel z powrotem, oddajac ekran dokumentowi', async () => {
+  it('zwija pasek z powrotem, oddajac caly ekran dokumentowi', async () => {
     stubViewport(420);
     renderWindow();
-    await screen.findByTestId('toolbar');
 
-    fireEvent.click(screen.getByTestId('toolbar-more'));
-    expect(screen.getByTestId('toolbar-format')).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId('toolbar-more'));
+    expect(screen.getByTestId('toolbar')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('toolbar-more'));
+    fireEvent.click(screen.getByTestId('toolbar-close'));
 
-    expect(screen.queryByTestId('toolbar-format')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Czcionka')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('toolbar')).not.toBeInTheDocument();
+    expect(screen.getByTestId('toolbar-more')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('block-1')).toBeInTheDocument();
+  });
+
+  it('nie daje kropek tam, gdzie dokument jest tylko do czytania', async () => {
+    stubViewport(420);
+    api.doc.mockResolvedValue(doc({ workspace: workspace({ role: 'read' }) }));
+    renderWindow();
+
+    expect(await screen.findByText('Ten dokument masz tylko do czytania.')).toBeInTheDocument();
+    expect(screen.queryByTestId('toolbar-more')).not.toBeInTheDocument();
   });
 
   it('na szerokim oknie pokazuje wszystko bez pytania', async () => {

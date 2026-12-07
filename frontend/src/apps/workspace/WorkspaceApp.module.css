@@ -409,9 +409,30 @@
 }
 
 /*
- * Przycisk „Czcionka i kolory" — tylko na telefonie. Tyle samo miejsca co pole
- * obok siebie i tyle samo pod palcem (44 px), żeby nie trzeba było celować.
+ * Kropki „formatowanie" w nagłówku — tylko na telefonie, jeden przycisk za cały
+ * pasek. Pod palcem 40 px (cele dotyku), a szerokości tyle, ile samo w sobie.
  */
+.formatToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: #101724;
+  color: #cfe0ff;
+  padding: 0;
+  cursor: pointer;
+}
+
+.formatToggle[aria-expanded='true'] {
+  background: #2f6fed;
+  border-color: transparent;
+  color: #f2f7ff;
+}
+
+/* „Zwiń" na końcu rozłożonego paska — taki sam drobny przycisk jak reszta paska. */
 .more {
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 6px;
@@ -420,28 +441,8 @@
   font: inherit;
   font-size: 12px;
   padding: 6px 10px;
-  min-height: 40px;
+  min-height: 34px;
   cursor: pointer;
-}
-
-.more[aria-expanded='true'] {
-  background: #2f6fed;
-  border-color: transparent;
-}
-
-/*
- * Rozwinięty panel formatowania: własny wiersz pod paskiem, nie wciśnięty w jego
- * końcowe 40 px. Próbek koloru jest kilkanaście, więc zawijają się same, a cały
- * panel bierze dokładnie tyle ekranu, ile trzeba — i tyle samo oddaje po zamknięciu.
- */
-.format {
-  flex: 1 1 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 0 2px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 /* --- strona i akapity ------------------------------------------------------ */
@@ -751,6 +752,22 @@
 
   .page {
     padding: 12px 10px;
+  }
+
+  /*
+   * Nagłówek musi pomieścić nazwę, zaproszonych i kropki paska. Jak się nie zmieści,
+   * wiersz się zawija — pasek uciekający za prawą krawędź ekranu to pasek, którego
+   * nie da się ani dotknąć, ani przewinąć.
+   */
+  .head {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  .title {
+    flex: 1 1 140px;
+    min-width: 88px;
   }
 
   /* Przyciski usuwania nie mogą znikać pod brakiem „hover” na telefonie. */

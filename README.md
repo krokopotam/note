@@ -324,12 +324,15 @@ o nowiny i **zakładka „Czat" świeci licznikiem**, kiedy ktoś napisze w śro
 w czat gasi licznik. „Dokumenty" w tym samym pasku otwiera listę, więc z rozmowy da się wziąć inny
 dokument.
 
-**Pasek formatowania chowa na telefonie to, po co nie sięga się przy każdym wpisie.** Przycisk
-**„Czcionka i kolory"** (`aria-expanded`, `data-testid="toolbar-more"`) rozkłada drugi wiersz z krojem,
-wielkością, kolorami słów, zakreśleniem i wyrównaniem; na wierzchu zostaje kształt akapitu,
-`B I U S` i obraz. Panel nic nie zaznacza i nic nie zapisuje — to tylko decyzja, co na ekranie, więc
-kursor w zdaniu zostaje tam, gdzie był. Na szerokim oknie przycisku nie ma: wszystko stoi w jednym
-rzędzie tak jak wcześniej (`phone` wie tylko `usePhone`, arkusz o szerokości nie decyduje). Na szerokim oknie nic nie zastępuje kolumny: przycisk „Czat" dalej ją zsuwa i rozsuwa, a
+**Na telefonie paska formatowania nie ma wcale — jest pod kropkami w nagłówku.** Poziome **`⋯`**
+(`aria-expanded`, `data-testid="toolbar-more"`) rozkłada cały pasek: układ akapitu, `B I U S`, krój,
+wielkość, kolory słów, zakreślenie, wyrównanie i obraz; **Zwiń** (`toolbar-close`) oddaje ekran
+dokumentowi. W nagłówku widoczne od razu zostaje tylko to, co człowiek musi widzieć bez proszenia:
+**nazwa dokumentu i kto jest zaproszony**. Kropki są poziome, bo pionowe (`RowMenu` obok) to czynności
+dokumentu („Usuń dokument"), a dwa rodzaje kropek o tym samym kształcie to dwie rzeczy do odgadywania.
+Pasek nic nie zaznacza i nic nie zapisuje — to tylko decyzja, co na ekranie, więc kursor w zdaniu
+zostaje tam, gdzie był. Na szerokim oknie kropek nie ma: wszystko stoi w jednym rzędzie tak jak
+wcześniej, z tych samych fragmentów JSX złożonych w innej kolejności. Na szerokim oknie nic nie zastępuje kolumny: przycisk „Czat" dalej ją zsuwa i rozsuwa, a
 kropka przy nim mówi, że przyszła wiadomość. Nie ma dokumentu w ogóle — ekran pusty mówi
 `Załóż pierwszy dokument.` i daje pod nim przycisk **Nowy dokument** (jedno tapnięcie; tytuł
 nadaje serwer, potem można go zmienić w nagłówku) oraz **Dokumenty** u góry.

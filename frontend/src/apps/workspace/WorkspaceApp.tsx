@@ -76,6 +76,13 @@ export function WorkspaceApp({ payload }: AppProps) {
   const [caret, setCaret] = useState<CaretRequest | null>(null);
   const [zoom, setZoom] = useState<{ url: string; name: string } | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
+  /**
+   * Czy pasek formatowania jest rozłożony. Na telefonie nie ma go na ekranie, dopóki
+   * człowiek nie poprosi kropkami w nagłówku — całe sterowanie krojem, kolorem,
+   * pogrubieniem i obrazem jest wtedy jednym przyciskiem, a nie dwoma rzędami.
+   * Na szerokim oknie nie znaczy nic: tam pasek wisi zawsze.
+   */
+  const [formatOpen, setFormatOpen] = useState(false);
 
   const requestedId = typeof payload.workspaceId === 'number' ? payload.workspaceId : undefined;
 
@@ -506,6 +513,22 @@ export function WorkspaceApp({ payload }: AppProps) {
                 ownerOnly={state.workspace.role === 'owner'}
                 onRevoke={(userId) => void useWorkspace.getState().revoke(userId)}
               />
+              {/* Na telefonie cały pasek formatowania chowa się pod tym kropkami —
+                  w nagłówku zostaje to, co człowiek musi widzieć bez proszenia:
+                  nazwa dokumentu i kto jest zaproszony. Kropki są poziome, bo
+                  pionowe (`RowMenu` obok) to inne czynnności tego dokumentu. */}
+              {narrow && editable && (
+                <button
+                  type="button"
+                  className={styles.formatToggle}
+                  aria-label="Formatowanie tekstu"
+                  aria-expanded={formatOpen}
+                  onClick={() => setFormatOpen((open) => !open)}
+                  data-testid="toolbar-more"
+                >
+                  <OverflowIcon />
+                </button>
+              )}
               {state.workspace.role === 'owner' && (
                 <button type="button" className={styles.invite} onClick={() => void useWorkspace.getState().openInvite()} data-testid="invite-open">
                   Zaproś
@@ -539,6 +562,8 @@ export function WorkspaceApp({ payload }: AppProps) {
               <Toolbar
                 block={shapeTarget()}
                 phone={narrow}
+                open={formatOpen}
+                onClose={() => setFormatOpen(false)}
                 uploading={state.uploading}
                 onMark={applyMark}
                 onStyle={applyStyle}
@@ -881,22 +906,43 @@ function InvitePanel() {
 }
 
 /**
+ * Kropki „więcej” — poziome, żeby nie mylić ich z pionowymi kropkami `RowMenu`,
+ * które są od czynności dokumentu (tuż obok, w tym samym nagłówku).
+ */
+function OverflowIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden focusable="false">
+      <circle cx="3" cy="9" r="1.6" />
+      <circle cx="9" cy="9" r="1.6" />
+      <circle cx="15" cy="9" r="1.6" />
+    </svg>
+  );
+}
+
+/**
  * The strip that decides what the words look like.
  *
- * Na szerokim oknie wszystko stoi w jednym rzędzie, bo miejsca nie brakuje. Na
- * telefonie każdy pasek tego paska to pasek dokumentu mniej, więc przycisk
- * „Czcionka i kolory" chowa to, po co nie sięga się przy każdym wpisie: krój,
- * wielkość, kolory słów, zakreślenie i wyrównanie. Widoczne zostaje to, co człowiek
- * wybiera prawie w każdym akapicie — kształt akapitu, pogrubienie i pozostałe znaki,
- * obraz.
+ * Na szerokim oknie wisi zawsze i mieści wszystko w jednym rzędzie, bo miejsca nie
+ * brakuje. Na telefonie **nie ma go w ogóle**, dopóki człowiek nie poprosi kropkami
+ * w nagłówku (`toolbar-more`): każdy rząd tego paska to rząd dokumentu mniej, a po
+ * krój, kolor czy obraz nie sięga się przy każdym wpisie. Pod kropkami siedzi więc
+ * wszystko — układ akapitu, `B I U S`, czcionka, wielkość, kolory słów, zakreślenie,
+ * wyrównanie i obraz — a w nagłówku widoczne od razu zostają nazwa dokumentu i to,
+ * kto jest zaproszony.
  *
- * Panel nic nie zaznacza i nic nie zapisuje: to tylko decyzja, co jest na ekranie,
- * więc kursor w zdaniu zostaje tam, gdzie był, a te same wsady sterują oknem i tu,
- * i na szerokim ekranie — nic nie jest tu przepisane drugi raz.
+ * Otwarcie i zamknięcie nic nie zaznacza i nic nie zapisuje: to tylko decyzja, co
+ * jest na ekranie, więc kursor w zdaniu zostaje tam, gdzie był. Decyzję trzyma
+ * `WorkspaceApp`, bo przycisk siedzi w nagłówku, a pasek pod nim.
+ *
+ * Żadna kontrola nie jest tu przepisana drugi raz — te same fragmenty układają się
+ * tylko w dwóch kolejnościach, dzięki czemu szerokie okno wygląda dokładnie jak
+ * przedtem.
  */
 function Toolbar({
   block,
   phone,
+  open,
+  onClose,
   uploading,
   onMark,
   onStyle,
@@ -905,8 +951,11 @@ function Toolbar({
   onPictures,
 }: {
   block: WorkspaceBlock | null;
-  /** Wąskie okno: krój, wielkość i kolory pod przyciskiem, nie na wierzchu. */
+  /** Wąskie okno: pasek wchodzi dopiero na prośbę i zajmuje wtedy cały dostępny pas. */
   phone: boolean;
+  /** Czy pasek jest rozłożony — na telefonie pyta o to nagłówek, na szerokim oknie nie dotyczy. */
+  open: boolean;
+  onClose: () => void;
   uploading: number;
   onMark: (command: string) => void;
   onStyle: (style: Record<string, string>) => void;
@@ -914,8 +963,6 @@ function Toolbar({
   onShape: (patch: { style?: WorkspaceBlockStyle; align?: WorkspaceAlignment }) => void;
   onPictures: (files: File[]) => void;
 }) {
-  const [formatOpen, setFormatOpen] = useState(false);
-
   /** Krój i wielkość — owijane w `span`, nie przez `execCommand` (patrz `richText.ts`). */
   const fontFields = (
     <>
@@ -1018,7 +1065,7 @@ function Toolbar({
     </label>
   );
 
-  /** Kształt akapitu i znaki śródliniowe — po to sięga się w prawie każdym akapicie. */
+  /** Kształt akapitu i znaki śródliniowe. */
   const essentials = (
     <>
       <select
@@ -1051,40 +1098,35 @@ function Toolbar({
     </>
   );
 
+  const sending = uploading > 0 ? <span className={styles.uploading}>Wysyłanie obrazu…</span> : null;
+
+  if (!phone) {
+    return (
+      <div className={styles.toolbar} role="toolbar" aria-label="Formatowanie dokumentu" data-testid="toolbar">
+        {fontFields}
+        {essentials}
+        {colorFields}
+        {alignField}
+        {pictureField}
+        {sending}
+      </div>
+    );
+  }
+
+  // Telefon: paska nie ma, dopóki nikt nie poprosi kropkami w nagłówku.
+  if (!open) return null;
+
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="Formatowanie dokumentu" data-testid="toolbar">
-      {phone ? (
-        <>
-          {essentials}
-          {pictureField}
-          <button
-            type="button"
-            className={styles.more}
-            aria-expanded={formatOpen}
-            onClick={() => setFormatOpen((open) => !open)}
-            data-testid="toolbar-more"
-          >
-            {formatOpen ? 'Zwiń formatowanie' : 'Czcionka i kolory'}
-          </button>
-          {formatOpen && (
-            <div className={styles.format} data-testid="toolbar-format">
-              {fontFields}
-              {colorFields}
-              {alignField}
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          {fontFields}
-          {essentials}
-          {colorFields}
-          {alignField}
-          {pictureField}
-        </>
-      )}
-
-      {uploading > 0 && <span className={styles.uploading}>Wysyłanie obrazu…</span>}
+      {essentials}
+      {fontFields}
+      {colorFields}
+      {alignField}
+      {pictureField}
+      {sending}
+      <button type="button" className={styles.more} onClick={onClose} data-testid="toolbar-close">
+        Zwiń
+      </button>
     </div>
   );
 }
