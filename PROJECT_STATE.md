@@ -809,6 +809,9 @@ payload bez dokumentu nie prosi o żaden). Wszystkie zgaśnięte mutacjami.
 - Workspace: adres schowany przez nadawcę we własnym `<a href="mailto:…">` zachowuje cel nadawcy.
   Litery mówią `https://…`, ale klik idzie tam, dokąd prowadzi cudzny link — nie poprawiamy tego po
   cichu, bo nadawca powiedział wyraźnie, dokąd te słowa mają prowadzić.
+- Workspace: puste pole dokumentu chowa znak `›` dzieki `:has()` w arkuszu — w testach
+  tego nie widać (testy pilnują atrybutu, nie pikseli). Przeglądarka bez `:has()`
+  zostawi znak obok ramki: reguła przepada cicho, pole dalej jest polem.
 - Workspace: **jednostką współdzielenia jest akapit**, nie znak. Dwie osoby w tym samym akapicie
   w tej samej sekundzie → wygrywa ostatni zapis (brak OT/CRDT — świadomie, patrz decyzja niżej).
   Nie ma kursorów innych osób, historii wersji, eksportu do PDF-a ani przeciągania akapitów;
@@ -1536,3 +1539,73 @@ Czego **nie** sprawdzalem tym razem: nie robilem proby w headless Chromium na pr
 (jsdom, w tym wklejenie przez prawdziwy komponent okna) i na powyzszych markerach w
 serwowanym pliku. Jesli cos jeszcze ucieka w prawdziwej przegladarce, to z tej samej
 okolicy co „Znane ograniczenia” wyzej.
+
+## Decyzje (czat dokumentu linkuje, pusty wiersz jest polem)
+
+Zgloszenie: „wdroz regule linkow rowniez na chacie, zeby http* byly traktowane jako
+linki; w oknie workspace wyroznij mocniej pusty obszar do wprowadzania tekstu —
+moze tak jak jest w chat, takie okienko z widoczna ramka”.
+
+**Co bylo naprawde do zrobenia w czacie:** reguly nie trzeba bylo pisac — okno
+Czatów linkuje od dawna (`shared/links.ts` przez `MessageText`). **Panel czatu
+przy dokumencie** (ten wywiniety obok akapitow) renderowal `message.body` w samym
+`<span>`, wiec ten sam adres, ktory w Czatach byl kotwica, obok dokumentu byl
+literami i klik w niego nie robil nic. Ta sama reguła, dwa markupy — i jedno
+okno zgubione.
+
+- **Jeden renderer dla obu okien:** `frontend/src/shared/MessageLinks.tsx`. Bierze
+  `splitLinks` i zwraca albo tekst, albo kotwice (`target=_blank`,
+  `rel=noopener,noreferrer`); kolor klasy rysuje kazde okno z wlasnego arkusza
+  (`--link`, na wlasnym dymku `--link-on`), wiec wspolny komponent nie musi znac
+  CSS-u aplikacji.
+- `MessageText` z `ChatApp.tsx` zniknął jako duplikat — zostało jedno
+  miejsce, które decyduje, jak adres wygląda.
+
+**Puste pole w dokumencie.** Wczesniej widoczne bylo dopiero pod kursorem
+(`.block:focus[data-empty]`), wiec świeżo otwarty dokument nie mowil, gdzie sie
+pisze. Nowy ksztalt bierze wprost z composerka czatu (`.pill`): ramka,
+zaokraglenie 12 px, ciemne tlo, podpowiedz `Pisz…`; kursor wsrod rozjaśnia ramke.
+Dokument oddany do czytania pola nie dostaje — reguły wiszą na
+`[contenteditable='true']`, wiec okno do czytania zostaje czyste.
+
+- **Ramka ma znikac z pierwszym znakiem, nie z pierwszym zapisem.** `editBlock`
+  pisze wylacznie do `pending`; `blocks` czekaja na odpowiedz serwera, a `flush`
+  czyści `pending` i wklada odpowiedz w tym samym `set`. `BlockRow` subskrybuje
+  `pending[block.id]` i `data-empty` liczy z `pending ?? block.html` — stad opis
+  wiersza nigdy nie ma dziury miedzy jednym a drugim.
+- **Znak `›` znika przy pustym polu** (`:has()` w arkuszu): mowi, gdzie zaczyna
+  sie wpis, a puste pole wpisem jeszcze nie jest.
+- **Adres w wierszu pustym liczy sie tak samo** — zmiana nie dotyka tresci, tylko
+  tego, ktory wiersz jest polem.
+
+Testy (8 nowych, frontend 1125 -> 1133): panel dokumentu — adres jako kotwica
+z nowa karta i calym zdaniem wokol, gołe `www.` z `https://`, adres we wlasnej
+wiadomosci, nawias przy Wikipedii, zdanie bez adresu bez kotwicy; okno dokumentu —
+pusty wiersz oznaczony jako pole, **oznaczenie znika z pierwszym znakiem przed
+jakimkolwiek zapisem**, dokument do czytania nie ma pola. Mutacja: powrot do
+`{message.body}` zabija 4 testy panelu, `data-empty` liczone z `block.html` — test
+o pierwszym znaku.
+
+## Wdrożone 2026-12-08, dwunasty raz: czat dokumentu linkuje + okienko do pisania (`18b434a`)
+
+**Wylacznie `frontend/**`** (plus README i ten plik), zero migracji, zero zmian w API — tresc
+wiadomosci i akapitow zostaje ta sama, zmienia sie tylko to, jak jest narysowana.
+Bramka `./deploy/push.sh`: testy (296 backend + 1133 frontend), `tsc --noEmit`, `vite build`,
+`rsync`, etap 1 instalacji; `install.sh` staje na sprawdzaniu portu 8120 i o to chodzi →
+`sudo systemctl restart note.wincyj.pl` → `active`.
+
+Produkcyjny `index.html` podaje `assets/index-MPWU8IPw.js` i `assets/index-DoG5RspT.css` —
+oba hashe identyczne lokalnie i przez `curl` (tym razem arkusz **tez** sie zmienil, bo tu
+chodzilo o wyglad). Po restarcie: `/api/health` → `{"status":"ok"}`, `/api/workspaces` bez
+ciasteczka → 401.
+
+Dowod w serwowanym CSS (minifier zdejmuje cudzyslowy, wiec szukac trzeba po
+`[data-empty=true][contenteditable=true]`): cztery reguly pustego pola — ramka
+(`min-height:38px`, `border-radius:12px`, `background:#0d1420`), jasnienie pod kursorem
+(`border-color:#5894f699`), podpowiedz `content:"Pisz…"` i schowanie `›` przez `:has()`.
+Do tego jedna regula `._mine_… ._link_…` — odnośnik na wlasnym dymku w panelu dokumentu.
+
+Czego **nie** sprawdzalem: znowu nie robilem proby w headless Chromium na produkcji (ostatnio
+tez nie). Sprawdzone: testy jsdom (w tym panel czatu i okno dokumentu) oraz powyzsze markery
+w plikach serwowanych przez `nginx`. Widok ramki okiem czlowieka — do potwierdzenia przy
+nastepnym kliencie.
