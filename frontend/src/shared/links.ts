@@ -16,7 +16,33 @@ export interface Segment {
 const ADDRESS = /https?:\/\/[^\s]+|www\.[^\s]+/i;
 
 /** Punctuation that ends a sentence far more often than it ends an address. */
-const TRAILING = /[)\]}>,.;:!?»”"']+$/;
+const TRAILING = /[)\]}>,.;:!?»”"']/;
+
+/** How many of one character a piece of text holds. */
+const count = (value: string, character: string): number => value.split(character).length - 1;
+
+/**
+ * Where the address stops and the sentence around it begins.
+ *
+ * `)` is in that punctuation because a bracket closing the sentence around an
+ * address is common, while an address ending in `)` is not — except that an
+ * address carries brackets of its own when it points at Wikipedia
+ * (`/wiki/Kot_(zwierze)`), and cutting that pair in
+ * half hands out a link that no longer leads anywhere. So a closing bracket goes
+ * back where it came from whenever the text before it is still holding an open one:
+ * a bracket nobody opened ends the sentence, an opened one is part of the address.
+ */
+function trimTail(candidate: string): string {
+  let end = candidate.length;
+
+  while (end > 0 && TRAILING.test(candidate[end - 1])) {
+    const before = candidate.slice(0, end - 1);
+    if (candidate[end - 1] === ')' && count(before, '(') > count(before, ')')) break;
+    end -= 1;
+  }
+
+  return candidate.slice(0, end);
+}
 
 /** Where the browser should go: a bare `www.` still needs a scheme. */
 export function hrefFor(address: string): string {
@@ -41,8 +67,7 @@ export function splitLinks(text: string): Segment[] {
     if (!match) break;
 
     // "Wejdź na https://example.com." — the period stays with the sentence.
-    const trailing = TRAILING.exec(match[0])?.[0] ?? '';
-    const address = trailing ? match[0].slice(0, -trailing.length) : match[0];
+    const address = trimTail(match[0]);
     if (!isAddress(address)) {
       // Not a page after all. The words up to and including this candidate stay
       // plain and the scan moves past them — leaving `rest` where it was would

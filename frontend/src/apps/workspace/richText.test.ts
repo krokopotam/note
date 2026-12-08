@@ -330,6 +330,112 @@ describe('linkifyElement — adres wpisany palcami w akapit', () => {
   });
 });
 
+/**
+ * Links of a finished row: where they lead and what they carry on screen.
+ */
+function anchorsOf(html: string): Array<{ href: string; text: string }> {
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  return Array.from(box.querySelectorAll('a')).map((link) => ({
+    href: link.getAttribute('href') ?? '',
+    text: link.textContent ?? '',
+  }));
+}
+
+/** Marks a whole piece of text — what the toolbar leaves behind when it is clicked. */
+function selectContents(node: Node): void {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
+describe('adres pocięty przez schowek — kawałki składają się w jeden link', () => {
+  it('joins an address the clipboard cut right after the scheme', () => {
+    // Word, PDF i edytory online oddaja jedno zdanie pokawałkowane w <span>y. Zaden
+    // z tych kawałkow osobna nie jest adresem, więc bez sklejenia w bazie zostaja
+    // litery — i same litery widzi każde inne okno dokumentu.
+    const blocks = pastedBlocks('<span>https://</span><span>wincyj.pl/plan</span>');
+
+    expect(anchorsOf(blocks[0].html)).toEqual([
+      { href: 'https://wincyj.pl/plan', text: 'https://wincyj.pl/plan' },
+    ]);
+    expect(stripTags(blocks[0].html)).toBe('https://wincyj.pl/plan');
+  });
+
+  it('joins an address cut inside the scheme itself, leaving the words beside it', () => {
+    const blocks = pastedBlocks('<p><span>sprawdz htt</span><span>ps://a.</span><span>pl/x i wroc</span></p>');
+
+    expect(anchorsOf(blocks[0].html)).toEqual([{ href: 'https://a.pl/x', text: 'https://a.pl/x' }]);
+    expect(stripTags(blocks[0].html)).toBe('sprawdz https://a.pl/x i wroc');
+  });
+
+  it('leaves the sentence period outside a joined address', () => {
+    const blocks = pastedBlocks('<span>https://</span><span>a.pl.</span>');
+
+    expect(anchorsOf(blocks[0].html)).toEqual([{ href: 'https://a.pl', text: 'https://a.pl' }]);
+    expect(stripTags(blocks[0].html)).toBe('https://a.pl.');
+  });
+
+  it('does not swallow the next word when the address fitted its own piece', () => {
+    // Ten adres widzi juz pierwszy krok — gdyby skladanie patrzyto na caly lancuch,
+    // chciwy wzorzec wciagnalby do linku „i wroc”.
+    const blocks = pastedBlocks('<p><span>idz do </span><b>https://a.pl</b><span> i wroc</span></p>');
+
+    expect(anchorsOf(blocks[0].html)).toEqual([{ href: 'https://a.pl', text: 'https://a.pl' }]);
+    expect(stripTags(blocks[0].html)).toBe('idz do https://a.pl i wroc');
+  });
+
+  it('breaks the joining where the clipboard broke the line', () => {
+    const blocks = pastedBlocks('<span>https://</span><br><span>a.pl</span>');
+
+    // Dwie linie to dwa akapity — adresu nie ma, bo nikt go tak nie wkleil.
+    expect(blocks.map((block) => block.html)).toEqual(['<span>https://</span>', '<span>a.pl</span>']);
+  });
+
+  it('stays letters when a space walks in right after the scheme', () => {
+    const blocks = pastedBlocks('<span>https://</span><span> a.pl</span>');
+
+    expect(anchorsOf(blocks.map((block) => block.html).join(''))).toEqual([]);
+  });
+
+  it('joins an address in a paragraph that already lies on the page', () => {
+    const element = paragraph('<span>https://</span><span>wincyj.pl/x</span>');
+
+    expect(linkifyElement(element)).toBe(true);
+    expect(anchorsOf(element.innerHTML)).toEqual([
+      { href: 'https://wincyj.pl/x', text: 'https://wincyj.pl/x' },
+    ]);
+    expect(linkifyElement(element)).toBe(false);
+  });
+
+  it('never joins through a link that already stands there', () => {
+    const element = paragraph('<span>idz na https://</span><a href="https://inna.pl">inna.pl</a>');
+
+    linkifyElement(element);
+
+    // Litery nalezace do cudzego linku nie ida do zadnego skladania.
+    expect(anchorsOf(element.innerHTML)).toEqual([{ href: 'https://inna.pl', text: 'inna.pl' }]);
+    expect(element.textContent).toBe('idz na https://inna.pl');
+  });
+
+  it('leaves an address being joined to the person holding it selected', () => {
+    const element = paragraph('<span>https://</span><span>wincyj.pl/x</span>');
+    selectContents(element.querySelectorAll('span')[1]);
+
+    expect(linkifyElement(element)).toBe(false);
+    expect(window.getSelection()?.toString()).toBe('wincyj.pl/x');
+  });
+
+  it('joins an address in a row that goes to the server as a list item', () => {
+    const blocks = pastedBlocks('<ul><li><span>https://</span><span>a.pl/x</span></li></ul>');
+
+    expect(anchorsOf(blocks[0].html)).toEqual([{ href: 'https://a.pl/x', text: 'https://a.pl/x' }]);
+    expect(blocks[0].style).toBe('bullet');
+  });
+});
+
 describe('pastedImages — obrazki ze schowka', () => {
   it('takes only the pictures', () => {
     const png = new File(['a'], 'kot.png', { type: 'image/png' });

@@ -13,11 +13,15 @@
  *   and how to unwrap an overlap). Font, size and colour-of-text are a `span` we
  *   write ourselves, because `execCommand('fontSize')` answers in `xx-large` and
  *   the document stores pixels.
+ *
+ * Adres ma w tym pliku **jedne drzwi**: kawałki wklejonego tekstu zbierają się do
+ * jednego węzła, a `linkifyElement` przechodzi po nim na końcu — zawsze, niezależnie
+ * od tego, którą ścieżką paste do nas trafił.
  */
 
 // Adres ma w tym pulpicie jedno miejsce, które decyduje, czym jest adres — tym samym
 // rulesem żyje czat, więc dokument nie wymyśla własnego.
-import { splitLinks } from '../../shared/links';
+import { splitLinks, type Segment } from '../../shared/links';
 
 /** Inline tags we are willing to keep from a paste. Block tags are the store's business. */
 const INLINE_TAGS = new Set([
@@ -135,21 +139,18 @@ export const fontSizeStyle = (px: number) => ({ 'font-size': `${px}px` });
  * Tags we keep are copied (with the handful of style properties the document is
  * allowed to carry); tags we do not keep are walked through, so the words of a
  * pasted table survive without the table.
+ *
+ * Litery są tu tylko przekładane — adresu nie rozstrzyga to miejsce. `https://`
+ * bywa pocięte przez schowek na dwa `<span>`y i żaden kawałek osobna nie jest
+ * adresem; decyzję podejmuje `linkifyElement`, raz, na zbudowanym już akapicie.
  */
-function copyInlineInto(source: Node, target: Node, insideLink = false): void {
-  for (const child of Array.from(source.childNodes)) copyNodeInto(child, target, insideLink);
+function copyInlineInto(source: Node, target: Node): void {
+  for (const child of Array.from(source.childNodes)) copyNodeInto(child, target);
 }
 
 /** One node: copied, walked through, or dropped — see the rules on `copyInlineInto`. */
-function copyNodeInto(node: Node, target: Node, insideLink = false): void {
+function copyNodeInto(node: Node, target: Node): void {
   if (node.nodeType === 3) {
-    // Copied from a chat or a mail, an address is often still plain text. It
-    // becomes a link here, on the way in, so the document shows what it means —
-    // and never inside a link that is already there.
-    if (!insideLink) {
-      appendLinkified(node.textContent ?? '', target);
-      return;
-    }
     target.appendChild(document.createTextNode(node.textContent ?? ''));
     return;
   }
@@ -174,7 +175,7 @@ function copyNodeInto(node: Node, target: Node, insideLink = false): void {
     }
     copy.setAttribute('href', href);
     // An anchor never nests another anchor, so its words are copied as they are.
-    copyInlineInto(element, copy, true);
+    copyInlineInto(element, copy);
     target.appendChild(copy);
     return;
   }
@@ -190,10 +191,16 @@ function copyNodeInto(node: Node, target: Node, insideLink = false): void {
   target.appendChild(copy);
 }
 
-/** The inline markup of one node, scrubbed — what a paragraph will store. */
+/**
+ * The inline markup of one node, scrubbed and with its addresses linked.
+ *
+ * To jest jedno z drzwi, przez które wklejony adres zmienia się w odnośnik: `li`,
+ * nagłówek i akapit idą do bazy dokładnie stąd.
+ */
 export function inlineMarkup(node: Node): string {
   const box = document.createElement('div');
   copyInlineInto(node, box);
+  linkifyElement(box);
   return box.innerHTML;
 }
 
@@ -220,11 +227,10 @@ export interface PastedBlock {
  * (see `files`), which is the only place a picture belongs in this document.
  *
  * An address becomes a link whichever shape the clipboard brought it in: wrapped
- * in `<p>`, wrapped in `<span>`, or as the bare text some browsers hand over for
- * an address copied out of the location bar. Every path out of here goes through
- * `appendLinkified` or `copyNodeInto`, so nobody has to guess which one ran — the
- * rows below are what the store sends to the server, and a row that skipped the
- * linkifier stays letters there forever.
+ * in `<p>`, wrapped in `<span>`, cut into several `<span>`y przez edytor, z którego
+ * je skopiowano, or as the bare text some browsers hand over for an address copied
+ * out of the location bar. Każdy wiersz, który stąd wychodzi, jest przeglądarką
+ * przejrzany przez `linkifyElement` — więc żaden nie musi zgadywać, którą drogą szedł.
  *
  * @param html what the clipboard carried (`text/html`), may be nothing at all
  */
@@ -242,19 +248,23 @@ export function pastedImages(files: ArrayLike<File> | null | undefined): File[] 
 }
 
 function walkPasted(node: Node, blocks: PastedBlock[]): void {
-  let inlineRun = '';
+  // Biegnący wiersz jest węzłem, nie stringiem: adres sklejony z kilku kawałków
+  // widać dopiero wtedy, kiedy wszystkie leżą obok siebie w jednym drzewie.
+  let run = document.createElement('div');
 
   const flush = () => {
-    if (inlineRun === '') return;
-    blocks.push({ html: inlineRun, style: 'p' });
-    inlineRun = '';
+    if (run.innerHTML !== '') {
+      linkifyElement(run);
+      blocks.push({ html: run.innerHTML, style: 'p' });
+    }
+    run = document.createElement('div');
   };
 
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === 3) {
       // Bare clipboard text — an address among these words is an address, even
       // when the sender wrapped nothing around it.
-      inlineRun += linkifiedMarkup(child.textContent ?? '');
+      run.appendChild(document.createTextNode(child.textContent ?? ''));
       continue;
     }
     if (child.nodeType !== 1) continue;
@@ -282,22 +292,19 @@ function walkPasted(node: Node, blocks: PastedBlock[]): void {
         continue;
       }
       flush();
-      const html = inlineMarkup(element);
-      blocks.push({ html, style: heading ?? 'p' });
+      blocks.push({ html: inlineMarkup(element), style: heading ?? 'p' });
       continue;
     }
 
     if (element.tagName === 'BR') {
       // A single break ends the line it sits on; two of them are a blank paragraph.
-      if (inlineRun !== '') flush();
+      if (run.innerHTML !== '') flush();
       else blocks.push({ html: '', style: 'p' });
       continue;
     }
 
     // Inline run: everything up to the next block makes one paragraph.
-    const box = document.createElement('div');
-    copyNodeInto(element, box);
-    inlineRun += box.innerHTML;
+    copyNodeInto(element, run);
   }
 
   flush();
@@ -317,6 +324,8 @@ function hasBlockChild(element: HTMLElement): boolean {
 
 const escapeText = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// --- adres w odnośnik --------------------------------------------------------
 
 /**
  * Text into the DOM, with addresses turned into anchors.
@@ -340,18 +349,6 @@ function appendLinkified(text: string, target: Node): void {
 }
 
 /**
- * Plain text as a string of markup, addresses included.
- *
- * Same door as `appendLinkified` — nodes built by the DOM, never parsed from a
- * string — so escaping (`&`, `<`) comes from the browser rather than from us.
- */
-function linkifiedMarkup(text: string): string {
-  const box = document.createElement('div');
-  appendLinkified(text, box);
-  return box.innerHTML;
-}
-
-/**
  * Addresses in a paragraph that already lies on the page become anchors in place.
  *
  * Wpisany palcami adres znaczy dokładnie tyle co wklejony: `https://` to u ludzi
@@ -361,8 +358,15 @@ function linkifiedMarkup(text: string): string {
  * nie zagnieżdża odnośnika), a pusty `https://` wciąż jest tylko pisaniem, nie
  * stroną — o tym rozstrzyga jedno miejsce, `shared/links.ts`.
  *
- * Wołający bierze na siebie chwilę, w której w akapicie nie ma kursora: `blur` i
- * malowanie wiersza, który przyszedł z serwera. W środku pisania nic tu nie robimy
+ * Dwa kroki, bo adres gubi się na dwa sposoby:
+ *
+ * 1. `linkifyRuns` — adres mieszczący się w jednym kawałku tekstu (to było tu
+ *    od początku).
+ * 2. `stitchRuns` — adres pocięty przez schowek na kilka kawałków; patrz komentarz
+ *    przy tej funkcji.
+ *
+ * Wołający bierze na siebie chwilę, w której w akapicie nie ma kursora: `blur`
+ * i malowanie wiersza, który przyszedł z serwera. W środku pisania nic tu nie robimy
  * — odnośnik wciśnięty między litery wyniósłby kursor znad zdania. Tego, co
  * człowiek właśnie zaznaczył, też nie ruszamy: kliknięcie w pasek formatowania
  * rozmywa akapit, ale zaznaczenie zostawia w nim, a podmieniony węzeł zabrałby je
@@ -372,7 +376,23 @@ function linkifiedMarkup(text: string): string {
  * @returns czy coś się zmieniło — akapit bez adresu zostaje nietknięty
  */
 export function linkifyElement(element: HTMLElement): boolean {
-  // Zebrane przed podmianą: TreeWalker w czasie zamiany węzłów gubi miejsce, w której stał.
+  const linked = linkifyRuns(element);
+
+  // Sklejenie jednego adresu kończy kawałek łańcucha, w którym mógł stać następny,
+  // więc powtarzamy, aż przestanie się sklejać. Każdy sukces zabiera jeden
+  // `https://` do środka odnośnika, więc pętla ma koniec.
+  let stitched = false;
+  while (stitchRuns(element)) stitched = true;
+
+  return linked || stitched;
+}
+
+/**
+ * Adresy siedzące w całości w jednym kawałku tekstu.
+ *
+ * Zebrane przed podmianą: TreeWalker w czasie zamiany węzłów gubi miejsce, w której stał.
+ */
+function linkifyRuns(element: HTMLElement): boolean {
   const plain: Text[] = [];
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
     acceptNode: (node: Node) =>
@@ -394,6 +414,151 @@ export function linkifyElement(element: HTMLElement): boolean {
 }
 
 /**
+ * Adres, który urwał się na końcu kawałka tekstu.
+ *
+ * Sam urwany adres (`https://a.`) i każdy początek schematu: schowek Worda, PDF-a
+ * czy edytora online łamie zdanie także w połowie słowa, więc `htt` + `ps://a.pl`
+ * to dla człowieka jeden adres, nie dwa kawałki.
+ */
+const CUT_ADDRESS = /(https?:\/\/\S*|https?:\/|https?:|https|http|htt|ht|h)$/i;
+
+/** Kawałek tekstu, w którym splitLinks widzi adres — `href` jest wtedy adresem. */
+const isLink = (part: Segment): part is Segment & { href: string } => part.href !== null;
+
+/** Kawałki, z których składa się podejrzany adres po sklejeniu. */
+interface Piece {
+  node: Text;
+  /** Where the candidate starts inside this node. */
+  from: number;
+  /** How many characters this node lends to the candidate. */
+  chars: number;
+}
+
+/**
+ * Adres pocięty przez schowek skleja się w jeden odnośnik.
+ *
+ * Word, PDF i edytory online oddają jedno zdanie pokawałkowane w `<span>`y:
+ * `https://` siedzi w jednym, `example.com` w następnym. Żaden z tych kawałków
+ * osobna nie jest adresem, więc krok pierwszy ich nie widzi — a bez tego wierszu
+ * w bazie zostają litery i tak samo litery widzi każde inne okno. Tu liczy się to,
+ * co kawałki mówią razem: kiedy tekst **kończy się** w środku adresu, a sąsiad
+ * niesie jego dalszą część, znaki po obu stronach granicy są jednym adresem.
+ *
+ * Sklejamy tylko wtedy, gdy lewa strona naprawdę urywa się w adresie. Akapit
+ * `idź do <b>https://a.pl</b>i wróć` ma adres cały w swoim węźle — krok pierwszy
+ * już go wziął, więc tu nic nie wchłoni następnego słowa.
+ *
+ * @returns czy sklejenie cokolwiek zmieniło (jedno na wywołanie)
+ */
+function stitchRuns(element: HTMLElement): boolean {
+  for (const chain of textChains(element)) {
+    if (chain.length < 2) continue;
+
+    for (let index = 0; index + 1 < chain.length; index += 1) {
+      const head = chain[index];
+      const cut = CUT_ADDRESS.exec(head.data);
+      if (cut === null) continue;
+
+      if (stitch(chain, index, cut.index, cut[0].length)) return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Bierze `headChars` znaków od `from` w `chain[index]` i tyle sąsiadów, ile mieści
+ * się przed pierwszą białą spacją, a z tego, co wyjdzie, robi jeden odnośnik.
+ */
+function stitch(chain: Text[], index: number, from: number, headChars: number): boolean {
+  const pieces: Piece[] = [{ node: chain[index], from, chars: headChars }];
+  let candidate = chain[index].data.slice(from, from + headChars);
+
+  for (const follower of chain.slice(index + 1)) {
+    const stop = follower.data.search(/\s/);
+    const chars = stop === -1 ? follower.data.length : stop;
+    if (chars === 0) break;
+
+    pieces.push({ node: follower, from: 0, chars });
+    candidate += follower.data.slice(0, chars);
+    if (stop !== -1) break;
+  }
+
+  const address = splitLinks(candidate).find(isLink);
+  if (address === undefined) return false;
+  // Adres ma zaczynać się dokładnie tam, gdzie urwał się lewy kawałek. `…h` +
+  // `https://a.pl` daje kandydata, w którym strona zaczyna się kawałek dalej —
+  // tam nic nie skleiliśmy, tylko złożyliśmy dwa zdania obok siebie.
+  if (!candidate.startsWith(address.text)) return false;
+  // Człowiek trzyma to w zaznaczeniu — odnośnik zabrałby mu adres spod paska.
+  if (pieces.some((piece) => isSelected(piece.node))) return false;
+
+  // Z kandydata bierzemy tyle, ile naprawdę jest adresem — kropka zdania zostaje
+  // tam, gdzie stała.
+  const moved: Text[] = [];
+  let needed = address.text.length;
+  for (const piece of pieces) {
+    if (needed <= 0) break;
+    const chars = Math.min(needed, piece.chars);
+    moved.push(cutOut(piece.node, piece.from, chars));
+    needed -= chars;
+  }
+
+  const link = document.createElement('a');
+  link.setAttribute('href', address.href);
+  chain[index].after(link);
+  for (const text of moved) link.appendChild(text);
+  for (const piece of pieces) if (piece.node.data === '') piece.node.remove();
+
+  return true;
+}
+
+/** Wycina `chars` znaków z `node` poczawszy od `from` i oddaje je jako własny węzeł. */
+function cutOut(node: Text, from: number, chars: number): Text {
+  const text = document.createTextNode(node.data.slice(from, from + chars));
+  node.deleteData(from, chars);
+  return text;
+}
+
+/**
+ * Kawałki tekstu idące jeden za drugim, pogrupowane w łańcuchy.
+ *
+ * Sąsiadami są te węzły, między którymi w zdaniu nie ma nic: ani znaku, ani `<br>`
+ * (to łamie wiersz, więc i zdanie), ani słowa zamkniętego w odnośniku — jego litery
+ * należą do swojego linku i sklejać ich z niczym nie wolno.
+ */
+function textChains(element: HTMLElement): Text[][] {
+  const chains: Text[][] = [];
+  let chain: Text[] = [];
+
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode: (node: Node) =>
+      node.nodeType === Node.ELEMENT_NODE && (node as HTMLElement).tagName === 'A'
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
+  });
+
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      if ((node as HTMLElement).tagName === 'BR') chain = [];
+      continue;
+    }
+
+    const text = node as Text;
+    if (text.data === '') continue;
+
+    if (chain.length === 0) {
+      chain = [text];
+      chains.push(chain);
+    } else {
+      chain.push(text);
+    }
+  }
+
+  return chains;
+}
+
+/**
  * Czy ten kawałek tekstu leży w czymś, co człowiek ma zaznaczone w tej chwili?
  *
  * Sama `focus` nic tu nie mówi — po kliknięciu w guzik paska to akapit nadal
@@ -410,10 +575,6 @@ function isSelected(text: Text): boolean {
   }
   return false;
 }
-
-/** …and the same for a string of HTML the paragraph is built from. */
-const anchorHtml = (label: string, href: string): string =>
-  `<a href="${escapeText(href)}">${escapeText(label)}</a>`;
 
 // --- kursor i dzielenie akapitu ----------------------------------------------
 
@@ -490,7 +651,9 @@ function caretAtEdge(element: HTMLElement, edge: 'start' | 'end'): boolean {
  *
  * The text is read by the browser's parser and rebuilt through the same allowlist
  * as everything else before it is put on the page — so a pasted `<img onerror=…>`
- * never reaches the DOM, where it would run immediately.
+ * never reaches the DOM, where it would run immediately. Its addresses are linked
+ * before the fragment touches the document, which is the last moment nobody is
+ * holding a caret inside it yet.
  */
 export function insertInlineHtml(html: string): boolean {
   const selection = typeof document.getSelection === 'function' ? document.getSelection() : null;
@@ -504,6 +667,7 @@ export function insertInlineHtml(html: string): boolean {
 
   const holder = document.createElement('div');
   copyInlineInto(parsed.body, holder);
+  linkifyElement(holder);
 
   const fragment = document.createDocumentFragment();
   while (holder.firstChild) fragment.appendChild(holder.firstChild);
@@ -529,6 +693,10 @@ export function insertInlineHtml(html: string): boolean {
  * żadna lista. Adres jest wyjątkiem, bo znaki same mówią, czym są: człowiek, który
  * wkleja `https://…`, wkleja odnośnik, nie litery.
  */
+/** …and the same for a string of HTML the paragraph is built from. */
+const anchorHtml = (label: string, href: string): string =>
+  `<a href="${escapeText(href)}">${escapeText(label)}</a>`;
+
 export function plainToHtml(text: string): string {
   return String(text ?? '')
     .split(/\r?\n/)

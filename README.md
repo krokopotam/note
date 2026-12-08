@@ -272,6 +272,8 @@ w tym samym oknie.
 **Adres w wiadomości jest linkiem** (`apps/chat/links.ts`) i otwiera się w **nowej karcie**
 (`target="_blank"`, `rel="noopener noreferrer"`), więc rozmowa zostaje tam, gdzie była. Działa `https://…`,
 `http://…` i gołe `www.…` (dostaje `https://`), a kropka na końcu zdania zostaje ze zdaniem, nie z adresem.
+Nawias, który adres niesie ze sobą (`…/wiki/Kot_(zwierze)`), zostaje w linku — ten sam przepis czyta
+dokument, więc odcięcie go dawałoby link pod adres, którego nie ma.
 
 **Rozmowa dokumentu zna swój dokument.** Grupa założona przez zaproszenie do Workspace dostaje w
 `Conversation.workspace_id` identyfikator tego dokumentu — i **tylko dla ludzi, którzy mogą go otworzyć**
@@ -379,7 +381,12 @@ Odnośnikiem jest i adres, który leży w bazie jako czysty tekst (pisany wcześ
 do nowego akapitu) — wiersz jest przerabiany przy malowaniu, więc widzi go każde okno, także to do czytania.
 Ta sama reguła co w czacie (`frontend/src/shared/links.ts`): `www.to.pl/x` jedzie jako
 `https://www.to.pl/x`, kropka zdania zostaje po adresem, w linku nie ma drugiego linku, `javascript:` nie
-jest linkiem, a pusty `https://` to jeszcze nie strona — tylko ktoś, kto dopiero pisze. **Adresu właśnie
+jest linkiem, a pusty `https://` to jeszcze nie strona — tylko ktoś, kto dopiero pisze.
+**Adres pocięty przez schowek skleja się w jeden link:** Word, PDF i edytory online oddają jedno zdanie
+pokawałkowane w `<span>`y (`htt` + `ps://a.pl`), a żaden taki kawałek osobna nie jest adresem — liczy się
+to, co kawałki mówią razem, więc nic nie zostaje literami w bazie. Sklejanie działa tylko tam, gdzie lewy
+kawałek **urywa się w środku adresu**: adres, który zmieścił się w swoim `<b>`, nie wchłania następnego
+słowa, a `https://` po którym idzie spacja nadal jest pisaniem, nie stroną. **Adresu właśnie
 zaznaczonego nie ma podmiany:** kliknięcie w guzik paska formatowania rozmywa akapit, ale zaznaczenie
 zostawia w nim, a podmieniony węzeł zabrałby oba — tak pogrubienie adresu nadal działa, a odnośnik siada
 przy następnym wyjściu z linii.

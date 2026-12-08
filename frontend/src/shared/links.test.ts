@@ -86,6 +86,25 @@ describe('splitLinks', () => {
     ]);
   });
 
+  it('keeps a bracket pair that the address carries with it', () => {
+    // Adres Wikipedii ma swoje nawiasy — obciecie tego jednego dawalo link, ktory
+    // prowadzi pod adres, ktory nie istnieje.
+    expect(texts('wejdź na https://pl.wikipedia.org/wiki/Kot_(zwierze)')).toEqual([
+      'wejdź na ',
+      'https://pl.wikipedia.org/wiki/Kot_(zwierze)',
+    ]);
+    expect(hrefs('https://a.pl/x_(1)/y')).toEqual(['https://a.pl/x_(1)/y']);
+  });
+
+  it('still closes the sentence around an address that has no bracket of its own', () => {
+    expect(texts('wejdź na https://a.pl/x)')).toEqual(['wejdź na ', 'https://a.pl/x', ')']);
+    expect(texts('(strona https://a.pl).')).toEqual(['(strona ', 'https://a.pl', ').']);
+  });
+
+  it('keeps its own bracket and leaves the bracket of the sentence outside', () => {
+    expect(texts('(patrz https://a.pl/x_(y))')).toEqual(['(patrz ', 'https://a.pl/x_(y)', ')']);
+  });
+
   it('puts nothing in front of a message that is only an address', () => {
     expect(splitLinks('https://example.pl')).toEqual([
       { text: 'https://example.pl', href: 'https://example.pl' },

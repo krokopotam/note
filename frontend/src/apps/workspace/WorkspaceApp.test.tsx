@@ -1249,6 +1249,47 @@ describe('wklejanie', () => {
     );
   });
 
+  it('links an address the clipboard delivered in pieces, not as letters', async () => {
+    // Word, PDF i edytory online oddaja jedno zdanie pokawałkowane w <span>y.
+    // Zaden kawałek osobna nie jest adresem — jeśli wtedy nic się nie skleja, do
+    // bazy jadą litery i tak samo litery widzi każde inne okno dokumentu.
+    const data: Record<string, string> = {
+      'text/html': '<span>https://</span><span>wincyj.pl/plan</span>',
+      'text/plain': 'https://wincyj.pl/plan',
+    };
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+    first.innerHTML = '';
+    caretInEmpty(first);
+
+    fireEvent.paste(first, { clipboardData: { getData: (kind: string) => data[kind] ?? '', files: [] } });
+
+    await waitFor(() => expect(first.querySelector('a')).not.toBeNull());
+    expect(first.querySelector('a')).toHaveAttribute('href', 'https://wincyj.pl/plan');
+    expect(first.textContent).toBe('https://wincyj.pl/plan');
+
+    // To samo leci na serwer — inne okno zobaczy ten sam odnośnik, nie litery.
+    expect(useWorkspace.getState().pending[1]).toContain('<a href="https://wincyj.pl/plan">');
+  });
+
+  it('keeps a bracket the address carries, so the link still leads somewhere', async () => {
+    const data: Record<string, string> = {
+      'text/html': 'https://pl.wikipedia.org/wiki/Kot_(zwierze)',
+      'text/plain': 'https://pl.wikipedia.org/wiki/Kot_(zwierze)',
+    };
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+    first.innerHTML = '';
+    caretInEmpty(first);
+
+    fireEvent.paste(first, { clipboardData: { getData: (kind: string) => data[kind] ?? '', files: [] } });
+
+    await waitFor(() => expect(first.querySelector('a')).not.toBeNull());
+    expect(first.querySelector('a')).toHaveAttribute('href', 'https://pl.wikipedia.org/wiki/Kot_(zwierze)');
+  });
+
   it('grows a row under a filled last one without taking the caret out of the sentence', async () => {
     api.addBlock.mockResolvedValue(block(3, { html: '', position: 3 }));
     const data: Record<string, string> = { 'text/html': 'https://wincyj.pl/plan', 'text/plain': 'https://wincyj.pl/plan' };
