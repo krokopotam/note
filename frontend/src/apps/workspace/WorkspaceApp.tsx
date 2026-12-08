@@ -726,6 +726,18 @@ function BlockRow({
   const wasEditing = useRef(false);
 
   /**
+   * To, co w akapicie lezy w tej chwili — nie to, co ostatnio pojechalo na serwer.
+   *
+   * `editBlock` pisze do `pending`, a `blocks` czekaja na odpowiedz, wiec sam
+   * `block.html` zmieniłby się z opóźnieniem i ramka pola do pisania
+   * zostawałaby wokół już napisanego zdania. Po zapisie `pending` jest
+   * czyszczony w tym samym `set`, które wkłada odpowiedź serwera — więc
+   * ponizszy wybór nigdy nie ma dziury miedzy jednym a drugim.
+   */
+  const unsaved = useWorkspace((state) => state.pending[block.id]);
+  const written = unsaved ?? block.html;
+
+  /**
    * A click on an address opens it — unless the person is editing this very
    * paragraph, where the same click has to move the caret.
    *
@@ -807,7 +819,7 @@ function BlockRow({
         aria-label={`Akapit ${block.id}`}
         data-block-id={block.id}
         data-testid={`block-${block.id}`}
-        data-empty={isEmptyHtml(block.html) ? 'true' : 'false'}
+        data-empty={isEmptyHtml(written) ? 'true' : 'false'}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
         onDrop={onDrop}

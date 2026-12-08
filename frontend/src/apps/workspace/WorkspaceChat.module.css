@@ -60,6 +60,30 @@
   overflow-wrap: break-word;
 }
 
+/* Adres w wiadomości jest linkiem tak samo jak w oknie czatu i w dokumencie —
+   ten sam znak, `--link` w `styles/global.css`. Wcześniej panel dokumentu
+   drukował litery: w oknie czatu w adres dało się kliknąć, a w tym samym
+   zdaniu pokazanym obok dokumentu — już nie. */
+.link {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* Własna wiadomość leży na niebieskim dymku — tam ten sam granat byłby do niczego. */
+.mine .link {
+  color: var(--link-on);
+}
+
+.link:hover,
+.link:focus-visible {
+  color: var(--link-on);
+  background: rgba(124, 192, 255, 0.16);
+  border-radius: 3px;
+}
+
 .picture {
   display: block;
   margin-top: 6px;

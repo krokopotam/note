@@ -269,11 +269,14 @@ zmniejsza, miniatura jest przygaszona z napisem „zmniejszam…”, a wysyłka 
 wcisnąć na drut pięciu megabajtów, będąc szybszym od zmniejszania. Kliknięcie zdjęcia powiększa je
 w tym samym oknie.
 
-**Adres w wiadomości jest linkiem** (`apps/chat/links.ts`) i otwiera się w **nowej karcie**
+**Adres w wiadomości jest linkiem** (`shared/links.ts`) i otwiera się w **nowej karcie**
 (`target="_blank"`, `rel="noopener noreferrer"`), więc rozmowa zostaje tam, gdzie była. Działa `https://…`,
 `http://…` i gołe `www.…` (dostaje `https://`), a kropka na końcu zdania zostaje ze zdaniem, nie z adresem.
 Nawias, który adres niesie ze sobą (`…/wiki/Kot_(zwierze)`), zostaje w linku — ten sam przepis czyta
 dokument, więc odcięcie go dawałoby link pod adres, którego nie ma.
+Rysuje go jeden komponent (`frontend/src/shared/MessageLinks.tsx`) dla **obu** okien: okna Czatów
+i panelu czatu wywiniętego przy dokumencie. Wcześniej panel dokumentu drukował litery —
+w oknie czatu w adres dało się kliknąć, a w tym samym zdaniu obok dokumentu już nie.
 
 **Rozmowa dokumentu zna swój dokument.** Grupa założona przez zaproszenie do Workspace dostaje w
 `Conversation.workspace_id` identyfikator tego dokumentu — i **tylko dla ludzi, którzy mogą go otworzyć**
@@ -392,6 +395,13 @@ zostawia w nim, a podmieniony węzeł zabrałby oba — tak pogrubienie adresu n
 przy następnym wyjściu z linii.
 Klik w link otwiera adres w **nowej karcie** (`noopener,noreferrer`), ale **nie wtedy, kiedy kursor stoi w
 tym akapicie** — tam klik ma przesunąć kursor, nie wynosić na zewnątrz. Ctrl/Cmd otwiera zawsze.
+
+**Pusty wiersz jest okienkiem do pisania.** Akapit, w który można pisać a który nic
+jeszcze nie niesie, dostaje ramkę, zaokrąglenie i ciemne tło — taką samą twarz jak
+komposek czatu — z podpowiedzią `Pisz…` w środku; kursor w środku ożywia ramkę.
+Ramka znika z pierwszym znakiem, nie z chwilą, w której zapis dojrzał do wysyłki
+(`data-empty` liczy się od tego, co w akapicie leży teraz). Dokument oddany do czytania pola
+nie dostaje, bo nie ma w czym pisać.
 
 **Każdy wpis widać jako wpis.** Akapit dokumentu dostaje `›` przy lewym marginesie i włoską kreskę
 nad sobą — dwa wklejone pod sobą zdania nie udają już jednego tekstu (znak siedzi na otoczce wiersza,

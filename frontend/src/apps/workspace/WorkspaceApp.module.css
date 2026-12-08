@@ -566,12 +566,42 @@
   border-radius: 3px;
 }
 
-/* Miejsce po pustym akapicie widać dopiero wtedy, gdy siedzi w nim kursor —
-   inaczej dokument sprawiałby wrażenie listy samych podpowiedzi. */
-.block:focus:empty::before,
-.block:focus[data-empty='true']::before {
+/*
+ * Pusty akapit, w który można pisać, jest polem do pisania — i tak ma wyglądać,
+ * nie dopiero wtedy, gdy kursor już w nim siedzi. Twarz jest wzięta z composerka
+ * czatu (`.pill` w `ChatApp.module.css`): ramka, zaokrąglenie, ciemne tło, a kiedy
+ * kursor wchodzi — jaśniejsza ramka. Dokument oddany do czytania pola nie dostaje,
+ * bo nie ma w czym pisać; `data-empty` liczy się od niedawna od tego, co w akapicie
+ * leży *teraz* (patrz `written` w `BlockRow`), więc ramka znika z pierwszym znakiem,
+ * a nie z chwilą, w której zapis dojrzał do wysłania.
+ */
+.block[data-empty='true'][contenteditable='true'] {
+  min-height: 38px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: #0d1420;
+}
+
+.block[data-empty='true'][contenteditable='true']:focus {
+  border-color: rgba(88, 148, 246, 0.6);
+  background: #0d1420;
+  box-shadow: none;
+}
+
+/* Podpowiedź jest częścią ramki, więc widać ją od razu — po to jest. */
+.block[data-empty='true'][contenteditable='true']::before {
   content: 'Pisz…';
   color: #6d7f9c;
+}
+
+.block[data-empty='true'][contenteditable='true']:focus::before {
+  color: #8fa8cc;
+}
+
+/* Znak wpisu mówi, gdzie zaczyna się wpis; puste pole wpisem jeszcze nie jest. */
+.blockRow:has(.block[data-empty='true'][contenteditable='true'])::before {
+  content: none;
 }
 
 .plain {

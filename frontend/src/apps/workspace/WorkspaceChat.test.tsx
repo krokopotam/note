@@ -70,6 +70,71 @@ afterEach(() => {
   clearViewportStub();
 });
 
+/*
+ * Ten panel drukowal wiadomosci jako czyste litery: w oknie Czatomow w adres
+ * dao sie klikna, a w tym samym zdaniu pokazanym obok dokumentu — nie.
+ */
+describe('adres w rozmowie dokumentu', () => {
+  it('makes a link out of an address in a message and opens it in a new tab', async () => {
+    api.messages.mockResolvedValue({
+      items: [message(1, { body: 'sprawdz https://wincyj.pl/plan wieczorem' })],
+      watermark: 'W1',
+    });
+
+    render(<WorkspaceChat conversationId={77} />);
+
+    const link = await screen.findByRole('link', { name: 'https://wincyj.pl/plan' });
+    expect(link).toHaveAttribute('href', 'https://wincyj.pl/plan');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    // Zdanie zostaje w calosci — link jest tylko jego kawalkiem.
+    expect(link.parentElement?.textContent).toBe('sprawdz https://wincyj.pl/plan wieczorem');
+  });
+
+  it('gives a bare www. an address to travel on, keeping the letters', async () => {
+    api.messages.mockResolvedValue({ items: [message(1, { body: 'strona www.to.pl/x' })], watermark: 'W1' });
+
+    render(<WorkspaceChat conversationId={77} />);
+
+    const link = await screen.findByRole('link', { name: 'www.to.pl/x' });
+    expect(link).toHaveAttribute('href', 'https://www.to.pl/x');
+  });
+
+  it('links an address in a person’s own line as well', async () => {
+    api.messages.mockResolvedValue({
+      items: [message(1, { from_me: true, body: 'wrzucilem http://192.168.0.1:8080/x' })],
+      watermark: 'W1',
+    });
+
+    render(<WorkspaceChat conversationId={77} />);
+
+    expect(await screen.findByRole('link', { name: 'http://192.168.0.1:8080/x' })).toBeInTheDocument();
+  });
+
+  it('keeps a bracket the address carries with it', async () => {
+    api.messages.mockResolvedValue({
+      items: [message(1, { body: 'https://pl.wikipedia.org/wiki/Kot_(zwierze)' })],
+      watermark: 'W1',
+    });
+
+    render(<WorkspaceChat conversationId={77} />);
+
+    expect(await screen.findByRole('link', { name: 'https://pl.wikipedia.org/wiki/Kot_(zwierze)' })).toHaveAttribute(
+      'href',
+      'https://pl.wikipedia.org/wiki/Kot_(zwierze)',
+    );
+  });
+
+  it('leaves a plain sentence alone', async () => {
+    api.messages.mockResolvedValue({ items: [message(1, { body: 'dopisze naglowek' })], watermark: 'W1' });
+
+    render(<WorkspaceChat conversationId={77} />);
+
+    await screen.findByText('dopisze naglowek');
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});
+
 describe('czytanie rozmowy dokumentu', () => {
   it('shows what the people wrote', async () => {
     api.messages.mockResolvedValue({

@@ -273,6 +273,48 @@ describe('okno dokumentu', () => {
   });
 });
 
+/*
+ * Pusty wiersz dokumentu jest polem do pisania i ma byc widac ktorym: ramke
+ * dostaje z CSS (`data-empty` + `contenteditable`), wiec test pilnuje, ze ten
+ * opis naprawde oddaje to, co w akapicie lezy — rowniez w srodku pisania.
+ */
+describe('puste pole do pisania', () => {
+  it('marks an empty writable paragraph as the field it is', async () => {
+    api.doc.mockResolvedValue(doc({ blocks: [block(1, { html: '' })] }));
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+
+    expect(first).toHaveAttribute('data-empty', 'true');
+    expect(first).toHaveAttribute('contenteditable', 'true');
+  });
+
+  it('stops marking the field the moment the first letter arrives, before any save', async () => {
+    api.doc.mockResolvedValue(doc({ blocks: [block(1, { html: '' })] }));
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+    first.innerHTML = 'slowo';
+    fireEvent.input(first);
+
+    // Bez tego ramka zostawalaby wokol juz napisanego zdania — `editBlock` pisze
+    // do `pending`, a `block.html` czeka na odpowiedz serwera.
+    await waitFor(() => expect(first).toHaveAttribute('data-empty', 'false'));
+  });
+
+  it('does not offer a field in a document that is only to read', async () => {
+    api.doc.mockResolvedValue(
+      doc({ workspace: workspace({ role: 'read' }), blocks: [block(1, { html: '' })] }),
+    );
+    renderWindow();
+
+    const first = await screen.findByTestId('block-1');
+
+    // Ramka w arkuszu wisi na `contenteditable='true'` — tu jej nie ma.
+    expect(first).toHaveAttribute('contenteditable', 'false');
+  });
+});
+
 describe('pasek narzędzi', () => {
   it('bolds the marked words and owes the change to the server', async () => {
     const exec = stubExecCommand();

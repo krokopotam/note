@@ -5,6 +5,7 @@ import { CHAT_POLL_MS, MESSAGE_MAX_LENGTH, PICTURE_PICK_MAX_MB } from '@note/sha
 import { attachmentUrl, chatApi } from '../chat/chatApi';
 import { formatKilo, shrinkPicture } from '../../shared/pictures';
 import { formatStamp } from '../../shared/format';
+import { MessageLinks } from '../../shared/MessageLinks';
 import { usePhone } from '../../shell/viewport';
 import styles from './WorkspaceChat.module.css';
 import type { Message } from '../../api/types';
@@ -147,7 +148,9 @@ export function WorkspaceChat({
             <p key={message.id} className={message.from_me ? `${styles.message} ${styles.mine}` : styles.message}>
               <b>{message.author_name}</b>
               <span className={styles.stamp}>{formatStamp(message.created_at)}</span>
-              <span className={styles.body}>{message.body}</span>
+              <span className={styles.body}>
+                <MessageLinks body={message.body} className={styles.link} />
+              </span>
               {message.attachments.map((attachment) => (
                 <img
                   key={attachment.id}

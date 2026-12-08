@@ -12,7 +12,7 @@ import { openApp } from '../../shell/openApp';
 import { RowMenu } from '../../shared/RowMenu';
 import { attachmentUrl } from './chatApi';
 import { EmojiPicker } from './EmojiPicker';
-import { splitLinks } from '../../shared/links';
+import { MessageLinks } from '../../shared/MessageLinks';
 import { formatKilo, shrinkPicture, shouldShrink } from '../../shared/pictures';
 import { useChat } from './chatStore';
 import { insertAtCaret } from './emoji';
@@ -580,7 +580,7 @@ function MessageRow({
         ) : message.body === '' ? null : (
           <p className={styles.bubble} title={formatStamp(message.created_at)}>
             {grouped && <span className={styles.srOnly}>{message.author_name}</span>}
-            <MessageText body={message.body} />
+            <MessageLinks body={message.body} className={styles.link} />
           </p>
         )}
       </div>
@@ -604,35 +604,6 @@ function MessageRow({
         </span>
       )}
     </article>
-  );
-}
-
-/**
- * The words of a message, with every address in them clickable.
- *
- * A link opens a new browser tab: the desktop pretends to be a machine on a desk,
- * and a person who taps an address expects the browser to open it somewhere else,
- * not to lose the conversation they were reading.
- */
-function MessageText({ body }: { body: string }) {
-  return (
-    <>
-      {splitLinks(body).map((segment, index) =>
-        segment.href === null ? (
-          <span key={`text-${index}`}>{segment.text}</span>
-        ) : (
-          <a
-            key={`link-${index}`}
-            className={styles.link}
-            href={segment.href}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {segment.text}
-          </a>
-        ),
-      )}
-    </>
   );
 }
 
