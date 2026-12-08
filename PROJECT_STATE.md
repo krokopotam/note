@@ -801,6 +801,14 @@ payload bez dokumentu nie prosi o żaden). Wszystkie zgaśnięte mutacjami.
   w zdaniu, `https://…` jest literami (odnośnik wciśnięty między nie wyniósłby kursor znad pisanego), więc
   klik w adres w akapicie, który właśnie piszemy, nadal tylko przesuwa kursor (Ctrl/Cmd otwiera). Tak samo
   adres trzymany w zaznaczeniu — inaczej pasek formatowania nie miałby na czym działać.
+- Workspace: adres pocięty przez schowek skleja się w odnośnik tylko wtedy, gdy lewy kawałek
+  **urywa się w środku adresu** (`https://` | `example.com`, `htt` | `ps://a.pl`). Kiedy lewy kawałek
+  mieści adres w całości (`<b>https://a.pl</b>` + `x=1`), link kończy się na granicy znacznika, a
+  `x=1` zostaje tekstem — świadomie: reguła, która sklejała każde sąsiedztwo adresu, włożyłaby do linku
+  następne słowo (`…</b>i wróć`).
+- Workspace: adres schowany przez nadawcę we własnym `<a href="mailto:…">` zachowuje cel nadawcy.
+  Litery mówią `https://…`, ale klik idzie tam, dokąd prowadzi cudzny link — nie poprawiamy tego po
+  cichu, bo nadawca powiedział wyraźnie, dokąd te słowa mają prowadzić.
 - Workspace: **jednostką współdzielenia jest akapit**, nie znak. Dwie osoby w tym samym akapicie
   w tej samej sekundzie → wygrywa ostatni zapis (brak OT/CRDT — świadomie, patrz decyzja niżej).
   Nie ma kursorów innych osób, historii wersji, eksportu do PDF-a ani przeciągania akapitów;
@@ -1457,3 +1465,74 @@ więc `blur` (który następuje, gdy kursor przeskakuje do nowego wiersza) oddaj
 `PATCH {id:45, html:"alfa beta gamma"}` — wiersz 0 zostaje z „alfa beta gamma", a pod nim „ gamma".
 Enter wciśnięty na końcu akapitu nic nie psuje (`before` = cały wiersz), dlatego nikt tego nie widział przy
 adresach. Naprawa jest z tej samej okolicy co ta zmiana, ale to osobna robota — patrz „Znane ograniczenia".
+
+## Decyzje (workspace: kazdy wklejony adres jest linkiem)
+
+Zgloszenie: „w aplikacji workspace niech wszystkie wklejone teksty zaczynajace sie od
+http:// lub https:// beda traktowane jako linki, bo cos nie zawsze to chyba lapie”.
+Regula adresow (`shared/links.ts`) byla od poczatku jedna i sluszna — gubily ja dwie
+**sciezki**, ktore jej nie widzialy:
+
+- **Regula patrzyla na jeden wezel tekstu naraz.** Word, PDF i edytory online oddaja
+  jedno zdanie pokawałkowane w `<span>`y: `https://` siedzi w jednym, `example.com`
+  w nastepnym. Zaden z nich osobna nie jest adresem, wiec `splitLinks` nie widzial
+  adresu zadny i do bazy jechaly litery — a wiec same litery widzialo kazde inne okno
+  dokumentu, takze to do czytania. To jest wlasnie to „nie zawsze”.
+- **Ogon zdania odcinal nawias, ktory adres niesie ze soba.** Ostatnia klamra byla
+  strzyzona zawsze, wiec `https://pl.wikipedia.org/wiki/Kot_(zwierze)` dawalo
+  odnośnik pod `…/Kot_(zwierze` — adres, ktorego nie ma. Odnośnik byl, wiec testy
+  „czy jest link” nie krzyczaly; psulo sie dopiero klikniecie.
+
+Ustalenia:
+
+- **Sklejanie nie zmienia zdania.** Lewy kawalek musi **urwac sie w srodku adresu**
+  (`https://` | reszta), a nawet w polowie samego schematu (`htt` | `ps://a.pl`).
+  Adres, ktory zmiescil sie w swoim `<b>`, jest robota pierwszego kroku i nie wolno
+  mu wchlonac nastepnego slowa — stad straznik: nadaje sie do sklejenia tylko kawalek
+  konczacy sie na `CUT_ADDRESS` (`h`, `ht`, …, `https://…` bez bialej spacji).
+- **Kandydat musi byc adresem od pierwszej znaki.** `…h` + `https://a.pl` laczy sie w
+  zdanie, nie w adres — jesli splitLinks widzi strone dopiero kawalek dalej, nic nie
+  ruszamy.
+- **Rozstrzyga jak dotad jedno miejsce.** Nawias zostaje w adresie, jezeli tekst przed
+  nim nadal trzyma otwarta klamre; klamra, ktorej nikt nie otworzyl, konczy zdanie.
+  Ten sam przepis czyta czat, wiec `…(x)` w wiadomosci dostaje to samo co w akapicie.
+- **Jedne drzwi dla linkowania.** `copyNodeInto` przeklada juz tylko litery;
+  `linkifyElement` przechodzi po **zbudowanym** akapicie — wklejony wiersz
+  (`walkPasted` trzyma biegnacy wiersz jako wezel, nie string), `inlineMarkup`
+  (punkt listy, naglowek, cyt), `insertInlineHtml` (przed wlozeniem do dokumentu) oraz
+  `blur` i malowanie wiersza z bazy. Zaden wiersz nie musi zgadywac, która droga szedł.
+- **Nie ruszamy tego, co czytnik trzyma.** Sklejanie przerywa `<br>` (lamie wiersz,
+  wiec i zdanie), slowo w cudzym `<a>` (odnośnik nie zagnieźdża odnośnika) i kawalek
+  objety otwartym zaznaczeniem (`Range.intersectsNode`) — inaczej pasek formatowania
+  nie miałby na czym działać.
+
+Testy (15 nowych, frontend 1110 → 1125): sklejanie w `pastedBlocks` (po schemacie, w polowie
+schematu, z kropka zdania, punkt listy), brak sklejenia przez `<br>`, przez `<a>` i przy
+spacji po schemacie, akapit na stronie + idempotentnosc, straznik zaznaczenia; nawiasy w
+`links.test.ts`; dwa wklejenia w oknie dokumentu (`WorkspaceApp.test.tsx`) — na ekranie `<a>`,
+w `pending` (czyli w tym, co jedzie na serwer) tez `<a>`. Mutacja: wyjęcie sklejenia
+zabija 6 testów, wyjęcie zasady nawiasów — 3.
+
+## Wdrożone 2026-12-08, jedenasty raz: kazdy wklejony adres jest linkiem (`5bb1ff0`)
+
+**Wylacznie `frontend/**`** (plus README i ten plik), zero migracji, zero zmian w API — filtr
+`workspaceHtml.js` przepuszcza `a[href]` od dawna, wiec kopia bazy nie byla potrzebna.
+Bramka `./deploy/push.sh`: testy (296 backend + 1125 frontend), `tsc --noEmit`, `vite build`,
+`rsync`, etap 1 instalacji; `install.sh` staje na sprawdzaniu portu 8120 i o to chodzi →
+`sudo systemctl restart note.wincyj.pl` → `active`.
+
+Produkcyjny `index.html` podaje `assets/index-BdYGV65o.js` (ten sam hash lokalnie i przez
+`curl`) + `assets/index-DGDmNofQ.css` bez zmian — arkusz został nietknięty, bo nic tu nie
+dotyczy stylu. Po restarcie: `/api/health` → `{"status":"ok"}`, `/api/workspaces` bez
+ciasteczka → 401.
+
+Dowod, ze w serwowanym JS jest nowy kod (obie naprawy, nie tylko jedna):
+`htt|ht|h)` — wzorzec urwanego adresu — wystepuje w `index-BdYGV65o.js` **jedno** miejsce,
+i **jedno** miejsce wystepuje strzyzenie ogona ze straznikiem nawiasow
+(`e[r-1]===")" && count(o,"(") > count(o,")")`).
+
+Czego **nie** sprawdzalem tym razem: nie robilem proby w headless Chromium na produkcji
+(poprzednie wdrozenia robily to na koncie tymczasowym). Weryfikacja konczy sie na testach
+(jsdom, w tym wklejenie przez prawdziwy komponent okna) i na powyzszych markerach w
+serwowanym pliku. Jesli cos jeszcze ucieka w prawdziwej przegladarce, to z tej samej
+okolicy co „Znane ograniczenia” wyzej.
