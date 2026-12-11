@@ -2159,26 +2159,7 @@
           continue;
         }
 
-        // Staczanie — tylko głazy, i tylko w dół skarpy (klasyczne BD).
-        if (it.k === 'rock') {
-          const kolejnosc = it.d !== 0 ? [it.d, -it.d] : [-1, 1];
-          for (const d of kolejnosc) {
-            const nx = x + d;
-            if (nx < 0 || nx >= COLS) continue;
-            if (
-              terrain[y][nx] === T.AIR &&
-              !items[y][nx] &&
-              !iete.has(klucz(nx, y)) &&
-              y + 1 < ROWS &&
-              terrain[y + 1][nx] === T.AIR
-            ) {
-              ruchy.push({ fx: x, fy: y, tx: nx, ty: y, it, d });
-             iete.add(klucz(nx, y));
-              it.d = d;
-              break;
-            }
-          }
-        }
+        // Głazy nie tocą się w boki — spadają wyłącznie w dół i na tym kończą ruch.
       }
     }
 
