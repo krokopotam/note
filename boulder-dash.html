@@ -199,12 +199,12 @@
     { name: 'Kopalnia', required: 6, time: 150, grid: [
       '################',
       '#..............#',
-      '#P  ED R  D E  #',
+      '#P   D R  D E  #',
       '#.. .... ... ..#',
       '#.. .... ... ..#',
       '#.. .... ... ..#',
       '#.. .... ... ..#',
-      '# D   D  E D R #',
+      '# DE  D  E D R #',
       '#.. .... ... ..#',
       '#.. .... ... ..#',
       '#.. .... ... ..#',
@@ -232,14 +232,14 @@
       '################'  ] },
     { name: 'Piętro w górę', required: 8, time: 150, grid: [
       '################',
-      '#P   D   D    X#',
+      '#P  ED   D    X#',
       '#              #',
       '#  DR ED   D   #',
       '#............ .#',
       '#............ .#',
       '#............ .#',
       '#............ .#',
-      '#   D   DRE D  #',
+      '#   D   DR  D  #',
       '#. ............#',
       '#. ............#',
       '#. ............#',
@@ -300,14 +300,14 @@
       '################'  ] },
     { name: 'Serce ciemności', required: 14, time: 180, grid: [
       '################',
-      '#P             #',
+      '#P     E     E #',
       '# D....D.....D #',
-      '# .....E...... #',
+      '# ..... ...... #',
       '# ..... ...... #',
       '# ...## ###... #',
       '# ...#DDDD#... #',
       '# E R#DDDD#R E #',
-      '# ...#DDED#... #',
+      '# ...#DD D#... #',
       '# ...#DDDD#... #',
       '# ...######... #',
       '# ..... ...... #',
@@ -483,7 +483,7 @@
         else if (c === 'R') { t = T.AIR; it = { k: 'rock', d: 0 }; }
         else if (c === 'D') { t = T.AIR; it = { k: 'dia' }; }
         else if (c === 'P') { t = T.AIR; spawn = { x, y }; }
-        else if (c === 'E') { t = T.AIR; enemies.push({ x, y, alive: true, phase: Math.floor(Math.random() * ENEMY_EVERY), anim: Math.random() * 100 }); }
+        else if (c === 'E') { t = T.AIR; enemies.push({ x, y, prevX: x, prevY: y, alive: true, phase: Math.floor(Math.random() * ENEMY_EVERY), anim: Math.random() * 100 }); }
         else if (c === 'X') t = T.EXIT;
         terrain[y][x] = t;
         items[y][x] = it;
@@ -629,6 +629,17 @@
   //  Przeciwnicy
   // =====================================================================
 
+  // Ile otwartych wyjść ma pole (tunel, bez głazu/diamentu) — używane, żeby unikać martwych zaułków.
+  function sciezki(x, y) {
+    let n = 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
+      if (terrain[ny][nx] === T.AIR && !items[ny][nx]) n++;
+    }
+    return n;
+  }
+
   function przeciwnikKrok(e) {
     const opcje = [];
     const kierunki = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -647,6 +658,13 @@
     }
     if (opcje.length === 0) return;
 
+    // Biegną ciągle do przodu — nie zawracają w pole, z którego właśnie przyszły.
+    let kandydaci = opcje.filter((o) => !(o.nx === e.prevX && o.ny === e.prevY));
+    if (kandydaci.length === 0) kandydaci = opcje;       // martwy koniec — jedyna opcja to zawrót
+    // Nie wchodzą w martwe zaułki — wolą krążyć po pętli tuneli niż odbijać się w slepy koniec.
+    const zyczenia = kandydaci.filter((o) => sciezki(o.nx, o.ny) >= 2);
+    if (zyczenia.length) kandydaci = zyczenia;
+
     // Potwory biegają blisko diamentów: celem jest najbliższy diament w tunelach.
     let cel = null;
     let najblizej = Infinity;
@@ -662,16 +680,18 @@
 
     let wybor;
     if (cel) {
-      opcje.sort((a, b) =>
+      kandydaci.sort((a, b) =>
         (Math.abs(a.nx - cel.x) + Math.abs(a.ny - cel.y)) -
         (Math.abs(b.nx - cel.x) + Math.abs(b.ny - cel.y)));
-      // Zwykle płynie w stronę diamentu; od czasu do czasu pobłądzi,
-      // żeby wpadnąć też do nowo wydkanych tuneli.
-      wybor = Math.random() < 0.8 ? opcje[0] : opcje[Math.floor(Math.random() * opcje.length)];
+      // Głównie w stronę diamentu; na rozgałęzieniach czasem skręcają,
+      // żeby ciągle krążyć po tunelach zamiast marudzić w miejscu.
+      wybor = Math.random() < 0.85 ? kandydaci[0] : kandydaci[Math.floor(Math.random() * kandydaci.length)];
     } else {
-      wybor = opcje[Math.floor(Math.random() * opcje.length)];
+      wybor = kandydaci[Math.floor(Math.random() * kandydaci.length)];
     }
 
+    e.prevX = e.x;
+    e.prevY = e.y;
     e.x = wybor.nx;
     e.y = wybor.ny;
     e.anim++;
