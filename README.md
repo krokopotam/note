@@ -498,8 +498,9 @@ frontend/src/apps/games/<gra>/
   więc rekord stołu przeżywa w `localStorage`.
 - **Boulder Dash znowu jest plikiem, okno znowu ramką.** `boulder-dash.html` (50 kB, zero
   zależności) to jaskinia 16 × 16 w stylu klasycznego Boulder Dash: głazy spadają, gdy pod nimi
-  pusto, i staczają się w dół skarpy, diamenty spadają tylko w pionie, a przeciwnicy tunelują przez
-  ziemię w stronę gracza. Osiem poziomów, limit diamentów otwierający wyjście, licznik czasu i żyć;
+  pusto, i staczają się w dół skarpy, diamenty spadają tylko w pionie. Potwory biegają wyłącznie po
+  pustych tunelach, pilnując diamentów — świeżo wykopane korytarze też robią się dla nich drodze.
+  Osiem poziomów, limit diamentów otwierający wyjście, licznik czasu i żyć;
   grafika i dźwięk rodzą się na canvasie i z oscylatorów, a sterowanie ma krzyżyk dotykowy oraz
   strzałki / WASD. Ten sam schemat co Graveyard: `srcDoc`, rekord i wyciszenie w `localStorage`.
 - **Stół wygląda jak grafik, nie jak diagram.** Szare korytarze po bokach, czerwone koło zębate
