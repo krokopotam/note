@@ -181,140 +181,140 @@
   const LEVELS = [
     { name: 'Pierwsze kroki', required: 4, time: 150, grid: [
       '################',
-      '#P............X#',
-      '#.D...RR.R...D.#',
-      '#..............#',
-      '#.....####.....#',
-      '#.....####.....#',
-      '#...D..........#',
-      '#..........E...#',
-      '#.......D......#',
-      '#..............#',
-      '#...E..........#',
-      '#..............#',
-      '#.D..........D.#',
-      '#..............#',
-      '#..............#',
-      '################' ] },
+      '#P  D E R D    #',
+      '# ..... ...... #',
+      '# ..... ...... #',
+      '# .....D...... #',
+      '#D..... ......D#',
+      '# ..... ...... #',
+      '#           E  #',
+      '#R..... ......R#',
+      '# ..... ...... #',
+      '#D..... ......D#',
+      '# .....D...... #',
+      '# ..... ...... #',
+      '# ..... ...... #',
+      '#  E  D R D E X#',
+      '################'  ] },
     { name: 'Kopalnia', required: 6, time: 150, grid: [
       '################',
-      '#P.............#',
-      '#..R...R...R.E.#',
       '#..............#',
-      '#..R...R.......#',
+      '#P  ED R  D E  #',
+      '#.. .... ... ..#',
+      '#.. .... ... ..#',
+      '#.. .... ... ..#',
+      '#.. .... ... ..#',
+      '# D   D  E D R #',
+      '#.. .... ... ..#',
+      '#.. .... ... ..#',
+      '#.. .... ... ..#',
+      '#.. .... ... ..#',
+      '# R D E  D   DX#',
       '#..............#',
-      '#..D.......D...#',
-      '#....D...D.....#',
       '#..............#',
-      '#......D.......#',
-      '#..............#',
-      '#..............#',
-      '#............D.#',
-      '#.E.....E.....X#',
-      '#..............#',
-      '################' ] },
+      '################'  ] },
     { name: 'Zamknięta komora', required: 8, time: 160, grid: [
       '################',
-      '#P.............#',
-      '#.D.....D......#',
-      '#....D.......E.#',
-      '#...R....R.....#',
-      '#..............#',
-      '#..D...D.......#',
-      '#.......D......#',
-      '#...R....R.....#',
-      '#.D...D........#',
-      '#.........######',
-      '#......R..#...##',
-      '#..E........X.##',
-      '#...D...E.#...##',
-      '#.........######',
-      '################' ] },
+      '#P  D E D      #',
+      '# ........ ....#',
+      '# ........ ....#',
+      '#D........ ....#',
+      '# ........E....#',
+      '# ........ ....#',
+      '#R........ ....#',
+      '#E R D  D  ... #',
+      '# ............ #',
+      '# .........#####',
+      '#D.........#  R#',
+      '# .......... X##',
+      '# .........#####',
+      '#   E   D   D  #',
+      '################'  ] },
     { name: 'Piętro w górę', required: 8, time: 150, grid: [
       '################',
-      '#P............X#',
-      '#....R...R.....#',
-      '#..D......D....#',
+      '#P   D   D    X#',
+      '#              #',
+      '#  DR ED   D   #',
+      '#............ .#',
+      '#............ .#',
+      '#............ .#',
+      '#............ .#',
+      '#   D   DRE D  #',
+      '#. ............#',
+      '#. ............#',
+      '#. ............#',
+      '#. ............#',
+      '#  R  D E D    #',
       '#..............#',
-      '#############.##',
-      '#..............#',
-      '#.....D.....ED.#',
-      '#......R.......#',
-      '#.D............#',
-      '##.#############',
-      '#..............#',
-      '#...D.......D..#',
-      '#..E....D..R...#',
-      '#..............#',
-      '################' ] },
+      '################'  ] },
     { name: 'Taniec na przepaściach', required: 10, time: 160, grid: [
       '################',
-      '#P.R.R.R.R.R.R.#',
-      '#.D.D.D.D.D.D.D#',
-      '#R.R.R.R.R.R.R.#',
-      '#.D.D.D.D.D.D.D#',
-      '#R.R.R.R.R.RER.#',
-      '#.D.D.D.D.D.D.D#',
-      '#R.R.R.E.R.R.R.#',
-      '#.D.D.D.D.D.D.D#',
-      '#R.R.R.R.R.R.R.#',
-      '#.D.D.D.D.D.D.D#',
-      '#R.E.R.R.R.R.R.#',
-      '#.D.D.D.D.D.D.D#',
-      '#R.R.R.R.R.R.R.#',
-      '#.D.D.D.D.D.D.X#',
-      '################' ] },
+      '#P       R     #',
+      '# D. .D ..D.. D#',
+      '#      E       #',
+      '# ..D.. D. .D .#',
+      '#    R         #',
+      '# D. .D ..D.. D#',
+      '#           E  #',
+      '# ..D.. D. .D .#',
+      '#   E          #',
+      '# D. .D ..D.. D#',
+      '#         R    #',
+      '# ..D.. D. .D .#',
+      '#              #',
+      '# D. .D ..D.. X#',
+      '################'  ] },
     { name: 'Lawina', required: 10, time: 150, grid: [
       '################',
-      '#P.R.R.R.R.R.RX#',
-      '#.R.E.R.R.R.R.R#',
-      '#R.R.R.R.R.R.R.#',
-      '#.R.R.R.R.R.R.R#',
-      '#R.R.R.R.R.R.R.#',
-      '#.D.D.D.D.D.D.D#',
-      '#DED.D.D.D.DED.#',
-      '#.D.D.D.D.D.D.D#',
-      '#D.D.D.D.D.D.D.#',
-      '#.R.R.R.R.R.R.R#',
-      '#R.R.R.R.R.R.R.#',
-      '#.R.R.RER.R.R.R#',
-      '#R.R.R.R.R.R.R.#',
-      '#..............#',
-      '################' ] },
+      '#P            X#',
+      '# ............ #',
+      '# R.R.R.R.R.R. #',
+      '# ............ #',
+      '# .D.D.D.D.D.D #',
+      '# ............ #',
+      '#    E    E    #',
+      '# ............ #',
+      '# R.R.R.R.R.R. #',
+      '# ............ #',
+      '# .D.D.D.D.D.D #',
+      '# ............ #',
+      '#      E       #',
+      '# ............ #',
+      '################'  ] },
     { name: 'Labirynt', required: 12, time: 170, grid: [
       '################',
       '#P             #',
-      '#....D...D.... #',
-      '#.....RE....D. #',
-      '#............. #',
-      '#.             #',
-      '#. ............#',
-      '#. .ED.D.D..D..#',
-      '#. ............#',
-      '#.            .#',
-      '#............ .#',
-      '#....D..DDRE. .#',
-      '#............ .#',
-      '#              #',
-      '#...D...E..D..X#',
-      '################' ] },
+      '#. ...E... ...D#',
+      '#.D... ... ... #',
+      '#. ... ...D... #',
+      '#.  D R     D  #',
+      '#. ... ... ...E#',
+      '#. ...D...R... #',
+      '#.E... ... ... #',
+      '#       D E D  #',
+      '#. ... ... ... #',
+      '#. ... ... ...D#',
+      '#.D...E...D... #',
+      '#. .D.         #',
+      '#. ... ... ...X#',
+      '################'  ] },
     { name: 'Serce ciemności', required: 14, time: 180, grid: [
       '################',
-      '#P.............#',
-      '#.D....ED....D.#',
-      '#..D........D..#',
-      '#......RR......#',
-      '#....R....R....#',
-      '#.....DDDD.....#',
-      '#.E...DDDD...E.#',
-      '#.D...DDDD...D.#',
-      '#.....DDDD.....#',
-      '#....R....R....#',
-      '#......RR......#',
-      '#..D........D..#',
-      '#.D....ED....D.#',
-      '#.............X#',
-      '################' ] },
+      '#P             #',
+      '# D....D.....D #',
+      '# .....E...... #',
+      '# ..... ...... #',
+      '# ...## ###... #',
+      '# ...#DDDD#... #',
+      '# E R#DDDD#R E #',
+      '# ...#DDED#... #',
+      '# ...#DDDD#... #',
+      '# ...######... #',
+      '# ..... ...... #',
+      '# ..... ...... #',
+      '# D....D.....D #',
+      '#             X#',
+      '################'  ] },
   ];
 
   // =====================================================================
@@ -636,32 +636,42 @@
       const nx = e.x + dx;
       const ny = e.y + dy;
       if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
-      const t = terrain[ny][nx];
-      if (t === T.WALL || t === T.EXIT) continue;      // nie przez skalinę ani wyjście
-      if (items[ny][nx]) continue;                      // głaz/diament są zaporą
+      if (terrain[ny][nx] !== T.AIR) continue;           // tylko puste tunele — nie kopią ziemi ani skał
+      if (items[ny][nx]) continue;                       // głaz/diament są zaporą
       let zajety = false;
       for (const o of enemies) {
         if (o !== e && o.alive && o.x === nx && o.y === ny) { zajety = true; break; }
       }
       if (zajety) continue;
-      opcje.push({ nx, ny, d: Math.abs(nx - player.x) + Math.abs(ny - player.y) });
+      opcje.push({ nx, ny });
     }
     if (opcje.length === 0) return;
 
-    const teraz = Math.abs(e.x - player.x) + Math.abs(e.y - player.y);
-    opcje.sort((a, b) => a.d - b.d);
-    let wybor;
-    if (opcje[0].d < teraz) {
-      const najlepsze = opcje.filter((o) => o.d === opcje[0].d);
-      wybor = najlepsze[Math.floor(Math.random() * najlepsze.length)];
-    } else {
-      wybor = opcje[Math.floor(Math.random() * opcje.length)];  // bez drogi — błądzi
+    // Potwory biegają blisko diamentów: celem jest najbliższy diament w tunelach.
+    let cel = null;
+    let najblizej = Infinity;
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const it = items[y][x];
+        if (it && it.k === 'dia') {
+          const d = Math.abs(x - e.x) + Math.abs(y - e.y);
+          if (d < najblizej) { najblizej = d; cel = { x, y }; }
+        }
+      }
     }
 
-    if (terrain[wybor.ny][wybor.nx] === T.DIRT) {
-      terrain[wybor.ny][wybor.nx] = T.AIR;               // przeciwnik tuneluje przez ziemię
-      czastki(wybor.nx, wybor.ny, 4, ['#8a5a2b', '#6d4520']);
+    let wybor;
+    if (cel) {
+      opcje.sort((a, b) =>
+        (Math.abs(a.nx - cel.x) + Math.abs(a.ny - cel.y)) -
+        (Math.abs(b.nx - cel.x) + Math.abs(b.ny - cel.y)));
+      // Zwykle płynie w stronę diamentu; od czasu do czasu pobłądzi,
+      // żeby wpadnąć też do nowo wydkanych tuneli.
+      wybor = Math.random() < 0.8 ? opcje[0] : opcje[Math.floor(Math.random() * opcje.length)];
+    } else {
+      wybor = opcje[Math.floor(Math.random() * opcje.length)];
     }
+
     e.x = wybor.nx;
     e.y = wybor.ny;
     e.anim++;
@@ -1186,8 +1196,9 @@
         'Wykop diamenty i dotrzyj do wyjścia',
         'przed końcem czasu.',
         '',
-        'Głazy spadają i toczą — użyj ich',
-        'na przeciwników, ale uważaj na siebie.',
+        'Potwory pilnują diamentów w tunelach —',
+        'omijaj je. Głazy zmiażdżą wroga,',
+        'użyj ich, ale sam też uważaj.',
         '',
         'Sterowanie: krzyżyk dotykowy',
         'albo strzałki / WASD',
