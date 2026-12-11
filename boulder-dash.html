@@ -2142,7 +2142,10 @@
           continue;
         }
 
-        const spada = y + 1 < ROWS && terrain[y + 1][x] === T.AIR && !items[y + 1][x] && !iete.has(klucz(x, y + 1));
+        // Głaz nie runie na gracza: jeśli pod nim stoi gracz, czeka ("stoi w miejscu")
+        // i opada dopiero wtedy, gdy gracz wyjdzie spod niego.
+        const naGraczu = player.alive && player.x === x && player.y === y + 1;
+        const spada = y + 1 < ROWS && terrain[y + 1][x] === T.AIR && !items[y + 1][x] && !iete.has(klucz(x, y + 1)) && !naGraczu;
 
         // Głaz najpierw chwile "chrupie" (drganie), zanim runie — chwila na reakcje.
         if (it.k === 'rock') {
