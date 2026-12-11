@@ -106,6 +106,9 @@ export const GAMES = [
   // Boulder Dash z osobnego pliku HTML: pionowa jaskinia 16×16 z paskiem wyników
   // na górze i krzyżykiem dotykowym na dole, więc okno jest wysokie jak Galaga.
   { id: 'boulderdash', title: 'Boulder Dash', width: 620, height: 860 },
+  // Pipe Mania z osobnego pliku HTML: plansza rur z kolejką i przyciskami na dole,
+  // więc okno jest wysokie jak Boulder Dash.
+  { id: 'pipemania', title: 'Pipe Mania', width: 620, height: 860 },
 ];
 
 /** @param {string} id */

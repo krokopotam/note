@@ -452,9 +452,9 @@ buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RA
 
 ## Gry
 
-Czternaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
+Piętnaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
 Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard,
-Boulder Dash — plus Hexagon, który grą nie jest: to piaskownica fizyczna (dwadzieścia numerowanych
+Boulder Dash, Pipe Mania — plus Hexagon, który grą nie jest: to piaskownica fizyczna (dwadzieścia numerowanych
 kół w obracającym się sześciokącie), bez wyniku i bez końca.
 
 ```
@@ -504,6 +504,14 @@ frontend/src/apps/games/<gra>/
   limit diamentów otwierający wyjście, licznik czasu i żyć;
   grafika i dźwięk rodzą się na canvasie i z oscylatorów, a sterowanie ma krzyżyk dotykowy oraz
   strzałki / WASD. Ten sam schemat co Graveyard: `srcDoc`, rekord i wyciszenie w `localStorage`.
+- **Pipe Mania skręca rury, zanim popłynie woda.** `pipe-mania.html` (zero zależności) to klasyczne
+  układanie rur: najpierw stawiasz sieć od źródła do wyjścia, potem ciecz płynie grafem połączeń i
+  jeśli trafi na otwarty koniec albo ślepe zakończenie — koniec. Cztery rodzaje rur (prosta, zakręt,
+  trójnik, krzyżak) we wszystkich obrotach, kolejka z podglądem, przeciąganie palcem, obrót
+  przyciskiem, a zielone i czerwone kropki pokazują poprawne i złe połączenia. Trzydzieści dwa
+  poziomy kampanii z gwiazdkami, tryb klasyczny, relaksacyjny i wyzwanie; wynik, rekordy i gwiazdki
+  zostają w `localStorage`. Ten sam schemat co Graveyard i Boulder Dash: `srcDoc`, a grafika i dźwięk
+  rodzą się na canvasie i z oscylatorów.
 - **Stół wygląda jak grafik, nie jak diagram.** Szare korytarze po bokach, czerwone koło zębate
   pośrodku, zielone gumowe bandy, krwiste bryzgi, pierścień rzymskich cyfr wokół koła i wioska
   z kościółkiem pod księżycem. Koło nie jest dekoracją: kręci się, a uderzenie dostaje od niego

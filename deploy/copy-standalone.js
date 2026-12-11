@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'frontend', 'dist');
-const PLIKI = ['graveyard-pinball.html', 'boulder-dash.html'];
+const PLIKI = ['graveyard-pinball.html', 'boulder-dash.html', 'pipe-mania.html'];
 
 for (const nazwa of PLIKI) {
   const zrodlo = path.join(ROOT, nazwa);

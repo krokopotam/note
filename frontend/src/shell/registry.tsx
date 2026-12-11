@@ -18,6 +18,7 @@ import {
   NotepadIcon,
   ArkanoidIcon,
   PinballIcon,
+  PipeManiaIcon,
   SnakeIcon,
   StickiesIcon,
   TetrisIcon,
@@ -47,6 +48,7 @@ import { TwentyFortyApp } from '../apps/games/twentyforty/TwentyFortyApp';
 import { GalagaApp } from '../apps/games/galaga/GalagaApp';
 import { GraveyardApp } from '../apps/games/graveyard/GraveyardApp';
 import { BoulderDashApp } from '../apps/games/boulderdash/BoulderDashApp';
+import { PipeManiaApp } from '../apps/games/pipemania/PipeManiaApp';
 import { HexagonApp } from '../apps/games/hexagon/HexagonApp';
 import { FolderView } from './FolderView';
 
@@ -113,6 +115,7 @@ const APP_VIEWS: Record<string, ComponentType<AppProps>> = {
   galaga: GalagaApp,
   graveyard: GraveyardApp,
   boulderdash: BoulderDashApp,
+  pipemania: PipeManiaApp,
   billiard3d: Billiards3dView,
 };
 
@@ -176,6 +179,8 @@ export function AppGlyph({ appId, size = 48 }: { appId: string; size?: number })
       return <GraveyardIcon size={size} />;
     case 'boulderdash':
       return <BoulderDashIcon size={size} />;
+    case 'pipemania':
+      return <PipeManiaIcon size={size} />;
     case 'billiard2d':
       return <Billiard2dIcon size={size} />;
     case 'billiard3d':

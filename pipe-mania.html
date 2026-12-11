@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0b1c2c" />
+<title>Pipe Mania</title>
+<style>
+  :root { --tlo:#0b1c2c; --akcent:#40c8ff; }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; overflow:hidden; background:var(--tlo); touch-action:none; overscroll-behavior:none; }
+  body { font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; color:#e8f4ff;
+         user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  #pojemnik { position:fixed; inset:0; display:flex; flex-direction:column; }
+  #grafika { flex:1; display:block; width:100%; height:100%; touch-action:none; }
+  .pasek { display:flex; gap:8px; align-items:center; justify-content:center;
+           padding:8px 8px calc(8px + env(safe-area-inset-bottom)); background:#081522;
+           border-top:1px solid #12314a; }
+  .przycisk { border:1px solid #2c4a66; background:#12314a; color:#cfe9ff; border-radius:12px;
+              padding:12px 18px; font-size:16px; font-weight:700; min-width:64px; cursor:pointer; }
+  .przycisk:active { background:#1b4a70; }
+  .nakladka { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
+              justify-content:center; gap:14px; background:rgba(6,14,22,0.94); padding:24px;
+              text-align:center; z-index:5; overflow-y:auto; }
+  .nakladka h1 { font-size:34px; letter-spacing:2px; color:#fff;
+                 text-shadow:0 0 18px rgba(64,200,255,0.6); }
+  .nakladka h2 { font-size:22px; color:#fff; }
+  .nakladka p { font-size:15px; color:#9fc3e0; max-width:420px; line-height:1.5; }
+  .menu { display:flex; flex-direction:column; gap:10px; width:min(320px,86vw); }
+  .menu .przycisk { width:100%; padding:14px; font-size:17px; }
+  .menu .przycisk.maly { padding:10px; font-size:14px; min-width:0; }
+  .ukryty { display:none !important; }
+  .gwiazdki { font-size:26px; letter-spacing:6px; color:#ffcc33; }
+  .wynik { font-size:20px; color:#40c8ff; font-weight:700; }
+  .instrukcja { text-align:left; max-width:440px; font-size:14px; color:#cfe9ff; line-height:1.6; }
+  .instrukcja b { color:#40c8ff; }
+  .rzed { display:flex; gap:10px; }
+</style>
+</head>
+<body>
+<div id="pojemnik">
+  <canvas id="grafika"></canvas>
+
+  <div class="pasek" id="pasek">
+    <button class="przycisk" id="btnObroc" aria-label="obróć rurę">OBRÓĆ</button>
+    <button class="przycisk" id="btnPauza" aria-label="pauza">PAUZA</button>
+    <button class="przycisk" id="btnCisza" aria-label="dźwięk">DŹWIĘK</button>
+    <button class="przycisk" id="btnMenu" aria-label="menu">MENU</button>
+  </div>
+
+  <!-- MENU GŁÓWNE -->
+  <div class="nakladka" id="ekranMenu">
+    <h1>PIPE MANIA</h1>
+    <p>Układaj rury, zanim popłynie ciecz. Połącz źródło z wyjściem i nie pozwól jej wylać się na planszę.</p>
+    <div class="menu">
+      <button class="przycisk" id="mNowa">Nowa gra</button>
+      <button class="przycisk" id="mKontynuuj">Kontynuuj</button>
+      <button class="przycisk" id="mKlasyk">Tryb klasyczny</button>
+      <button class="przycisk" id="mRelaks">Tryb relaksacyjny</button>
+      <button class="przycisk" id="mWyzwanie">Wyzwanie</button>
+      <div class="rzed">
+        <button class="przycisk maly" id="mInstrukcja">Instrukcja</button>
+        <button class="przycisk maly" id="mUstawienia">Ustawienia</button>
+      </div>
+    </div>
+    <p id="mRekord"></p>
+  </div>
+
+  <!-- INSTRUKCJA -->
+  <div class="nakladka ukryty" id="ekranInstrukcja">
+    <h2>Jak grać</h2>
+    <div class="instrukcja">
+      <p><b>Cel:</b> populate sieć rur od <b>źródła</b> (czerwony) do <b>wyjścia</b> (zielone), zanim zacznie płynąć ciecz.</p>
+      <p><b>Dotyk:</b> dotknij rury w kolejce, potem pole na planszy, by ją postawić. Możesz też przeciągnąć rurę palcem.</p>
+      <p><b>Obrót:</b> przycisk OBRÓĆ lub klawisz <b>R</b> obraca rurę przed postawieniem.</p>
+      <p><b>Rury:</b> prosta, zakrzywiona, trójnik i krzyżak. Ciecz płynie tylko po połączeniach rury.</p>
+      <p><b>Uwaga:</b> jeśli ciecz trafi na otwarty koniec albo ślepe zakończenie — koniec gry.</p>
+      <p><b>Punkty:</b> za długość przepływu, szybkie postawienie rur i ukończenie poziomu. Zdobądź gwiazdki.</p>
+    </div>
+    <button class="przycisk" id="iPowrot">Wróć</button>
+  </div>
+
+  <!-- USTAWIENIA -->
+  <div class="nakladka ukryty" id="ekranUstawienia">
+    <h2>Ustawienia</h2>
+    <div class="menu">
+      <button class="przycisk" id="sDzwiek">Dźwięk: wł.</button>
+      <button class="przycisk" id="sReset">Wyzeruj postępy</button>
+      <button class="przycisk" id="sPowrot">Wróć</button>
+    </div>
+  </div>
+
+  <!-- KONIEC POZIOMU -->
+  <div class="nakladka ukryty" id="ekranPoziom">
+    <h2 id="pkTytul">Poziom ukończony!</h2>
+    <div class="gwiazdki" id="pkGwiazdki"></div>
+    <p class="wynik" id="pkWynik"></p>
+    <p id="pkOpis"></p>
+    <div class="rzed">
+      <button class="przycisk" id="pkDalej">Dalej</button>
+      <button class="przycisk" id="pkMenu">Menu</button>
+    </div>
+  </div>
+
+  <!-- KONIEC GRY -->
+  <div class="nakladka ukryty" id="ekranKoniec">
+    <h2 id="kkTytul">Koniec gry</h2>
+    <p class="wynik" id="kkWynik"></p>
+    <p id="kkPowod"></p>
+    <p id="kkRekord"></p>
+    <div class="rzed">
+      <button class="przycisk" id="kkPowtor">Jeszcze raz</button>
+      <button class="przycisk" id="kkMenu">Menu</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   PIPE MANIA — kompletna gra logiczno-zręcznościowa w jednym pliku.
+   Sekcje: stałe i kierunki, RNG, audio, rury, poziomy, plansza,
+   przepływ (symulacja po grafie), umieszczanie, wejście, render,
+   ekrany, zapis (localStorage), pętla główna.
+   ===================================================================== */
+
+/* ---------------- stałe i kierunki ---------------- */
+const KIER = [
+  { dx: 0, dy: -1 }, // 0 góra
+  { dx: 1, dy: 0 },  // 1 prawo
+  { dx: 0, dy: 1 },  // 2 dół
+  { dx: -1, dy: 0 }, // 3 lewo
+];
+const BIT = (d) => 1 << d;
+const OBROT = (mask) => ((mask << 1) | (mask >> 3)) & 15; // obrót o 90° wgólnie
+const obrocMaska = (mask, ile) => { let m = mask & 15; for (let i = 0; i < ile; i++) m = OBROT(m); return m; };
+const pro = (d) => (d + 2) % 4; // kierunek przeciwny
+
+/* Rodzaje rur: maska bazowa (obrót 0). */
+const TYPY = {
+  I: { mask: BIT(0) | BIT(2), nazwa: 'prosta' },
+  L: { mask: BIT(0) | BIT(1), nazwa: 'zakrzywiona' },
+  T: { mask: BIT(0) | BIT(1) | BIT(2), nazwa: 'trójnik' },
+  X: { mask: 15, nazwa: 'krzyżak' },
+};
+/* Wagi losowania rur w kolejce (proste i zakrzywione dominują). */
+const KIEL = { I: 40, L: 34, T: 16, X: 10 };
+
+/* ---------------- RNG (mulberry32) ---------------- */
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------------- audio (WebAudio, w pełni proceduralne) ---------------- */
+const audio = (() => {
+  let ctx = null, cisza = false;
+  const zapewnij = () => {
+    if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ctx = null; } }
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  };
+  const ton = (czest, trwanie, typ, glosnosc, opoznienie = 0) => {
+    const c = zapewnij(); if (!c || cisza) return;
+    const t0 = c.currentTime + opoznienie;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = typ; o.frequency.setValueAtTime(czest, t0);
+    g.gain.setValueAtTime(glosnosc, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + trwanie);
+    o.connect(g); g.connect(c.destination);
+    o.start(t0); o.stop(t0 + trwanie);
+  };
+  return {
+    odblokuj: zapewnij,
+    ustawCisine: (v) => { cisza = v; },
+    czyCisza: () => cisza,
+    polozenie: () => ton(320, 0.07, 'square', 0.12),
+    obrot: () => ton(520, 0.05, 'triangle', 0.1),
+    select: () => ton(440, 0.05, 'sine', 0.08),
+    start: () => { ton(220, 0.18, 'sawtooth', 0.1); ton(330, 0.22, 'sawtooth', 0.08, 0.05); },
+    bulgot: () => ton(160 + Math.random() * 60, 0.04, 'sine', 0.03),
+    dobrze: () => { ton(520, 0.09, 'sine', 0.12); ton(660, 0.12, 'sine', 0.12, 0.08); },
+    bledy: () => { ton(150, 0.22, 'sawtooth', 0.14); ton(100, 0.28, 'sawtooth', 0.12, 0.06); },
+    poziom: () => [440, 550, 660, 880].forEach((f, i) => ton(f, 0.12, 'sine', 0.12, i * 0.09)),
+    koniec: () => [330, 262, 200, 150].forEach((f, i) => ton(f, 0.15, 'triangle', 0.12, i * 0.11)),
+  };
+})();
+
+/* ---------------- poziomy (32, walidowane, rosnąca trudność) ---------------- */
+/* Poziom definiuje: rozmiar, źródło, wyjście, czas przygotowania, prędkość
+   przepływu, przeszkody i cel punktowy. Walidacja gwarantuje, że istnieje
+   geometryczna droga źródło→wyjście przez pola niezablokowane. */
+function czyJestDroga(poziom) {
+  const { w, h, src, end, blocked } = poziom;
+  const zakaz = new Set(blocked.map((b) => b.y * w + b.x));
+  const widzialem = new Set();
+  const kolej = [src.y * w + src.x];
+  widzialem.add(src.y * w + src.x);
+  while (kolej.length) {
+    const k = kolej.pop();
+    const x = k % w, y = (k / w) | 0;
+    if (x === end.x && y === end.y) return true;
+    for (const d of KIER) {
+      const nx = x + d.dx, ny = y + d.dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const nk = ny * w + nx;
+      if (zakaz.has(nk) || widzialem.has(nk)) continue;
+      widzialem.add(nk); kolej.push(nk);
+    }
+  }
+  return false;
+}
+function zbudujPoziomy() {
+  const poziomy = [];
+  for (let i = 0; i < 32; i++) {
+    const d = i / 31;
+    let poziom = null;
+    for (let proba = 0; proba < 40 && !poziom; proba++) {
+      const r = rng(i * 7919 + proba * 104729 + 7);
+      const w = 5 + Math.min(4, Math.floor(i / 7));   // 5..9
+      const h = 5 + Math.min(4, Math.floor(i / 9));   // 5..9
+      const srcY = 1 + Math.floor(r() * (h - 2));
+      const endY = 1 + Math.floor(r() * (h - 2));
+      const poziomProb = {
+        w, h,
+        src: { x: 0, y: srcY, dir: 1 },
+        end: { x: w - 1, y: endY, dir: 3 },
+        prep: Math.max(6, 22 - Math.round(d * 14)),
+        speed: 0.7 + d * 1.7,
+        blocked: [],
+        cel: 40 + i * 25,
+      };
+      const licz = Math.floor(d * 9);
+      for (let b = 0; b < licz; b++) {
+        const x = 1 + Math.floor(r() * (w - 2)), y = Math.floor(r() * h);
+        if ((x === 0 && y === srcY) || (x === w - 1 && y === endY)) continue;
+        if (!poziomProb.blocked.some((p) => p.x === x && p.y === y)) poziomProb.blocked.push({ x, y });
+      }
+      if (czyJestDroga(poziomProb)) poziom = poziomProb;
+    }
+    if (!poziom) poziom = { w: 5, h: 5, src: { x: 0, y: 2, dir: 1 }, end: { x: 4, y: 2, dir: 3 }, prep: 20, speed: 0.7, blocked: [], cel: 40 };
+    poziomy.push(poziom);
+  }
+  return poziomy;
+}
+const POZIOMY = zbudujPoziomy();
+
+/* ---------------- stan gry ---------------- */
+const EKRAN = { MENU: 'menu', PRZYGOTOWANIE: 'przygotowanie', PRZEPLYW: 'przeplyw', POZIOM_KONIEC: 'poziomKoniec', KONIEC: 'koniec' };
+const gra = {
+  tryb: 'kampania', ekran: EKRAN.MENU, pauza: false,
+  poziomIdx: 0, w: 6, h: 6, siatka: [],
+  kolejka: [], wybrany: 0, rotacja: 0,
+  score: 0, czas: 0, placed: 0, flow: null, komunikat: '',
+  drag: null, // {element, px, py} podczas przeciągania
+};
+
+/* ---------------- zapis (localStorage) ---------------- */
+const ZAPIS = 'pipemania_v1';
+function zapisz() {
+  try {
+    localStorage.setItem(ZAPIS, JSON.stringify({
+      odblokowane: zapis.odblokowane, gwiazdki: zapis.gwiazdki,
+      rekord: zapis.rekord, cisza: audio.czyCisza(), tryb: gra.tryb,
+    }));
+  } catch (e) { /* brak localStorage — gra działa dalej */ }
+}
+const zapis = { odblokowane: 1, gwiazdki: {}, rekord: 0 };
+function wczytaj() {
+  try {
+    const surowe = localStorage.getItem(ZAPIS);
+    if (!surowe) return;
+    const d = JSON.parse(surowe);
+    zapis.odblokowane = d.odblokowane || 1;
+    zapis.gwiazdki = d.gwiazdki || {};
+    zapis.rekord = d.rekord || 0;
+    if (d.cisza) audio.ustawCisine(true);
+    if (d.tryb) gra.tryb = d.tryb;
+  } catch (e) { /* uszkodzony zapis — ignorujemy */ }
+}
+
+/* ---------------- plansza ---------------- */
+function nowaPlansza(poziom) {
+  gra.w = poziom.w; gra.h = poziom.h;
+  gra.siatka = Array.from({ length: poziom.h }, () => Array(poziom.w).fill(null));
+  for (const b of poziom.blocked) gra.siatka[b.y][b.x] = { blocked: true };
+  gra.siatka[poziom.src.y][poziom.src.x] = { source: true, dir: poziom.src.dir, mask: BIT(poziom.src.dir), fixed: true };
+  if (poziom.end) gra.siatka[poziom.end.y][poziom.end.x] = { end: true, dir: poziom.end.dir, mask: BIT(poziom.end.dir), fixed: true };
+  gra.kolejka = []; gra.wybrany = 0; gra.rotacja = 0; gra.placed = 0;
+  const ile = gra.tryb === 'wyzwanie' ? 8 : 6;
+  for (let i = 0; i < ile; i++) gra.kolejka.push(losujRure());
+}
+function losujRure() {
+  const pula = [];
+  for (const t of Object.keys(TYPY)) for (let i = 0; i < KIEL[t]; i++) pula.push(t);
+  return { typ: pula[(Math.random() * pula.length) | 0], rot: (Math.random() * 4) | 0 };
+}
+const maskaRury = (el) => obrocMaska(TYPY[el.typ].mask, el.rot);
+
+/* ---------------- umieszczanie rur ---------------- */
+function polozenieRure(x, y) {
+  if (gra.ekran !== EKRAN.PRZYGOTOWANIE) return false;
+  if (gra.pauza) return false;
+  if (x < 0 || y < 0 || x >= gra.w || y >= gra.h) return false;
+  const pole = gra.siatka[y][x];
+  if (pole && (pole.fixed || pole.blocked)) return false;
+  if (pole) gra.siatka[y][x] = null; // podmiana / zebranie rury sprzed przepływu
+  const el = gra.kolejka.splice(gra.wybrany, 1)[0];
+  if (!el) return false;
+  el.rot = gra.rotacja;
+  el.mask = maskaRury(el); // symulacja i render czytają pole.mask
+  gra.siatka[y][x] = el;
+  gra.placed++;
+  if (gra.kolejka.length < 4) gra.kolejka.push(losujRure());
+  if (gra.wybrany >= gra.kolejka.length) gra.wybrany = 0;
+  audio.polozenie();
+  return true;
+}
+function wezRure(x, y) { // zdjęcie rury sprzed przepływu (do kolejki)
+  if (gra.ekran !== EKRAN.PRZYGOTOWANIE || gra.pauza) return false;
+  const pole = gra.siatka[y] && gra.siatka[y][x];
+  if (!pole || pole.fixed || pole.blocked) return false;
+  gra.siatka[y][x] = null;
+  gra.kolejka.splice(gra.wybrany, 0, { typ: pole.typ, rot: pole.rot });
+  audio.select();
+  return true;
+}
+
+/* ---------------- przepływ (symulacja po grafie połączeń) ---------------- */
+function startFlow() {
+  gra.flow = {
+    filled: new Map(), // klucz y*w+x -> { entry, prog, emitted }
+    leaks: [], reached: false, done: false, bulgot: 0,
+  };
+  // Źródło bierzemy z planszy (dzięki temu symulację da się testować).
+  let sx = -1, sy = -1, sdir = 1;
+  for (let y = 0; y < gra.h; y++) for (let x = 0; x < gra.w; x++) {
+    const c = gra.siatka[y][x]; if (c && c.source) { sx = x; sy = y; sdir = c.dir; }
+  }
+  const d = sdir;
+  const nx = sx + KIER[d].dx, ny = sy + KIER[d].dy;
+  const n = (nx >= 0 && ny >= 0 && nx < gra.w && ny < gra.h) ? gra.siatka[ny][nx] : null;
+  if (n && !n.blocked && (n.mask & BIT(pro(d)))) {
+    gra.flow.filled.set(ny * gra.w + nx, { entry: pro(d), prog: 0, emitted: false });
+  } else {
+    gra.flow.leaks.push({ x: sx, y: sy, dir: d });
+  }
+  gra.ekran = EKRAN.PRZEPLYW;
+  audio.start();
+}
+function krokFlow(dt) {
+  const f = gra.flow; if (!f || f.done) return;
+  const speed = POZIOMY[gra.poziomIdx].speed;
+  for (const [k, cell] of [...f.filled]) {
+    if (cell.prog < 1) {
+      cell.prog = Math.min(1, cell.prog + speed * dt);
+      f.bulgot += dt;
+      if (f.bulgot > 0.25) { f.bulgot = 0; audio.bulgot(); }
+    }
+    if (cell.prog >= 1 && !cell.emitted) {
+      cell.emitted = true;
+      const y = (k / gra.w) | 0, x = k % gra.w;
+      const rura = gra.siatka[y][x];
+      for (let d = 0; d < 4; d++) {
+        if (!(rura.mask & BIT(d)) || d === cell.entry) continue;
+        const nx = x + KIER[d].dx, ny = y + KIER[d].dy;
+        if (nx < 0 || ny < 0 || nx >= gra.w || ny >= gra.h) { f.leaks.push({ x, y, dir: d }); continue; }
+        const n = gra.siatka[ny][nx];
+        if (n && n.end && (n.mask & BIT(pro(d)))) { f.reached = true; continue; }
+        if (n && !n.blocked && (n.mask & BIT(pro(d)))) {
+          const nk = ny * gra.w + nx;
+          if (!f.filled.has(nk)) f.filled.set(nk, { entry: pro(d), prog: 0, emitted: false });
+        } else {
+          f.leaks.push({ x, y, dir: d });
+        }
+      }
+    }
+  }
+  if (f.leaks.length) { zakoncFlowe(false, 'Ciecz wylazła poza rury!'); return; }
+  if (f.reached) { zakoncFlowe(true, ''); return; }
+  const cosPlynie = [...f.filled].some((c) => c.prog < 1 || !c.emitted);
+  if (!cosPlynie) zakoncFlowe(false, 'Ciecz dobiegła końca rur.');
+}
+function zakoncFlowe(sukces, powod) {
+  const f = gra.flow; f.done = true;
+  const dlugosc = f.filled.size;
+  if (sukces) {
+    const p = POZIOMY[gra.poziomIdx];
+    const bonusCzasu = Math.max(0, Math.round(gra.czas)) * 5;
+    const bonusDlugosci = dlugosc >= 8 ? dlugosc * 5 : 0; // bonus za długie połączenia
+    gra.score += dlugosc * 10 + p.cel + bonusCzasu + bonusDlugosci;
+    const proporcja = gra.czas / p.prep;
+    gra.gwiazdkiPoziom =proporcja > 0.5 ? 3 : proporcja > 0.2 ? 2 : 1;
+    gra.zapisGwiazdki = gra.gwiazdkiPoziom;
+    if (gra.tryb === 'kampania') {
+      zapis.gwiazdki[gra.poziomIdx] = Math.max(zapis.gwiazdki[gra.poziomIdx] || 0, gra.gwiazdkiPoziom);
+      zapis.odblokowane = Math.max(zapis.odblokowane, Math.min(POZIOMY.length, gra.poziomIdx + 2));
+      zapis.rekord = Math.max(zapis.rekord, gra.score);
+      zapisz();
+    }
+    gra.ekran = EKRAN.POZIOM_KONIEC;
+    gra.komunikat = 'Poziom ukończony!';
+    audio.poziom();
+  } else if (gra.tryb === 'relaks') {
+    gra.ekran = EKRAN.POZIOM_KONIEC;
+    gra.komunikat = powod || 'Ciecz zatrzymana';
+    audio.dobrze();
+  } else {
+    gra.score += dlugosc * 10;
+    if (gra.tryb === 'kampania' || gra.tryb === 'wyzwanie') zapis.rekord = Math.max(zapis.rekord, gra.score);
+    zapisz();
+    gra.ekran = EKRAN.KONIEC;
+    gra.komunikat = powod || 'Błędne połączenie';
+    audio.koniec();
+  }
+}
+
+/* ---------------- wejście (Pointer Events + klawiatura) ---------------- */
+const canvas = document.getElementById('grafika');
+const ctx = canvas.getContext('2d');
+let rectCache = { width: 0, height: 0 };
+let TILE = 32, OFFX = 0, OFFY = 0, KOLEJKA_Y = 0;
+
+function przeliczSkale() {
+  const rect = canvas.getBoundingClientRect();
+  rectCache = rect;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, Math.round(rect.width * dpr));
+  canvas.height = Math.max(1, Math.round(rect.height * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const naglowek = 56, stopka = 96;
+  const availW = rect.width - 16, availH = rect.height - naglowek - stopka;
+  TILE = Math.floor(Math.min(availW / gra.w, availH / gra.h));
+  TILE = Math.max(18, Math.min(64, TILE));
+  OFFX = Math.round((rect.width - TILE * gra.w) / 2);
+  OFFY = Math.round(naglowek + (availH - TILE * gra.h) / 2);
+  KOLEJKA_Y = OFFY + gra.h * TILE + 14;
+}
+function poleZPointera(e) {
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left - OFFX, py = e.clientY - rect.top - OFFY;
+  return { x: Math.floor(px / TILE), y: Math.floor(py / TILE) };
+}
+function kolejkaZPointera(e) {
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left, py = e.clientY - rect.top;
+  if (py < KOLEJKA_Y || py > KOLEJKA_Y + TILE) return -1;
+  const startX = Math.max(8, (rect.width - (4 * (TILE + 8) - 8)) / 2);
+  const i = Math.floor((px - startX) / (TILE + 8));
+  if (i < 0 || i >= Math.min(4, gra.kolejka.length)) return -1;
+  return i;
+}
+
+let pointerStart = null;
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); audio.odblokuj();
+  if (gra.ekran !== EKRAN.PRZYGOTOWANIE) return;
+  const ki = kolejkaZPointera(e);
+  if (ki >= 0) { gra.wybrany = ki; gra.drag = { px: e.clientX, py: e.clientY }; audio.select(); return; }
+  const { x, y } = poleZPointera(e);
+  pointerStart = { x, y };
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (gra.drag) { gra.drag.px = e.clientX; gra.drag.py = e.clientY; }
+});
+canvas.addEventListener('pointerup', (e) => {
+  e.preventDefault();
+  if (gra.ekran !== EKRAN.PRZYGOTOWANIE) { gra.drag = null; return; }
+  const { x, y } = poleZPointera(e);
+  if (gra.drag) {
+    // przeciągnięcie z kolejki na planszę
+    if (x >= 0 && y >= 0 && x < gra.w && y < gra.h) polozenieRure(x, y);
+    gra.drag = null; pointerStart = null; return;
+  }
+  if (pointerStart) {
+    if (pointerStart.x === x && pointerStart.y === y && x >= 0 && y >= 0 && x < gra.w && y < gra.h) {
+      const pole = gra.siatka[y][x];
+      if (pole && !pole.fixed && !pole.blocked) wezRure(x, y); // tap na postawionej rurze = zdjęcie
+      else polozenieRure(x, y);
+    }
+    pointerStart = null;
+  }
+});
+canvas.addEventListener('pointercancel', () => { gra.drag = null; pointerStart = null; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+window.addEventListener('keydown', (e) => {
+  if (gra.ekran !== EKRAN.PRZYGOTOWANIE) return;
+  if (e.key === 'r' || e.key === 'R') { gra.rotacja = (gra.rotacja + 1) % 4; audio.obrot(); }
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= 4 && n <= gra.kolejka.length) { gra.wybrany = n - 1; audio.select(); }
+});
+
+/* ---------------- renderowanie ---------------- */
+function rysuj() {
+  const rect = rectCache.width ? rectCache : canvas.getBoundingClientRect();
+  ctx.clearRect(0, 0, rect.width, rect.height);
+  const g = ctx.createLinearGradient(0, 0, 0, rect.height);
+  g.addColorStop(0, '#0c2033'); g.addColorStop(1, '#07131d');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, rect.width, rect.height);
+  if (gra.ekran === EKRAN.MENU) return;
+  rysujHUD(rect);
+  rysujPlansze();
+  if (gra.ekran === EKRAN.PRZYGOTOWANIE) rysujKolejka();
+  if (gra.pauza) rysujPauze(rect);
+}
+function rysujPlansze() {
+  ctx.strokeStyle = 'rgba(120,170,220,0.10)'; ctx.lineWidth = 1;
+  for (let y = 0; y <= gra.h; y++) { ctx.beginPath(); ctx.moveTo(OFFX, OFFY + y * TILE); ctx.lineTo(OFFX + gra.w * TILE, OFFY + y * TILE); ctx.stroke(); }
+  for (let x = 0; x <= gra.w; x++) { ctx.beginPath(); ctx.moveTo(OFFX + x * TILE, OFFY); ctx.lineTo(OFFX + x * TILE, OFFY + gra.h * TILE); ctx.stroke(); }
+  for (let y = 0; y < gra.h; y++) for (let x = 0; x < gra.w; x++) {
+    const pole = gra.siatka[y][x]; if (!pole) continue;
+    const cx = OFFX + x * TILE + TILE / 2, cy = OFFY + y * TILE + TILE / 2;
+    if (pole.blocked) { rysujBlokada(cx, cy); continue; }
+    if (pole.source) { rysujRure(cx, cy, pole.mask, 0, -1); rysujZrodlo(cx, cy, pole.dir); continue; }
+    if (pole.end) { rysujRure(cx, cy, pole.mask, 0, -1); rysujWyjscie(cx, cy); continue; }
+    const zalane = gra.flow && gra.flow.filled.get(y * gra.w + x);
+    rysujRure(cx, cy, pole.mask, zalane ? zalane.prog : 0, zalane ? zalane.entry : -1);
+  }
+  if (gra.ekran === EKRAN.PRZYGOTOWANIE) rysujPolaczenia();
+  // podgląd przeciąganej rury
+  if (gra.drag) {
+    const rect = canvas.getBoundingClientRect();
+    const px = gra.drag.px - rect.left, py = gra.drag.py - rect.top;
+    const el = gra.kolejka[gra.wybrany];
+    if (el) { ctx.globalAlpha = 0.7; rysujRure(px, py, maskaRury(el), 0, -1); ctx.globalAlpha = 1; }
+  }
+}
+/* Zaznaczenie poprawnych (zielone) i nieprawidłowych (czerwone) połączeń
+   na krawędziach rur — widoczne w fazie przygotowania. */
+function rysujPolaczenia() {
+  for (let y = 0; y < gra.h; y++) for (let x = 0; x < gra.w; x++) {
+    const pole = gra.siatka[y][x]; if (!pole || pole.blocked) continue;
+    for (let d = 0; d < 4; d++) {
+      if (!(pole.mask & BIT(d))) continue;
+      const nx = x + KIER[d].dx, ny = y + KIER[d].dy;
+      let polaczone = false;
+      if (nx >= 0 && ny >= 0 && nx < gra.w && ny < gra.h) {
+        const n = gra.siatka[ny][nx];
+        if (n && !n.blocked && (n.mask & BIT(pro(d)))) polaczone = true;
+      }
+      const cx = OFFX + x * TILE + TILE / 2 + KIER[d].dx * TILE * 0.44;
+      const cy = OFFY + y * TILE + TILE / 2 + KIER[d].dy * TILE * 0.44;
+      ctx.fillStyle = polaczone ? 'rgba(51,255,136,0.95)' : 'rgba(255,85,51,0.95)';
+      ctx.beginPath(); ctx.arc(cx, cy, TILE * 0.06, 0, 7); ctx.fill();
+    }
+  }
+}
+function rysujRure(cx, cy, mask, prog, entry) {
+  const szerokosc = TILE * 0.36;
+  ctx.lineCap = 'round';
+  // metaliczny korpus
+  for (let d = 0; d < 4; d++) {
+    if (!(mask & BIT(d))) continue;
+    const k = KIER[d];
+    const grad = ctx.createLinearGradient(cx - k.dy * szerokosc / 2, cy + k.dx * szerokosc / 2, cx + k.dy * szerokosc / 2, cy - k.dx * szerokosc / 2);
+    grad.addColorStop(0, '#a8bccd'); grad.addColorStop(0.5, '#647c90'); grad.addColorStop(1, '#3c4e5e');
+    ctx.strokeStyle = grad; ctx.lineWidth = szerokosc;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + k.dx * TILE / 2, cy + k.dy * TILE / 2); ctx.stroke();
+  }
+  //INTERNALNY kanał
+  ctx.strokeStyle = '#1f2c38'; ctx.lineWidth = szerokosc * 0.55;
+  for (let d = 0; d < 4; d++) {
+    if (!(mask & BIT(d))) continue;
+    const k = KIER[d];
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + k.dx * TILE / 2, cy + k.dy * TILE / 2); ctx.stroke();
+  }
+  // woda
+  if (prog > 0) {
+    ctx.strokeStyle = 'rgba(64,200,255,0.92)'; ctx.lineWidth = szerokosc * 0.42;
+    for (let d = 0; d < 4; d++) {
+      if (!(mask & BIT(d))) continue;
+      const k = KIER[d];
+      const odSrodka = entry < 0 || d !== entry;
+      const ile = odSrodka ? Math.max(0, prog * 2 - 1) : Math.min(1, prog * 2);
+      if (ile <= 0) continue;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + k.dx * TILE / 2 * ile, cy + k.dy * TILE / 2 * ile); ctx.stroke();
+    }
+    if (prog >= 1) {
+      ctx.fillStyle = 'rgba(210,242,255,0.75)';
+      const t = performance.now() / 320;
+      for (let b = 0; b < 3; b++) {
+        const a = t + b * 2.1;
+        ctx.beginPath(); ctx.arc(cx + Math.sin(a) * TILE * 0.16, cy + Math.cos(a * 1.3) * TILE * 0.16, TILE * 0.045, 0, 7); ctx.fill();
+      }
+    }
+  }
+}
+function rysujZrodlo(cx, cy, dir) {
+  ctx.fillStyle = '#ff5533';
+  ctx.beginPath(); ctx.arc(cx, cy, TILE * 0.13, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffcc33';
+  const k = KIER[dir];
+  ctx.beginPath();
+  ctx.moveTo(cx + k.dx * TILE * 0.32, cy + k.dy * TILE * 0.32);
+  ctx.lineTo(cx - k.dy * TILE * 0.13 - k.dx * TILE * 0.08, cy + k.dx * TILE * 0.13 - k.dy * TILE * 0.08);
+  ctx.lineTo(cx + k.dy * TILE * 0.13 - k.dx * TILE * 0.08, cy - k.dx * TILE * 0.13 - k.dy * TILE * 0.08);
+  ctx.fill();
+}
+function rysujWyjscie(cx, cy) {
+  ctx.fillStyle = '#33ff88';
+  ctx.beginPath(); ctx.arc(cx, cy, TILE * 0.13, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#aaffcc'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, TILE * 0.2, 0, 7); ctx.stroke();
+}
+function rysujBlokada(cx, cy) {
+  ctx.fillStyle = '#26343f'; ctx.fillRect(cx - TILE / 2 + 2, cy - TILE / 2 + 2, TILE - 4, TILE - 4);
+  ctx.strokeStyle = '#16212b'; ctx.lineWidth = 2;
+  ctx.strokeRect(cx - TILE / 2 + 2, cy - TILE / 2 + 2, TILE - 4, TILE - 4);
+  ctx.beginPath();
+  ctx.moveTo(cx - TILE * 0.2, cy - TILE * 0.2); ctx.lineTo(cx + TILE * 0.2, cy + TILE * 0.2);
+  ctx.moveTo(cx + TILE * 0.2, cy - TILE * 0.2); ctx.lineTo(cx - TILE * 0.2, cy + TILE * 0.2);
+  ctx.stroke();
+}
+function rysujKolejka() {
+  const rect = canvas.getBoundingClientRect();
+  const startX = Math.max(8, (rect.width - (4 * (TILE + 8) - 8)) / 2);
+  ctx.fillStyle = '#9fc3e0'; ctx.font = '12px system-ui'; ctx.textAlign = 'left';
+  ctx.fillText('Kolejka (dotknij, by wybrać):', startX, KOLEJKA_Y - 6);
+  for (let i = 0; i < Math.min(4, gra.kolejka.length); i++) {
+    const el = gra.kolejka[i];
+    const bx = startX + i * (TILE + 8), by = KOLEJKA_Y;
+    ctx.fillStyle = i === gra.wybrany ? '#1b4a70' : '#122c42';
+    ctx.fillRect(bx, by, TILE, TILE);
+    ctx.strokeStyle = i === gra.wybrany ? '#40c8ff' : '#2c4a66'; ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, TILE, TILE);
+    rysujRure(bx + TILE / 2, by + TILE / 2, maskaRury(el), 0, -1);
+  }
+  // podgląd obróconej wybranej rury obok
+  const el = gra.kolejka[gra.wybrany];
+  if (el) {
+    const px = startX + 4 * (TILE + 8) + 8;
+    if (px + TILE < rect.width) {
+      ctx.strokeStyle = '#40c8ff'; ctx.lineWidth = 1;
+      ctx.strokeRect(px, KOLEJKA_Y, TILE, TILE);
+      rysujRure(px + TILE / 2, KOLEJKA_Y + TILE / 2, maskaRury(el), 0, -1);
+    }
+  }
+}
+function rysujHUD(rect) {
+  const p = POZIOMY[gra.poziomIdx];
+  ctx.fillStyle = '#cfe9ff'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'left';
+  ctx.fillText(`Poziom ${gra.poziomIdx + 1}`, 8, 22);
+  ctx.font = '12px system-ui'; ctx.fillStyle = '#7fa3c0';
+  ctx.fillText(`${NAZWA_TRYBU[gra.tryb]} · prędkość ${p.speed.toFixed(1)}`, 8, 40);
+  ctx.textAlign = 'right'; ctx.font = 'bold 15px system-ui'; ctx.fillStyle = '#40c8ff';
+  ctx.fillText(`${gra.score} pkt`, rect.width - 8, 22);
+  ctx.font = '12px system-ui'; ctx.fillStyle = '#7fa3c0';
+  ctx.fillText(`rur: ${gra.placed}`, rect.width - 8, 40);
+  ctx.textAlign = 'center';
+  if (gra.ekran === EKRAN.PRZYGOTOWANIE) {
+    ctx.fillStyle = '#ffcc33'; ctx.font = 'bold 14px system-ui';
+    ctx.fillText(`ciecz za ${Math.ceil(gra.czas)} s`, rect.width / 2, 22);
+  } else if (gra.ekran === EKRAN.PRZEPLYW) {
+    ctx.fillStyle = '#40c8ff'; ctx.font = 'bold 14px system-ui';
+    ctx.fillText('ciecz płynie…', rect.width / 2, 22);
+  }
+  ctx.textAlign = 'left';
+}
+const NAZWA_TRYBU = { kampania: 'kampania', klasyczny: 'klasyczny', relaks: 'relaks', wyzwanie: 'wyzwanie' };
+function rysujPauze(rect) {
+  ctx.fillStyle = 'rgba(4,10,16,0.7)'; ctx.fillRect(0, 0, rect.width, rect.height);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 30px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText('PAUZA', rect.width / 2, rect.height / 2);
+  ctx.textAlign = 'left';
+}
+
+/* ---------------- ekrany (DOM) ---------------- */
+const $ = (id) => document.getElementById(id);
+function pokazEkran(id) {
+  for (const e of ['ekranMenu', 'ekranInstrukcja', 'ekranUstawienia', 'ekranPoziom', 'ekranKoniec']) $(e).classList.add('ukryty');
+  if (id) $(id).classList.remove('ukryty');
+}
+function otworzMenu() {
+  gra.ekran = EKRAN.MENU;
+  $('mRekord').textContent = `Rekord: ${zapis.rekord} pkt · Odblokowane poziomy: ${zapis.odblokowane}/32`;
+  pokazEkran('ekranMenu');
+}
+function startPoziom(idx, tryb) {
+  gra.tryb = tryb || gra.tryb;
+  gra.poziomIdx = idx;
+  nowaPlansza(POZIOMY[idx]);
+  gra.czas = POZIOMY[idx].prep;
+  gra.score = 0; gra.flow = null; gra.pauza = false; gra.drag = null;
+  gra.ekran = EKRAN.PRZYGOTOWANIE;
+  pokazEkran(null);
+  przeliczSkale();
+  zapisz();
+}
+function startKampania() { startPoziom(Math.min(zapis.odblokowane - 1, POZIOMY.length - 1), 'kampania'); }
+function startKlasyk() { startPoziom(0, 'klasyczny'); }
+function startRelaks() { startPoziom(0, 'relaks'); }
+function startWyzwanie() { startPoziom(0, 'wyzwanie'); }
+
+$('mNowa').addEventListener('click', () => startPoziom(0, 'kampania'));
+$('mKontynuuj').addEventListener('click', startKampania);
+$('mKlasyk').addEventListener('click', startKlasyk);
+$('mRelaks').addEventListener('click', startRelaks);
+$('mWyzwanie').addEventListener('click', startWyzwanie);
+$('mInstrukcja').addEventListener('click', () => pokazEkran('ekranInstrukcja'));
+$('iPowrot').addEventListener('click', otworzMenu);
+$('mUstawienia').addEventListener('click', () => { $('sDzwiek').textContent = `Dźwięk: ${audio.czyCisza() ? 'wył.' : 'wł.'}`; pokazEkran('ekranUstawienia'); });
+$('sPowrot').addEventListener('click', otworzMenu);
+$('sDzwiek').addEventListener('click', () => { audio.ustawCisine(!audio.czyCisza()); $('sDzwiek').textContent = `Dźwięk: ${audio.czyCisza() ? 'wył.' : 'wł.'}`; zapisz(); });
+$('sReset').addEventListener('click', () => {
+  zapis.odblokowane = 1; zapis.gwiazdki = {}; zapis.rekord = 0; zapisz();
+  otworzMenu();
+});
+$('btnObroc').addEventListener('click', () => { gra.rotacja = (gra.rotacja + 1) % 4; audio.obrot(); });
+$('btnPauza').addEventListener('click', () => { if (gra.ekran === EKRAN.PRZYGOTOWANIE || gra.ekran === EKRAN.PRZEPLYW) gra.pauza = !gra.pauza; });
+$('btnCisza').addEventListener('click', () => { audio.ustawCisine(!audio.czyCisza()); zapisz(); });
+$('btnMenu').addEventListener('click', otworzMenu);
+
+$('pkDalej').addEventListener('click', () => {
+  if (gra.tryb === 'kampania' && gra.poziomIdx + 1 < POZIOMY.length) startPoziom(gra.poziomIdx + 1, 'kampania');
+  else otworzMenu();
+});
+$('pkMenu').addEventListener('click', otworzMenu);
+function pokazPoziomKoniec() {
+  $('pkTytul').textContent = gra.komunikat;
+  $('pkWynik').textContent = `${gra.score} pkt`;
+  $('pkGwiazdki').textContent = gra.tryb === 'kampania' ? '★'.repeat(gra.zapisGwiazdki || 1) + '☆'.repeat(3 - (gra.zapisGwiazdki || 1)) : '';
+  $('pkOpis').textContent = gra.tryb === 'kampania' ? `Gwiazdki: ${gra.zapisGwiazdki || 1}/3` : 'Spróbuj połączić rury dalej.';
+  pokazEkran('ekranPoziom');
+}
+$('kkPowtor').addEventListener('click', () => startPoziom(gra.poziomIdx, gra.tryb));
+$('kkMenu').addEventListener('click', otworzMenu);
+function pokazKoniec() {
+  $('kkWynik').textContent = `${gra.score} pkt`;
+  $('kkPowod').textContent = gra.komunikat;
+  $('kkRekord').textContent = `Rekord: ${zapis.rekord} pkt`;
+  pokazEkran('ekranKoniec');
+}
+
+/* ---------------- pętla główna ---------------- */
+let last = performance.now();
+function petla(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (!gra.pauza) {
+    if (gra.ekran === EKRAN.PRZYGOTOWANIE) {
+      if (gra.tryb !== 'relaks') { gra.czas -= dt; if (gra.czas <= 0) { gra.czas = 0; startFlow(); } }
+    } else if (gra.ekran === EKRAN.PRZEPLYW) {
+      krokFlow(dt);
+      if (gra.ekran === EKRAN.POZIOM_KONIEC) pokazPoziomKoniec();
+      else if (gra.ekran === EKRAN.KONIEC) pokazKoniec();
+    }
+  }
+  rysuj();
+  requestAnimationFrame(petla);
+}
+
+/* ---------------- start ---------------- */
+wczytaj();
+otworzMenu();
+przeliczSkale();
+window.addEventListener('resize', przeliczSkale);
+window.addEventListener('orientationchange', () => setTimeout(przeliczSkale, 100));
+// przejście przeglądarki w tło = automatyczna pauza (ciecz nie „ucieka” niekontrolowanie)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && (gra.ekran === EKRAN.PRZYPOTOWANIE || gra.ekran === EKRAN.PRZEPLYW)) gra.pauza = true;
+});
+requestAnimationFrame(petla);
+
+/* hook do testów mechaniki */
+window.__pm = {
+  gra, POZIOMY, TYPY, KIER, BIT, pro, obrocMaska, maskaRury, EKRAN,
+  zbudujPoziomy, czyJestDroga, nowaPlansza, polozenieRure, wezRure,
+  startFlow, krokFlow, zakoncFlowe, losujRure, startPoziom,
+};
+</script>
+</body>
+</html>

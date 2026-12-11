@@ -266,6 +266,22 @@ export function BoulderDashIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function PipeManiaIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      {plate()}
+      {/* Rura: zakręt od źródła (lewy dół) do wyjścia (prawa góra). */}
+      <path d="M13 32h9a5 5 0 0 0 5-5V15" fill="none" stroke="#43566a" strokeWidth="8" strokeLinecap="round" />
+      <path d="M13 32h9a5 5 0 0 0 5-5V15" fill="none" stroke="#7f97ac" strokeWidth="4" strokeLinecap="round" />
+      {/* Woda w rurze. */}
+      <path d="M13 32h9a5 5 0 0 0 5-5V15" fill="none" stroke="#40c8ff" strokeWidth="2" strokeLinecap="round" strokeDasharray="3 3" />
+      {/* Źródło i wyjście. */}
+      <circle cx="13" cy="32" r="3.2" fill="#ff5533" />
+      <circle cx="27" cy="15" r="3.2" fill="#33ff88" />
+    </svg>
+  );
+}
+
 export function Billiard2dIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>
