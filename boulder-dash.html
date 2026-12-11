@@ -152,7 +152,7 @@
   const STEP_MS = 1000 / 30;      // krok symulacji (30 na sekundę)
   const PLAYER_MOVE_EVERY = 4;    // co ile kroków gracz robi kolejny ruch
   const PHYS_EVERY = 3;           // co ile kroków fizyka głazów
-  const ENEMY_EVERY = 6;          // co ile kroków przeciwnik
+  const ENEMY_EVERY = 10;         // co ile kroków przeciwnik (40% wolniej)          // co ile kroków przeciwnik
 
   const DIRS = {
     up: { x: 0, y: -1 },
@@ -553,6 +553,14 @@
   //  Fizyka głazów i diamentów
   // =====================================================================
 
+  // Zebranie diamentu — wspólne dla kroku gracza i dla diamentu, który spadł na gracza.
+  function zbierzDiament(x, y) {
+    items[y][x] = null;
+    diamondsGot++; score += 50; sfx.diament();
+    czastki(x, y, 12, ['#9fe8ff', '#ffffff', '#5fd0f0']);
+    if (diamondsGot >= required && !exitOpen) { exitOpen = true; sfx.wyjscie(); }
+  }
+
   function fizyka() {
     const ruchy = [];
     const iete = new Set();
@@ -562,6 +570,12 @@
       for (let x = 0; x < COLS; x++) {
         const it = items[y][x];
         if (!it) continue;
+
+        // Diament, który spada na gracza, zostaje wchłonięty — każdy kontakt = zebranie.
+        if (it.k === 'dia' && player.alive && player.x === x && player.y === y + 1) {
+          zbierzDiament(x, y);
+          continue;
+        }
 
         // Spadanie w pionie ma priorytet.
         if (y + 1 < ROWS && terrain[y + 1][x] === T.AIR && !items[y + 1][x] && !iete.has(klucz(x, y + 1))) {
@@ -786,12 +800,7 @@
     }
     player.x = nx; player.y = ny; player.anim++;
     if (t === T.DIRT) { terrain[ny][nx] = T.AIR; sfx.kopa(); czastki(nx, ny, 8, ['#8a5a2b', '#6d4520', '#a06a33']); }
-    if (it && it.k === 'dia') {
-      items[ny][nx] = null;
-      diamondsGot++; score += 50; sfx.diament();
-      czastki(nx, ny, 12, ['#9fe8ff', '#ffffff', '#5fd0f0']);
-      if (diamondsGot >= required && !exitOpen) { exitOpen = true; sfx.wyjscie(); }
-    }
+    if (it && it.k === 'dia') zbierzDiament(nx, ny);
   }
 
   // =====================================================================
