@@ -2136,16 +2136,18 @@
         const it = items[y][x];
         if (!it) continue;
 
-        // Diament, który spada na gracza, zostaje wchłonięty — każdy kontakt = zebranie.
-        if (it.k === 'dia' && player.alive && player.x === x && player.y === y + 1) {
+        const podGraczem = player.alive && player.x === x && player.y === y + 1;
+
+        // Lapie się tylko diament, który JUŻ spad (it.f) i jest nad graczem — nie ten, który stoi.
+        if (it.k === 'dia' && it.f && podGraczem) {
           zbierzDiament(x, y);
           continue;
         }
 
-        // Głaz nie runie na gracza: jeśli pod nim stoi gracz, czeka ("stoi w miejscu")
-        // i opada dopiero wtedy, gdy gracz wyjdzie spod niego.
-        const naGraczu = player.alive && player.x === x && player.y === y + 1;
-        const spada = y + 1 < ROWS && terrain[y + 1][x] === T.AIR && !items[y + 1][x] && !iete.has(klucz(x, y + 1)) && !naGraczu;
+        // Głaz nie runie na gracza; stoiący diament pod graczem też czeka (nie opada).
+        const blok = it.k === 'rock' ? podGraczem : podGraczem && !it.f;
+        const spada = y + 1 < ROWS && terrain[y + 1][x] === T.AIR && !items[y + 1][x] && !iete.has(klucz(x, y + 1)) && !blok;
+        if (it.k === 'dia') it.f = spada;   // flaga „już spad” — łapie się go tylko w locie
 
         // Głaz najpierw chwile "chrupie" (drganie), zanim runie — chwila na reakcje.
         if (it.k === 'rock') {
