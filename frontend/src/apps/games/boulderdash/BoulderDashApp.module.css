@@ -1,0 +1,81 @@
+/*
+ * Boulder Dash w oknie note.
+ *
+ * Całą robotę robi plik HTML w ramce: on sam skaluje jaskinię do rozmiaru okna
+ * i sam rysuje HUD oraz krzyżyk dotykowy. Tutaj jest tylko rama — ramka wypełnia
+ * okno od krawędzi do krawędzi, a pod nią jedna linia podpowiedzi dla klawiatury.
+ */
+
+.okno {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #07090d;
+  color: #cfe3ee;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/*
+ * `min-height: 0` jest tu nie dla ozdobny: bez niego elastyczna ramka nie da
+ * się zgnieść poniżej swojej naturalnej wysokości i w niskim oknie pojawiłby
+ * się drugi pasek przewijania — dokładnie ten sam błąd co w czacie.
+ */
+.ramka {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: #07090d;
+}
+
+.stopka {
+  margin: 0;
+  padding: 5px 10px calc(5px + env(safe-area-inset-bottom, 0px));
+  font-size: 10.5px;
+  line-height: 1.35;
+  letter-spacing: 0.2px;
+  text-align: center;
+  color: rgb(180 210 230 / 55%);
+  background: #07090d;
+}
+
+.status {
+  flex: 1 1 auto;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  font-size: 13px;
+  color: rgb(207 227 238 / 75%);
+}
+
+.status p {
+  margin: 0;
+}
+
+.status button {
+  justify-self: center;
+  padding: 7px 16px;
+  border: 1px solid rgb(140 170 190 / 45%);
+  border-radius: 6px;
+  background: rgb(24 36 46 / 92%);
+  color: #cfe3ee;
+  font: inherit;
+  cursor: pointer;
+}
+
+.status button:hover {
+  border-color: rgb(255 180 60 / 80%);
+  color: #ffd98a;
+}
+
+/* Na telefonie klawiatury nie ma — podpowiedź nie ma po co wisieć. */
+@media (hover: none) {
+  .stopka {
+    display: none;
+  }
+}

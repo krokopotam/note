@@ -103,6 +103,9 @@ export const GAMES = [
   // Stol pinballowy z osobnego pliku HTML. Okno jest wysokie i wąskie, bo plik
   // sam skaluje stół do rozmiaru ramki — jego proporcja to 480 : 910.
   { id: 'graveyard', title: 'Graveyard', width: 520, height: 780 },
+  // Boulder Dash z osobnego pliku HTML: pionowa jaskinia 16×16 z paskiem wyników
+  // na górze i krzyżykiem dotykowym na dole, więc okno jest wysokie jak Galaga.
+  { id: 'boulderdash', title: 'Boulder Dash', width: 620, height: 860 },
 ];
 
 /** @param {string} id */

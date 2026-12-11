@@ -5,6 +5,7 @@ import {
   Billiard2dIcon,
   Billiard3dIcon,
   BubblesIcon,
+  BoulderDashIcon,
   CalculatorIcon,
   GalagaIcon,
   GraveyardIcon,
@@ -45,6 +46,7 @@ import { TicTacToeApp } from '../apps/games/tictactoe/TicTacToeApp';
 import { TwentyFortyApp } from '../apps/games/twentyforty/TwentyFortyApp';
 import { GalagaApp } from '../apps/games/galaga/GalagaApp';
 import { GraveyardApp } from '../apps/games/graveyard/GraveyardApp';
+import { BoulderDashApp } from '../apps/games/boulderdash/BoulderDashApp';
 import { HexagonApp } from '../apps/games/hexagon/HexagonApp';
 import { FolderView } from './FolderView';
 
@@ -110,6 +112,7 @@ const APP_VIEWS: Record<string, ComponentType<AppProps>> = {
   hexagon: HexagonApp,
   galaga: GalagaApp,
   graveyard: GraveyardApp,
+  boulderdash: BoulderDashApp,
   billiard3d: Billiards3dView,
 };
 
@@ -171,6 +174,8 @@ export function AppGlyph({ appId, size = 48 }: { appId: string; size?: number })
       return <GalagaIcon size={size} />;
     case 'graveyard':
       return <GraveyardIcon size={size} />;
+    case 'boulderdash':
+      return <BoulderDashIcon size={size} />;
     case 'billiard2d':
       return <Billiard2dIcon size={size} />;
     case 'billiard3d':

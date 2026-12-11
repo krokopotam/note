@@ -248,6 +248,24 @@ export function GraveyardIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function BoulderDashIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      {plate()}
+      {/* Ziemia w jaskini. */}
+      <rect x="11" y="11" width="26" height="26" rx="3" fill="#7a4a21" />
+      <rect x="11" y="11" width="26" height="4" rx="2" fill="#8a5a2b" />
+      {/* Głaz z kraterkami. */}
+      <circle cx="19.5" cy="28" r="7" fill="#9a8468" stroke="#4a3c2e" strokeWidth="1.2" />
+      <circle cx="17.5" cy="26" r="1.7" fill="#6a5a48" />
+      <circle cx="21.5" cy="30" r="1.4" fill="#6a5a48" />
+      {/* Diament. */}
+      <path d="M31 14l5 4.5-5 9-5-9z" fill="#7fd8ff" />
+      <path d="M26 18.5h10M31 14v13.5" stroke="#d9f6ff" strokeWidth="0.9" />
+    </svg>
+  );
+}
+
 export function Billiard2dIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>

@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07090d">
+<title>BOULDER DASH</title>
+<style>
+  /*
+   * BOULDER DASH — gra w jednym pliku, zero zasobów z zewnątrz.
+   *
+   * Cała grafika powstaje na canvasie (proceduralnie, bez obrazków i bez
+   * emoji), dźwięki syntetyzuje WebAudio, a plansza skaluje się do okna.
+   * Sterowanie: krzyżyk dotykowy na dole albo strzałki / WASD na klawiaturze.
+   */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #07090d;
+    color: #cfe3ee;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+
+  #grafika {
+    display: block;
+    position: fixed;
+    inset: 0;
+    touch-action: none;
+  }
+
+  /* --- krzyżyk dotykowy ---------------------------------------------------- */
+  #pad {
+    position: fixed;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    height: var(--padH, 190px);
+    width: min(92vw, 340px);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 8px;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+    z-index: 5;
+  }
+  .pb {
+    border: 0;
+    border-radius: 18px;
+    background: rgb(38 52 66 / 55%);
+    box-shadow: inset 0 0 0 1.5px rgb(120 160 190 / 28%), 0 2px 10px rgb(0 0 0 / 35%);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 60ms linear, transform 60ms linear;
+  }
+  .pb:active, .pb.wcisniety {
+    background: rgb(70 110 140 / 75%);
+    transform: scale(0.94);
+  }
+  /* Strzałki z czystego CSS — żadnych znaków unicode. */
+  .pb::before {
+    content: "";
+    width: 0; height: 0;
+    border-style: solid;
+  }
+  .pb[data-dir="up"]::before {
+    border-width: 0 13px 18px 13px;
+    border-color: transparent transparent #9fc3da transparent;
+  }
+  .pb[data-dir="down"]::before {
+    border-width: 18px 13px 0 13px;
+    border-color: #9fc3da transparent transparent transparent;
+  }
+  .pb[data-dir="left"]::before {
+    border-width: 13px 18px 13px 0;
+    border-color: transparent #9fc3da transparent transparent;
+  }
+  .pb[data-dir="right"]::before {
+    border-width: 13px 0 13px 18px;
+    border-color: transparent transparent transparent #9fc3da;
+  }
+  .pb[data-dir="up"]    { grid-column: 2; grid-row: 1; }
+  .pb[data-dir="left"]  { grid-column: 1; grid-row: 2; }
+  .pb[data-dir="right"] { grid-column: 3; grid-row: 2; }
+  .pb[data-dir="down"]  { grid-column: 2; grid-row: 3; }
+
+  /* --- pauza i wyciszenie -------------------------------------------------- */
+  #przyciski {
+    position: fixed;
+    top: calc(6px + env(safe-area-inset-top, 0px));
+    right: 8px;
+    display: flex;
+    gap: 8px;
+    z-index: 6;
+  }
+  .ikona {
+    width: 38px; height: 38px;
+    border: 0;
+    border-radius: 10px;
+    background: rgb(20 30 40 / 60%);
+    box-shadow: inset 0 0 0 1px rgb(120 160 190 / 25%);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ikona:active { background: rgb(50 70 90 / 75%); }
+  .ikona svg { display: block; }
+</style>
+</head>
+<body>
+<canvas id="grafika"></canvas>
+
+<div id="pad" aria-hidden="true">
+  <button class="pb" data-dir="up" aria-label="Idź w górę"></button>
+  <button class="pb" data-dir="left" aria-label="Idź w lewo"></button>
+  <button class="pb" data-dir="right" aria-label="Idź w prawo"></button>
+  <button class="pb" data-dir="down" aria-label="Idź w dół"></button>
+</div>
+
+<div id="przyciski">
+  <button class="ikona" id="pauza" aria-label="Pauza">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="#9fc3da"><rect x="3" y="2" width="4" height="12" rx="1"/><rect x="9" y="2" width="4" height="12" rx="1"/></svg>
+  </button>
+  <button class="ikona" id="cisza" aria-label="Dźwięk">
+    <svg id="ikona-dzwiek" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#9fc3da" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7v4h3l4 3V4L5 7H2z" fill="#9fc3da" stroke="none"/><path id="fala1" d="M11.5 6.5a3 3 0 0 1 0 5"/><path id="fala2" d="M13.5 4.5a6 6 0 0 1 0 9"/><path id="kreska" d="M2 2l14 14" stroke="#ff7a6b" style="display:none"/></svg>
+  </button>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =====================================================================
+  //  Stałe i poziomy
+  // =====================================================================
+
+  const COLS = 16;          // szerokość planszy w kratkach
+  const ROWS = 16;          // wysokość planszy w kratkach
+  const T = { WALL: 0, DIRT: 1, AIR: 2, EXIT: 3 };
+
+  const STEP_MS = 1000 / 30;      // krok symulacji (30 na sekundę)
+  const PLAYER_MOVE_EVERY = 4;    // co ile kroków gracz robi kolejny ruch
+  const PHYS_EVERY = 3;           // co ile kroków fizyka głazów
+  const ENEMY_EVERY = 6;          // co ile kroków przeciwnik
+
+  const DIRS = {
+    up: { x: 0, y: -1 },
+    down: { x: 0, y: 1 },
+    left: { x: -1, y: 0 },
+    right: { x: 1, y: 0 },
+  };
+
+  // roundRect jest świeższe niż część przeglądarek na Androidzie — domyknijmy je,
+  // żeby gra nie zależała od tej jednej metody.
+  if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+    CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      this.moveTo(x + rr, y);
+      this.arcTo(x + w, y, x + w, y + h, rr);
+      this.arcTo(x + w, y + h, x, y + h, rr);
+      this.arcTo(x, y + h, x, y, rr);
+      this.arcTo(x, y, x + w, y, rr);
+      this.closePath();
+      return this;
+    };
+  }
+
+  // Poziomy: # ściana, . ziemia, (spacja) pustka, R głaz, D diament,
+  // P gracz, E przeciwnik, X wyjście. Każdy wiersz ma dokładnie 16 znaków.
+  const LEVELS = [
+    { name: 'Pierwsze kroki', required: 4, time: 150, grid: [
+      '################',
+      '#P............X#',
+      '#.D...RR.R...D.#',
+      '#..............#',
+      '#.....####.....#',
+      '#.....####.....#',
+      '#...D..........#',
+      '#..........E...#',
+      '#.......D......#',
+      '#..............#',
+      '#...E..........#',
+      '#..............#',
+      '#.D..........D.#',
+      '#..............#',
+      '#..............#',
+      '################' ] },
+    { name: 'Kopalnia', required: 6, time: 150, grid: [
+      '################',
+      '#P.............#',
+      '#..R...R...R.E.#',
+      '#..............#',
+      '#..R...R.......#',
+      '#..............#',
+      '#..D.......D...#',
+      '#....D...D.....#',
+      '#..............#',
+      '#......D.......#',
+      '#..............#',
+      '#..............#',
+      '#............D.#',
+      '#.E.....E.....X#',
+      '#..............#',
+      '################' ] },
+    { name: 'Zamknięta komora', required: 8, time: 160, grid: [
+      '################',
+      '#P.............#',
+      '#.D.....D......#',
+      '#....D.......E.#',
+      '#...R....R.....#',
+      '#..............#',
+      '#..D...D.......#',
+      '#.......D......#',
+      '#...R....R.....#',
+      '#.D...D........#',
+      '#.........######',
+      '#......R..#...##',
+      '#..E........X.##',
+      '#...D...E.#...##',
+      '#.........######',
+      '################' ] },
+    { name: 'Piętro w górę', required: 8, time: 150, grid: [
+      '################',
+      '#P............X#',
+      '#....R...R.....#',
+      '#..D......D....#',
+      '#..............#',
+      '#############.##',
+      '#..............#',
+      '#.....D.....ED.#',
+      '#......R.......#',
+      '#.D............#',
+      '##.#############',
+      '#..............#',
+      '#...D.......D..#',
+      '#..E....D..R...#',
+      '#..............#',
+      '################' ] },
+    { name: 'Taniec na przepaściach', required: 10, time: 160, grid: [
+      '################',
+      '#P.R.R.R.R.R.R.#',
+      '#.D.D.D.D.D.D.D#',
+      '#R.R.R.R.R.R.R.#',
+      '#.D.D.D.D.D.D.D#',
+      '#R.R.R.R.R.RER.#',
+      '#.D.D.D.D.D.D.D#',
+      '#R.R.R.E.R.R.R.#',
+      '#.D.D.D.D.D.D.D#',
+      '#R.R.R.R.R.R.R.#',
+      '#.D.D.D.D.D.D.D#',
+      '#R.E.R.R.R.R.R.#',
+      '#.D.D.D.D.D.D.D#',
+      '#R.R.R.R.R.R.R.#',
+      '#.D.D.D.D.D.D.X#',
+      '################' ] },
+    { name: 'Lawina', required: 10, time: 150, grid: [
+      '################',
+      '#P.R.R.R.R.R.RX#',
+      '#.R.E.R.R.R.R.R#',
+      '#R.R.R.R.R.R.R.#',
+      '#.R.R.R.R.R.R.R#',
+      '#R.R.R.R.R.R.R.#',
+      '#.D.D.D.D.D.D.D#',
+      '#DED.D.D.D.DED.#',
+      '#.D.D.D.D.D.D.D#',
+      '#D.D.D.D.D.D.D.#',
+      '#.R.R.R.R.R.R.R#',
+      '#R.R.R.R.R.R.R.#',
+      '#.R.R.RER.R.R.R#',
+      '#R.R.R.R.R.R.R.#',
+      '#..............#',
+      '################' ] },
+    { name: 'Labirynt', required: 12, time: 170, grid: [
+      '################',
+      '#P             #',
+      '#....D...D.... #',
+      '#.....RE....D. #',
+      '#............. #',
+      '#.             #',
+      '#. ............#',
+      '#. .ED.D.D..D..#',
+      '#. ............#',
+      '#.            .#',
+      '#............ .#',
+      '#....D..DDRE. .#',
+      '#............ .#',
+      '#              #',
+      '#...D...E..D..X#',
+      '################' ] },
+    { name: 'Serce ciemności', required: 14, time: 180, grid: [
+      '################',
+      '#P.............#',
+      '#.D....ED....D.#',
+      '#..D........D..#',
+      '#......RR......#',
+      '#....R....R....#',
+      '#.....DDDD.....#',
+      '#.E...DDDD...E.#',
+      '#.D...DDDD...D.#',
+      '#.....DDDD.....#',
+      '#....R....R....#',
+      '#......RR......#',
+      '#..D........D..#',
+      '#.D....ED....D.#',
+      '#.............X#',
+      '################' ] },
+  ];
+
+  // =====================================================================
+  //  Stan gry
+  // =====================================================================
+
+  let stan = 'start';        // start | playing | dying | levelclear | gameover | win | paused
+  let levelIndex = 0;
+  let terrain = [];          // [y][x] -> T.*
+  let items = [];            // [y][x] -> null | {k:'rock',d} | {k:'dia'}
+  let enemies = [];          // {x,y,alive,phase,anim}
+  let player = { x: 1, y: 1, dir: 'down', anim: 0, alive: true };
+  let diamondsGot = 0;
+  let required = 0;
+  let exitOpen = false;
+  let score = 0;
+  let lives = 3;
+  let timeLeftMs = 0;
+  let tick = 0;
+  let deathT = 0;
+  let clearT = 0;
+  let shake = 0;
+  let bumpT = 0;
+  let particles = [];
+  let highScore = 0;
+  let muted = false;
+
+  try {
+    highScore = parseInt(localStorage.getItem('boulderdash.hi') || '0', 10) || 0;
+    muted = localStorage.getItem('boulderdash.mute') === '1';
+  } catch (e) { /* prywatny tryb — lecimy bez zapamiętywania */ }
+
+  // =====================================================================
+  //  Canvas i układ
+  // =====================================================================
+
+  const canvas = document.getElementById('grafika');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, dpr = 1;
+  let hudH = 60, ctrlH = 190, tile = 32, gridX = 0, gridY = 0, gridW = 0, gridH = 0;
+
+  function layout() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+
+    hudH = Math.round(Math.max(46, Math.min(82, H * 0.085)));
+    ctrlH = Math.round(Math.max(128, Math.min(215, H * 0.21)));
+    document.documentElement.style.setProperty('--padH', ctrlH + 'px');
+
+    const availH = H - hudH - ctrlH;
+    tile = Math.max(8, Math.floor(Math.min(W / COLS, availH / ROWS)));
+    gridW = tile * COLS;
+    gridH = tile * ROWS;
+    gridX = Math.floor((W - gridW) / 2);
+    gridY = hudH + Math.floor((availH - gridH) / 2);
+  }
+
+  // Deterministyczny „szum” per kratka — tekstury nie migoczą między klatkami.
+  function rnd2(x, y, s) {
+    let h = (x * 374761393 + y * 668265263 + s * 1274126177) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  // =====================================================================
+  //  Dźwięk (WebAudio, bez plików)
+  // =====================================================================
+
+  let AC = null;
+  function ac() {
+    if (!AC) {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      if (!Ctor) return null;
+      AC = new Ctor();
+    }
+    if (AC.state === 'suspended') AC.resume();
+    return AC;
+  }
+  function tone(f, dur, type, vol, delay, slideTo) {
+    if (muted) return;
+    const c = ac();
+    if (!c) return;
+    try {
+      const t = c.currentTime + (delay || 0);
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = type || 'square';
+      o.frequency.setValueAtTime(f, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+      g.gain.setValueAtTime(vol || 0.12, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(c.destination);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    } catch (e) { /* audio to dodatek, nie może wywrócić gry */ }
+  }
+  function szum(dur, vol, delay, f) {
+    if (muted) return;
+    const c = ac();
+    if (!c) return;
+    try {
+      const t = c.currentTime + (delay || 0);
+      const n = Math.floor(c.sampleRate * dur);
+      const buf = c.createBuffer(1, n, c.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const s = c.createBufferSource();
+      s.buffer = buf;
+      const g = c.createGain();
+      g.gain.setValueAtTime(vol || 0.1, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      const filt = c.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = f || 900;
+      s.connect(filt).connect(g).connect(c.destination);
+      s.start(t);
+    } catch (e) { /* jw. */ }
+  }
+
+  const sfx = {
+    kopa()      { szum(0.08, 0.10, 0, 700); tone(90, 0.06, 'triangle', 0.06); },
+    diament()   { tone(880, 0.09, 'square', 0.09); tone(1320, 0.12, 'square', 0.08, 0.06); },
+    glaz()      { szum(0.12, 0.16, 0, 300); tone(60, 0.12, 'sine', 0.12, 0, 40); },
+    zgniecenie(){ szum(0.16, 0.2, 0, 500); tone(120, 0.14, 'sawtooth', 0.1, 0, 50); },
+    smierc()    { tone(400, 0.5, 'sawtooth', 0.12, 0, 60); szum(0.4, 0.12, 0, 400); },
+    wyjscie()   { tone(523, 0.1, 'square', 0.09); tone(659, 0.1, 'square', 0.09, 0.09); tone(784, 0.16, 'square', 0.09, 0.18); },
+    poziom()    { tone(523, 0.1, 'square', 0.1); tone(659, 0.1, 'square', 0.1, 0.1); tone(784, 0.1, 'square', 0.1, 0.2); tone(1047, 0.22, 'square', 0.1, 0.3); },
+    klik()      { tone(660, 0.05, 'square', 0.06); },
+    wrog()      { tone(200, 0.12, 'sawtooth', 0.1, 0, 90); },
+    tyk()       { tone(1200, 0.04, 'square', 0.05); },
+  };
+
+  // =====================================================================
+  //  Ładowanie poziomu
+  // =====================================================================
+
+  function loadLevel(idx) {
+    const def = LEVELS[idx];
+    terrain = [];
+    items = [];
+    enemies = [];
+    particles = [];
+    diamondsGot = 0;
+    exitOpen = false;
+    required = def.required;
+    timeLeftMs = def.time * 1000;
+    shake = 0;
+    let spawn = { x: 1, y: 1 };
+
+    for (let y = 0; y < ROWS; y++) {
+      terrain[y] = [];
+      items[y] = [];
+      const linia = String(def.grid[y] ?? '').padEnd(COLS, '.').slice(0, COLS);
+      for (let x = 0; x < COLS; x++) {
+        const c = linia[x];
+        let t = T.DIRT;
+        let it = null;
+        if (c === '#') t = T.WALL;
+        else if (c === '.') t = T.DIRT;
+        else if (c === ' ') t = T.AIR;
+        else if (c === 'R') { t = T.AIR; it = { k: 'rock', d: 0 }; }
+        else if (c === 'D') { t = T.AIR; it = { k: 'dia' }; }
+        else if (c === 'P') { t = T.AIR; spawn = { x, y }; }
+        else if (c === 'E') { t = T.AIR; enemies.push({ x, y, alive: true, phase: Math.floor(Math.random() * ENEMY_EVERY), anim: Math.random() * 100 }); }
+        else if (c === 'X') t = T.EXIT;
+        terrain[y][x] = t;
+        items[y][x] = it;
+      }
+    }
+    // Ramka zawsze ze ściany — nawet gdyby któryś wiersz miał dziurę.
+    for (let x = 0; x < COLS; x++) { terrain[0][x] = T.WALL; terrain[ROWS - 1][x] = T.WALL; }
+    for (let y = 0; y < ROWS; y++) { terrain[y][0] = T.WALL; terrain[y][COLS - 1] = T.WALL; }
+
+    player = { x: spawn.x, y: spawn.y, dir: 'down', anim: 0, alive: true };
+    levelIndex = idx;
+    stan = 'playing';
+  }
+
+  function startGame() {
+    score = 0;
+    lives = 3;
+    loadLevel(0);
+    sfx.klik();
+  }
+
+  function saveHigh() {
+    if (score > highScore) {
+      highScore = score;
+      try { localStorage.setItem('boulderdash.hi', String(highScore)); } catch (e) {}
+    }
+  }
+
+  // =====================================================================
+  //  Ruch gracza
+  // =====================================================================
+
+  let heldDir = null;
+  let lastMove = -999;
+
+  function probujRuch() {
+    if (stan !== 'playing' || !heldDir) return;
+    if (tick - lastMove < PLAYER_MOVE_EVERY) return;
+    lastMove = tick;
+    const d = DIRS[heldDir];
+    if (d) ruchGracza(d);
+  }
+
+  function urf() { bumpT = 6; sfx.tyk(); }
+
+  function smierc() {
+    if (stan !== 'playing') return;
+    player.alive = false;
+    stan = 'dying';
+    deathT = 0;
+    lives--;
+    shake = 1;
+    sfx.smierc();
+    czastki(player.x, player.y, 22, ['#ff8a5c', '#ffd166', '#e2574c']);
+  }
+
+  function poziomUkonczony() {
+    if (stan !== 'playing') return;
+    stan = 'levelclear';
+    clearT = 0;
+    score += 1000 + Math.floor(timeLeftMs / 1000) * 10;
+    sfx.poziom();
+    czastki(player.x, player.y, 26, ['#9fe8ff', '#8ee0a1', '#ffffff']);
+  }
+
+  // =====================================================================
+  //  Fizyka głazów i diamentów
+  // =====================================================================
+
+  function fizyka() {
+    const ruchy = [];
+    const iete = new Set();
+    const klucz = (x, y) => y * COLS + x;
+
+    for (let y = ROWS - 1; y >= 0; y--) {
+      for (let x = 0; x < COLS; x++) {
+        const it = items[y][x];
+        if (!it) continue;
+
+        // Spadanie w pionie ma priorytet.
+        if (y + 1 < ROWS && terrain[y + 1][x] === T.AIR && !items[y + 1][x] && !iete.has(klucz(x, y + 1))) {
+          ruchy.push({ fx: x, fy: y, tx: x, ty: y + 1, it });
+         iete.add(klucz(x, y + 1));
+          continue;
+        }
+
+        // Staczanie — tylko głazy, i tylko w dół skarpy (klasyczne BD).
+        if (it.k === 'rock') {
+          const kolejnosc = it.d !== 0 ? [it.d, -it.d] : [-1, 1];
+          for (const d of kolejnosc) {
+            const nx = x + d;
+            if (nx < 0 || nx >= COLS) continue;
+            if (
+              terrain[y][nx] === T.AIR &&
+              !items[y][nx] &&
+              !iete.has(klucz(nx, y)) &&
+              y + 1 < ROWS &&
+              terrain[y + 1][nx] === T.AIR
+            ) {
+              ruchy.push({ fx: x, fy: y, tx: nx, ty: y, it, d });
+             iete.add(klucz(nx, y));
+              it.d = d;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    if (ruchy.length === 0) return;
+    // Najpierw zwolnij pola źródłowe, potem Postaw na celach — cele są zawsze
+    // puste i unikalne, więc nic się nie nadpisze ani nie zniknie.
+    for (const r of ruchy) items[r.fy][r.fx] = null;
+    for (const r of ruchy) items[r.ty][r.tx] = r.it;
+
+    let jakisGlaz = false;
+    for (const r of ruchy) if (r.it.k === 'rock' && r.ty > r.fy) jakisGlaz = true;
+    if (jakisGlaz) sfx.glaz();
+  }
+
+  function kolizjeGlazow() {
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const it = items[y][x];
+        if (!it || it.k !== 'rock') continue;
+        if (player.alive && player.x === x && player.y === y) {
+          smierc();
+        }
+        for (const e of enemies) {
+          if (e.alive && e.x === x && e.y === y) {
+            e.alive = false;
+            score += 150;
+            sfx.zgniecenie();
+            shake = Math.max(shake, 0.5);
+            czastki(x, y, 16, ['#e2574c', '#ff8a5c', '#7a1f1f']);
+          }
+        }
+      }
+    }
+  }
+
+  // =====================================================================
+  //  Przeciwnicy
+  // =====================================================================
+
+  function przeciwnikKrok(e) {
+    const opcje = [];
+    const kierunki = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const [dx, dy] of kierunki) {
+      const nx = e.x + dx;
+      const ny = e.y + dy;
+      if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) continue;
+      const t = terrain[ny][nx];
+      if (t === T.WALL || t === T.EXIT) continue;      // nie przez skalinę ani wyjście
+      if (items[ny][nx]) continue;                      // głaz/diament są zaporą
+      let zajety = false;
+      for (const o of enemies) {
+        if (o !== e && o.alive && o.x === nx && o.y === ny) { zajety = true; break; }
+      }
+      if (zajety) continue;
+      opcje.push({ nx, ny, d: Math.abs(nx - player.x) + Math.abs(ny - player.y) });
+    }
+    if (opcje.length === 0) return;
+
+    const teraz = Math.abs(e.x - player.x) + Math.abs(e.y - player.y);
+    opcje.sort((a, b) => a.d - b.d);
+    let wybor;
+    if (opcje[0].d < teraz) {
+      const najlepsze = opcje.filter((o) => o.d === opcje[0].d);
+      wybor = najlepsze[Math.floor(Math.random() * najlepsze.length)];
+    } else {
+      wybor = opcje[Math.floor(Math.random() * opcje.length)];  // bez drogi — błądzi
+    }
+
+    if (terrain[wybor.ny][wybor.nx] === T.DIRT) {
+      terrain[wybor.ny][wybor.nx] = T.AIR;               // przeciwnik tuneluje przez ziemię
+      czastki(wybor.nx, wybor.ny, 4, ['#8a5a2b', '#6d4520']);
+    }
+    e.x = wybor.nx;
+    e.y = wybor.ny;
+    e.anim++;
+
+    if (player.alive && e.x === player.x && e.y === player.y) smierc();
+  }
+
+  // =====================================================================
+  //  Cząsteczki
+  // =====================================================================
+
+  function czastki(kratkaX, kratkaY, n, kolory) {
+    const cx = gridX + kratkaX * tile + tile / 2;
+    const cy = gridY + kratkaY * tile + tile / 2;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 0.5 + Math.random() * 2.2;
+      particles.push({
+        x: cx, y: cy,
+        vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1,
+        zycie: 1,
+        kolor: kolory[Math.floor(Math.random() * kolory.length)],
+        rozmiar: Math.max(2, tile * (0.06 + Math.random() * 0.08)),
+      });
+    }
+    if (particles.length > 400) particles.splice(0, particles.length - 400);
+  }
+
+  function aktualizujCzastki() {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.12;
+      p.zycie -= 0.03;
+      if (p.zycie <= 0) particles.splice(i, 1);
+    }
+  }
+
+  // =====================================================================
+  //  Pętla symulacji
+  // =====================================================================
+
+  function krok() {
+    tick++;
+    if (shake > 0) shake = Math.max(0, shake - 0.06);
+    if (bumpT > 0) bumpT--;
+
+    if (stan === 'playing') {
+      timeLeftMs -= STEP_MS;
+      if (timeLeftMs <= 0) {
+        timeLeftMs = 0;
+        smierc();
+      }
+      probujRuch();
+      if (tick % PHYS_EVERY === 0) {
+        fizyka();
+        kolizjeGlazow();
+      }
+      for (const e of enemies) {
+        if (e.alive && (tick + e.phase) % ENEMY_EVERY === 0) przeciwnikKrok(e);
+      }
+    } else if (stan === 'dying') {
+      deathT += STEP_MS;
+      if (deathT > 1100) {
+        if (lives > 0) loadLevel(levelIndex);
+        else { stan = 'gameover'; saveHigh(); }
+      }
+    } else if (stan === 'levelclear') {
+      clearT += STEP_MS;
+      if (clearT > 1500) {
+        if (levelIndex + 1 < LEVELS.length) loadLevel(levelIndex + 1);
+        else { stan = 'win'; saveHigh(); }
+      }
+    }
+    aktualizujCzastki();
+  }
+
+  // Właściwy ruch gracza: kolizje, kopanie, zbieranie, wyjście.
+  function ruchGracza(d) {
+    player.dir = heldDir || player.dir;
+    const nx = player.x + d.x;
+    const ny = player.y + d.y;
+    if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) return;
+    const t = terrain[ny][nx];
+    if (t === T.WALL) { urf(); return; }
+    if (t === T.EXIT) { if (exitOpen) poziomUkonczony(); else urf(); return; }
+    const it = items[ny][nx];
+    if (it && it.k === 'rock') { urf(); return; }
+    for (const e of enemies) {
+      if (e.alive && e.x === nx && e.y === ny) { player.x = nx; player.y = ny; smierc(); return; }
+    }
+    player.x = nx; player.y = ny; player.anim++;
+    if (t === T.DIRT) { terrain[ny][nx] = T.AIR; sfx.kopa(); czastki(nx, ny, 8, ['#8a5a2b', '#6d4520', '#a06a33']); }
+    if (it && it.k === 'dia') {
+      items[ny][nx] = null;
+      diamondsGot++; score += 50; sfx.diament();
+      czastki(nx, ny, 12, ['#9fe8ff', '#ffffff', '#5fd0f0']);
+      if (diamondsGot >= required && !exitOpen) { exitOpen = true; sfx.wyjscie(); }
+    }
+  }
+
+  // =====================================================================
+  //  Rysowanie — obiekty
+  // =====================================================================
+
+  function px(kx) { return gridX + kx * tile; }
+  function py(ky) { return gridY + ky * tile; }
+
+  function rysujZiemie(x, y) {
+    const X = px(x), Y = py(y);
+    const g = ctx.createLinearGradient(X, Y, X, Y + tile);
+    g.addColorStop(0, '#8a5a2b');
+    g.addColorStop(1, '#6d4520');
+    ctx.fillStyle = g;
+    ctx.fillRect(X, Y, tile, tile);
+    // Kropki i pęknięcia — deterministyczne dla kratki.
+    ctx.fillStyle = 'rgba(60,38,18,0.5)';
+    for (let i = 0; i < 5; i++) {
+      const rx = rnd2(x, y, i), ry = rnd2(x, y, i + 50);
+      ctx.fillRect(X + rx * (tile - 3), Y + ry * (tile - 3), 2, 2);
+    }
+    ctx.fillStyle = 'rgba(190,130,70,0.4)';
+    for (let i = 0; i < 3; i++) {
+      const rx = rnd2(x, y, i + 90), ry = rnd2(x, y, i + 130);
+      ctx.fillRect(X + rx * (tile - 2), Y + ry * (tile - 2), 2, 2);
+    }
+    ctx.strokeStyle = 'rgba(40,25,12,0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(X + 0.5, Y + 0.5, tile - 1, tile - 1);
+  }
+
+  function rysujSciane(x, y) {
+    const X = px(x), Y = py(y);
+    const g = ctx.createLinearGradient(X, Y, X, Y + tile);
+    g.addColorStop(0, '#4a5261');
+    g.addColorStop(1, '#333a46');
+    ctx.fillStyle = g;
+    ctx.fillRect(X, Y, tile, tile);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(X, Y, tile, 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    for (let i = 0; i < 4; i++) {
+      const rx = rnd2(x, y, i + 7), ry = rnd2(x, y, i + 31);
+      ctx.fillRect(X + rx * (tile - 4), Y + ry * (tile - 4), 3, 2);
+    }
+    ctx.strokeStyle = 'rgba(15,18,24,0.6)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(X + 0.5, Y + 0.5, tile - 1, tile - 1);
+  }
+
+  function rysujGlaz(x, y, it) {
+    const cx = px(x) + tile / 2, cy = py(y) + tile / 2;
+    const r = tile * 0.46;
+    const g = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.4, r * 0.2, cx, cy, r);
+    g.addColorStop(0, '#c9b8a4');
+    g.addColorStop(0.6, '#9a8468');
+    g.addColorStop(1, '#6a5a48');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    // Kraterki.
+    ctx.fillStyle = 'rgba(70,58,44,0.55)';
+    for (let i = 0; i < 4; i++) {
+      const a = rnd2(x, y, i) * Math.PI * 2;
+      const dist = rnd2(x, y, i + 9) * r * 0.55;
+      const cr = r * (0.1 + rnd2(x, y, i + 17) * 0.12);
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * dist, cy + Math.sin(a) * dist, cr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(40,32,24,0.7)';
+    ctx.lineWidth = Math.max(1, tile * 0.04);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  function rysujDiament(x, y) {
+    const cx = px(x) + tile / 2, cy = py(y) + tile / 2;
+    const r = tile * 0.4;
+    const puls = 0.85 + 0.15 * Math.sin(tick * 0.15 + x * 1.3 + y * 0.7);
+    ctx.save();
+    ctx.translate(cx, cy);
+    // Szlachetny kamień: korona + pavilion.
+    const g = ctx.createLinearGradient(0, -r, 0, r);
+    g.addColorStop(0, '#d9f6ff');
+    g.addColorStop(0.5, '#7fd8ff');
+    g.addColorStop(1, '#3aa8d8');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-r, -r * 0.25);
+    ctx.lineTo(-r * 0.5, -r * 0.8);
+    ctx.lineTo(r * 0.5, -r * 0.8);
+    ctx.lineTo(r, -r * 0.25);
+    ctx.lineTo(0, r);
+    ctx.closePath();
+    ctx.fill();
+    // Fasetki.
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-r, -r * 0.25); ctx.lineTo(r, -r * 0.25);
+    ctx.moveTo(-r * 0.5, -r * 0.8); ctx.lineTo(-r * 0.25, -r * 0.25); ctx.lineTo(0, r);
+    ctx.moveTo(r * 0.5, -r * 0.8); ctx.lineTo(r * 0.25, -r * 0.25); ctx.lineTo(0, r);
+    ctx.stroke();
+    // Błysk.
+    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(tick * 0.2 + x);
+    ctx.fillStyle = '#ffffff';
+    const bw = r * 0.5 * puls;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.3, -r * 0.45);
+    ctx.lineTo(-r * 0.3 + bw, -r * 0.45);
+    ctx.lineTo(-r * 0.3, -r * 0.45 + bw * 0.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function rysujWyjscie(x, y) {
+    const X = px(x), Y = py(y);
+    if (exitOpen) {
+      // Otwarta studnia z zielonym blaskiem.
+      const g = ctx.createRadialGradient(X + tile / 2, Y + tile / 2, tile * 0.1, X + tile / 2, Y + tile / 2, tile * 0.7);
+      g.addColorStop(0, '#8ee0a1');
+      g.addColorStop(1, '#0c2a18');
+      ctx.fillStyle = g;
+      ctx.fillRect(X, Y, tile, tile);
+      // Drabinka w dół.
+      ctx.strokeStyle = '#bfe8c8';
+      ctx.lineWidth = Math.max(1.5, tile * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(X + tile * 0.35, Y); ctx.lineTo(X + tile * 0.35, Y + tile);
+      ctx.moveTo(X + tile * 0.65, Y); ctx.lineTo(X + tile * 0.65, Y + tile);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(1, tile * 0.04);
+      for (let i = 1; i < 4; i++) {
+        const yy = Y + (tile * i) / 4;
+        ctx.beginPath();
+        ctx.moveTo(X + tile * 0.35, yy); ctx.lineTo(X + tile * 0.65, yy);
+        ctx.stroke();
+      }
+      // Pulsujący blask.
+      ctx.globalAlpha = 0.25 + 0.2 * Math.sin(tick * 0.12);
+      ctx.fillStyle = '#8ee0a1';
+      ctx.fillRect(X - 2, Y - 2, tile + 4, tile + 4);
+      ctx.globalAlpha = 1;
+    } else {
+      // Zamknięte, metalowe skrzydło z czerwoną lampką.
+      const g = ctx.createLinearGradient(X, Y, X, Y + tile);
+      g.addColorStop(0, '#5a6472');
+      g.addColorStop(1, '#3a4250');
+      ctx.fillStyle = g;
+      ctx.fillRect(X, Y, tile, tile);
+      ctx.strokeStyle = '#20262e';
+      ctx.lineWidth = Math.max(1.5, tile * 0.06);
+      ctx.strokeRect(X + 1, Y + 1, tile - 2, tile - 2);
+      // Nity.
+      ctx.fillStyle = '#8a94a2';
+      const n = tile * 0.12;
+      ctx.beginPath(); ctx.arc(X + n, Y + n, n * 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(X + tile - n, Y + n, n * 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(X + n, Y + tile - n, n * 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(X + tile - n, Y + tile - n, n * 0.5, 0, Math.PI * 2); ctx.fill();
+      // Czerwona lampka (zablokowane).
+      ctx.fillStyle = '#e2574c';
+      ctx.beginPath();
+      ctx.arc(X + tile / 2, Y + tile / 2, tile * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.4 + 0.3 * Math.sin(tick * 0.1);
+      ctx.fillStyle = '#ff8a7a';
+      ctx.beginPath();
+      ctx.arc(X + tile / 2, Y + tile / 2, tile * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function rysujGracza() {
+    if (!player.alive && stan === 'dying') {
+      // Animacja śmierci: obrót i zanikanie.
+      const t = Math.min(1, deathT / 900);
+      ctx.save();
+      ctx.globalAlpha = 1 - t;
+      ctx.translate(px(player.x) + tile / 2, py(player.y) + tile / 2);
+      ctx.rotate(t * Math.PI * 2);
+      ctx.scale(1 - t * 0.5, 1 - t * 0.5);
+      malowanieGryficza(0, 0);
+      ctx.restore();
+      return;
+    }
+    const offset = bumpT > 0 ? (bumpT % 2 === 0 ? 2 : -2) * (DIRS[player.dir] ? DIRS[player.dir].x : 0) : 0;
+    const offsety = bumpT > 0 ? (bumpT % 2 === 0 ? 2 : -2) * (DIRS[player.dir] ? DIRS[player.dir].y : 0) : 0;
+    malowanieGryficza(px(player.x) + tile / 2 + offset, py(player.y) + tile / 2 + offsety);
+  }
+
+  function malowanieGryficza(cx, cy) {
+    const s = tile / 32;             // skalowanie do kratki
+    const krok = Math.floor(player.anim / 2) % 2;   // ramka chodu
+    const koordy = DIRS[player.dir] || DIRS.down;
+
+    // Nogki.
+    ctx.fillStyle = '#2a3a5c';
+    const legY = cy + 8 * s;
+    if (koordy.y >= 0) {
+      ctx.fillRect(cx - 6 * s, legY + (krok ? 0 : 2 * s), 4 * s, 8 * s);
+      ctx.fillRect(cx + 2 * s, legY + (krok ? 2 * s : 0), 4 * s, 8 * s);
+    } else {
+      ctx.fillRect(cx - 5 * s, legY, 4 * s, 8 * s);
+      ctx.fillRect(cx + 1 * s, legY, 4 * s, 8 * s);
+    }
+    // Ciało (kombinezon).
+    ctx.fillStyle = '#3f68b0';
+    ctx.beginPath();
+    ctx.roundRect(cx - 8 * s, cy - 4 * s, 16 * s, 14 * s, 4 * s);
+    ctx.fill();
+    // Rękawiki.
+    ctx.fillStyle = '#e8b88a';
+    ctx.beginPath();
+    ctx.arc(cx - 9 * s, cy + 2 * s, 3 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 9 * s, cy + 2 * s, 3 * s, 0, Math.PI * 2);
+    ctx.fill();
+    // Głowa.
+    ctx.fillStyle = '#f0c8a0';
+    ctx.beginPath();
+    ctx.arc(cx, cy - 8 * s, 7 * s, 0, Math.PI * 2);
+    ctx.fill();
+    // Kask z lampką.
+    ctx.fillStyle = '#f2a51f';
+    ctx.beginPath();
+    ctx.arc(cx, cy - 9 * s, 7.5 * s, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(cx - 8.5 * s, cy - 9.5 * s, 17 * s, 2.5 * s);
+    // Lampka świeci w stronę ruchu.
+    ctx.fillStyle = '#fff6c8';
+    ctx.beginPath();
+    ctx.arc(cx + koordy.x * 4 * s, cy - 11 * s + koordy.y * 2 * s, 2.2 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.25;
+    ctx.beginPath();
+    ctx.arc(cx + koordy.x * 4 * s, cy - 11 * s + koordy.y * 2 * s, 4.5 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    // Oczy.
+    ctx.fillStyle = '#1c2330';
+    if (koordy.y <= 0) {
+      ctx.beginPath();
+      ctx.arc(cx - 2.5 * s + koordy.x * s, cy - 7 * s, 1.3 * s, 0, Math.PI * 2);
+      ctx.arc(cx + 2.5 * s + koordy.x * s, cy - 7 * s, 1.3 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function rysujPrzeciwnika(e) {
+    const cx = px(e.x) + tile / 2, cy = py(e.y) + tile / 2;
+    const s = tile / 32;
+    const wiggle = Math.sin(e.anim * 0.8 + tick * 0.3);
+
+    // Nogi — po trzy z każdej strony, ruszają się w animacji.
+    ctx.strokeStyle = '#8a1f1f';
+    ctx.lineWidth = Math.max(1.5, 2.2 * s);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const yy = cy - 4 * s + i * 5 * s;
+      const wk = Math.sin(tick * 0.4 + i * 1.7 + e.anim) * 3 * s;
+      ctx.beginPath();
+      ctx.moveTo(cx - 6 * s, yy);
+      ctx.lineTo(cx - 13 * s, yy + 3 * s + wk);
+      ctx.moveTo(cx + 6 * s, yy);
+      ctx.lineTo(cx + 13 * s, yy + 3 * s - wk);
+      ctx.stroke();
+    }
+    // Ciało.
+    const g = ctx.createRadialGradient(cx - 3 * s, cy - 3 * s, 2 * s, cx, cy, 11 * s);
+    g.addColorStop(0, '#ff6b5c');
+    g.addColorStop(1, '#a82828');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 9 * s, 8 * s * (1 + wiggle * 0.04), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#5c1414';
+    ctx.lineWidth = Math.max(1, 1.5 * s);
+    ctx.stroke();
+    // Oczy patrzą w stronę gracza.
+    const dx = Math.sign(player.x - e.x), dy = Math.sign(player.y - e.y);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx - 3.5 * s, cy - 2 * s, 2.6 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 3.5 * s, cy - 2 * s, 2.6 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#14181f';
+    ctx.beginPath();
+    ctx.arc(cx - 3.5 * s + dx * s, cy - 2 * s + dy * s, 1.2 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 3.5 * s + dx * s, cy - 2 * s + dy * s, 1.2 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function rysujCzastki() {
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.zycie);
+      ctx.fillStyle = p.kolor;
+      ctx.fillRect(p.x - p.rozmiar / 2, p.y - p.rozmiar / 2, p.rozmiar, p.rozmiar);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // =====================================================================
+  //  Rysowanie — plansza, HUD, ekrany
+  // =====================================================================
+
+  function rysujPlansze() {
+    // Tło jaskini (pustki).
+    ctx.fillStyle = '#0a0d13';
+    ctx.fillRect(gridX - 2, gridY - 2, gridW + 4, gridH + 4);
+
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const t = terrain[y][x];
+        if (t === T.DIRT) rysujZiemie(x, y);
+        else if (t === T.WALL) rysujSciane(x, y);
+        else if (t === T.EXIT) rysujWyjscie(x, y);
+      }
+    }
+    // Obiekty (diamenty i głazy) — rysować od dołu, żeby nachodzenie wyglądało dobrze.
+    for (let y = ROWS - 1; y >= 0; y--) {
+      for (let x = 0; x < COLS; x++) {
+        const it = items[y][x];
+        if (!it) continue;
+        if (it.k === 'dia') rysujDiament(x, y);
+        else rysujGlaz(x, y, it);
+      }
+    }
+  }
+
+  function rysujHud() {
+    // Pasek górny.
+    const g = ctx.createLinearGradient(0, 0, 0, hudH);
+    g.addColorStop(0, '#101722');
+    g.addColorStop(1, '#0a0f18');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, hudH);
+    ctx.fillStyle = 'rgba(120,160,190,0.18)';
+    ctx.fillRect(0, hudH - 1, W, 1);
+
+    const def = LEVELS[levelIndex];
+    const fs = Math.max(11, Math.min(16, hudH * 0.24));
+    ctx.textBaseline = 'middle';
+
+    // Poziom + nazwa (lea).
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#9fc3da';
+    ctx.font = `bold ${fs}px ui-monospace, Menlo, Consolas, monospace`;
+    ctx.fillText(`POZIOM ${levelIndex + 1}`, 12, hudH * 0.32);
+    ctx.fillStyle = 'rgba(159,195,218,0.65)';
+    ctx.font = `${fs * 0.82}px ui-monospace, Menlo, Consolas, monospace`;
+    ctx.fillText(def.name.toUpperCase(), 12, hudH * 0.72);
+
+    // Diamenty (środek) — ikona + licznik.
+    const diaX = W * 0.5 - tile * 0.9;
+    ctx.save();
+    ctx.translate(diaX, hudH * 0.5);
+    const r = fs * 0.6;
+    const dg = ctx.createLinearGradient(0, -r, 0, r);
+    dg.addColorStop(0, '#d9f6ff'); dg.addColorStop(1, '#3aa8d8');
+    ctx.fillStyle = dg;
+    ctx.beginPath();
+    ctx.moveTo(-r, -r * 0.25); ctx.lineTo(-r * 0.5, -r * 0.8); ctx.lineTo(r * 0.5, -r * 0.8);
+    ctx.lineTo(r, -r * 0.25); ctx.lineTo(0, r); ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = diamondsGot >= required ? '#8ee0a1' : '#e8f0d8';
+    ctx.font = `bold ${fs}px ui-monospace, Menlo, Consolas, monospace`;
+    ctx.fillText(`${diamondsGot}/${required}`, diaX + r + 6, hudH * 0.5);
+
+    // Czas + wynik + życia (prawo), z odsunięciem na przyciski pauzy.
+    const right = W - 96;
+    const sek = Math.ceil(timeLeftMs / 1000);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = sek <= 15 ? (Math.floor(tick / 15) % 2 ? '#ff8a7a' : '#e2574c') : '#e8f0d8';
+    ctx.font = `bold ${fs * 1.05}px ui-monospace, Menlo, Consolas, monospace`;
+    ctx.fillText(`${sek}`, right, hudH * 0.32);
+    ctx.fillStyle = '#9fc3da';
+    ctx.font = `${fs * 0.8}px ui-monospace, Menlo, Consolas, monospace`;
+    ctx.fillText(`PKT ${score}`, right, hudH * 0.72);
+
+    // Życia jako serduszka (lea, pod numerem poziomu).
+    const hx = 12;
+    const hy = hudH - fs * 0.7;
+    for (let i = 0; i < lives; i++) {
+      malujSerce(hx + i * fs * 1.1, hy, fs * 0.42, '#e2574c');
+    }
+  }
+
+  function malujSerce(cx, cy, r, kolor) {
+    ctx.fillStyle = kolor;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + r);
+    ctx.bezierCurveTo(cx - r * 1.4, cy, cx - r * 0.7, cy - r, cx, cy - r * 0.3);
+    ctx.bezierCurveTo(cx + r * 0.7, cy - r, cx + r * 1.4, cy, cx, cy + r);
+    ctx.fill();
+  }
+
+  function tekst(x, y, tresc, rozmiar, kolor, waga) {
+    ctx.fillStyle = kolor;
+    ctx.font = `${waga || 'bold'} ${rozmiar}px ui-monospace, Menlo, Consolas, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tresc, x, y);
+  }
+
+  function rysujEkrany() {
+    const cx = W / 2;
+    if (stan === 'start') {
+      ciemno(0.82);
+      const big = Math.min(44, W * 0.09);
+      tekst(cx, H * 0.28, 'BOULDER DASH', big, '#9fe8ff');
+      tekst(cx, H * 0.28 + big * 0.9, 'podziemna jaskinia', big * 0.34, 'rgba(159,195,218,0.7)', 'normal');
+      const s = Math.min(15, W * 0.032);
+      const linie = [
+        'Wykop diamenty i dotrzyj do wyjścia',
+        'przed końcem czasu.',
+        '',
+        'Głazy spadają i toczą — użyj ich',
+        'na przeciwników, ale uważaj na siebie.',
+        '',
+        'Sterowanie: krzyżyk dotykowy',
+        'albo strzałki / WASD',
+      ];
+      linie.forEach((l, i) => tekst(cx, H * 0.46 + i * s * 1.5, l, s, '#cfe3ee', 'normal'));
+      if (highScore > 0) tekst(cx, H * 0.86, `REKORD: ${highScore}`, s, '#ffd166');
+      if (Math.floor(tick / 20) % 2 === 0) tekst(cx, H * 0.76, 'DOTKNIJ ABY ZAGRAĆ', s * 1.05, '#8ee0a1');
+    } else if (stan === 'paused') {
+      ciemno(0.6);
+      const big = Math.min(38, W * 0.08);
+      tekst(cx, H * 0.42, 'PAUZA', big, '#9fc3da');
+      tekst(cx, H * 0.42 + big, 'dotknij lub naciśnij P', Math.min(15, W * 0.032), 'rgba(207,227,238,0.7)', 'normal');
+    } else if (stan === 'levelclear') {
+      ciemno(0.5);
+      const big = Math.min(34, W * 0.07);
+      tekst(cx, H * 0.42, 'POZIOM UKOŃCZONY', big, '#8ee0a1');
+      tekst(cx, H * 0.42 + big, `+${1000 + Math.floor(timeLeftMs / 1000) * 10} pkt`, Math.min(18, W * 0.04), '#ffd166');
+    } else if (stan === 'dying' && deathT > 500) {
+      // Krótka informacja zanim level się zrestartuje.
+      if (lives > 0) {
+        ciemno(0.3);
+        tekst(cx, H * 0.4, 'O NIE!', Math.min(30, W * 0.06), '#ff8a7a');
+      }
+    } else if (stan === 'gameover') {
+      ciemno(0.82);
+      const big = Math.min(40, W * 0.085);
+      tekst(cx, H * 0.34, 'KONIEC GRY', big, '#e2574c');
+      tekst(cx, H * 0.34 + big, `WYNIK: ${score}`, Math.min(20, W * 0.045), '#e8f0d8');
+      if (score >= highScore && score > 0) tekst(cx, H * 0.34 + big * 1.8, 'NOWY REKORD!', Math.min(16, W * 0.036), '#ffd166');
+      else tekst(cx, H * 0.34 + big * 1.8, `REKORD: ${highScore}`, Math.min(16, W * 0.036), 'rgba(159,195,218,0.7)', 'normal');
+      if (Math.floor(tick / 20) % 2 === 0) tekst(cx, H * 0.7, 'DOTKNIJ, ABY ZAGRAĆ PONOWNIE', Math.min(15, W * 0.032), '#8ee0a1');
+    } else if (stan === 'win') {
+      ciemno(0.82);
+      const big = Math.min(38, W * 0.08);
+      tekst(cx, H * 0.32, 'WYGRAŁEŚ!', big, '#8ee0a1');
+      tekst(cx, H * 0.32 + big, `WYNIK: ${score}`, Math.min(20, W * 0.045), '#e8f0d8');
+      tekst(cx, H * 0.32 + big * 1.9, 'wszystkie levelsy ukończone', Math.min(14, W * 0.03), 'rgba(207,227,238,0.7)', 'normal');
+      if (Math.floor(tick / 20) % 2 === 0) tekst(cx, H * 0.68, 'DOTKNIJ, ABY ZAGRAĆ PONOWNIE', Math.min(15, W * 0.032), '#8ee0a1');
+    }
+  }
+
+  function ciemno(a) {
+    ctx.fillStyle = `rgba(4,6,10,${a})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function render() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#07090d';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    if (shake > 0) {
+      ctx.translate((Math.random() - 0.5) * shake * 9, (Math.random() - 0.5) * shake * 9);
+    }
+    if (stan !== 'start') {
+      rysujPlansze();
+      for (const e of enemies) if (e.alive) rysujPrzeciwnika(e);
+      rysujGracza();
+      rysujCzastki();
+    } else {
+      // Za ekranem startowego przesypiają się głazy — samo klimatu.
+      rysujTloStartowe();
+    }
+    ctx.restore();
+
+    if (stan !== 'start') rysujHud();
+    rysujEkrany();
+  }
+
+  function rysujTloStartowe() {
+    // przesypiające się głazy za napisem tytułowym
+    ctx.save();
+    for (let i = 0; i < 14; i++) {
+      const x = (rnd2(i, 3, 1) * W);
+      const speed = 0.3 + rnd2(i, 7, 2) * 0.8;
+      const y = ((tick * speed + rnd2(i, 11, 3) * H * 3) % (H + 80)) - 40;
+      const r = 6 + rnd2(i, 13, 4) * 16;
+      ctx.globalAlpha = 0.16;
+      const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.2, x, y, r);
+      g.addColorStop(0, '#c9b8a4'); g.addColorStop(1, '#6a5a48');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  // =====================================================================
+  //  Główna pętla
+  // =====================================================================
+
+  let last = performance.now();
+  let acc = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    let dt = now - last;
+    last = now;
+    if (dt > 250) dt = 250;      // po przełączeniu karty nie gnaliśmy symulacji
+    acc += dt;
+    while (acc >= STEP_MS) {
+      acc -= STEP_MS;
+      krok();
+    }
+    render();
+  }
+
+  // =====================================================================
+  //  Wejście — klawiatura i dotyk
+  // =====================================================================
+
+  function kluczDir(k) {
+    switch (k) {
+      case 'ArrowUp': case 'w': case 'W': return 'up';
+      case 'ArrowDown': case 's': case 'S': return 'down';
+      case 'ArrowLeft': case 'a': case 'A': return 'left';
+      case 'ArrowRight': case 'd': case 'D': return 'right';
+      default: return null;
+    }
+  }
+
+  function ustawKierunek(dir) {
+    heldDir = dir;
+    if (stan === 'start' || stan === 'gameover' || stan === 'win') { startGame(); return; }
+    if (stan === 'paused') { stan = 'playing'; return; }
+    if (stan === 'playing') { lastMove = tick - PLAYER_MOVE_EVERY; probujRuch(); }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    const dir = kluczDir(e.key);
+    if (dir) {
+      e.preventDefault();
+      ustawKierunek(dir);
+      return;
+    }
+    if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
+      e.preventDefault();
+      togglePauza();
+    } else if (e.key === 'm' || e.key === 'M') {
+      e.preventDefault();
+      toggleCisza();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (stan === 'start' || stan === 'gameover' || stan === 'win') startGame();
+      else if (stan === 'paused') stan = 'playing';
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    const dir = kluczDir(e.key);
+    if (dir && heldDir === dir) heldDir = null;
+  });
+
+  function togglePauza() {
+    if (stan === 'playing') { stan = 'paused'; sfx.klik(); }
+    else if (stan === 'paused') { stan = 'playing'; sfx.klik(); }
+  }
+  function toggleCisza() {
+    muted = !muted;
+    try { localStorage.setItem('boulderdash.mute', muted ? '1' : '0'); } catch (e) {}
+    aktualizujIkoneDzwieku();
+    if (!muted) sfx.klik();
+  }
+  function aktualizujIkoneDzwieku() {
+    const f1 = document.getElementById('fala1');
+    const f2 = document.getElementById('fala2');
+    const kreska = document.getElementById('kreska');
+    if (f1) f1.style.display = muted ? 'none' : '';
+    if (f2) f2.style.display = muted ? 'none' : '';
+    if (kreska) kreska.style.display = muted ? '' : 'none';
+  }
+
+  // Krzyżyk dotykowy — pointerdown/up z repeatem trzymanym w pętli.
+  const pad = document.getElementById('pad');
+  pad.addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest('.pb');
+    if (!btn) return;
+    e.preventDefault();
+    btn.classList.add('wcisniety');
+    ustawKierunek(btn.dataset.dir);
+    btn.setPointerCapture && btn.setPointerCapture(e.pointerId);
+  });
+  const zwolnij = (e) => {
+    const btn = e.target.closest('.pb');
+    document.querySelectorAll('.pb.wcisniety').forEach((b) => b.classList.remove('wcisniety'));
+    if (btn && heldDir === btn.dataset.dir) heldDir = null;
+  };
+  pad.addEventListener('pointerup', zwolnij);
+  pad.addEventListener('pointercancel', zwolnij);
+  pad.addEventListener('pointerleave', zwolnij);
+
+  document.getElementById('pauza').addEventListener('click', (e) => {
+    e.preventDefault();
+    if (stan === 'start' || stan === 'gameover' || stan === 'win') startGame();
+    else togglePauza();
+  });
+  document.getElementById('cisza').addEventListener('click', (e) => {
+    e.preventDefault();
+    ac();               // odblokuj audio gestem użytkownika
+    toggleCisza();
+  });
+
+  // Dotknięcie planszy na ekranach końcowych też zaczyna grę.
+  canvas.addEventListener('pointerdown', () => {
+    ac();
+    if (stan === 'start' || stan === 'gameover' || stan === 'win') startGame();
+    else if (stan === 'paused') stan = 'playing';
+  });
+
+  // Gra jest bez przewijania i bez gestu przybliżania — blokujemy oba.
+  document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+  window.addEventListener('resize', layout);
+  window.addEventListener('orientationchange', () => setTimeout(layout, 100));
+
+  // =====================================================================
+  //  Start
+  // =====================================================================
+
+  layout();
+  aktualizujIkoneDzwieku();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
