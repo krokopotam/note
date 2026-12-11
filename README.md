@@ -452,10 +452,10 @@ buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RA
 
 ## Gry
 
-Trzynaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
-Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard — plus
-Hexagon, który grą nie jest: to piaskownica fizyczna (dwadzieścia numerowanych kół w
-obracającym się sześciokącie), bez wyniku i bez końca.
+Czternaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
+Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard,
+Boulder Dash — plus Hexagon, który grą nie jest: to piaskownica fizyczna (dwadzieścia numerowanych
+kół w obracającym się sześciokącie), bez wyniku i bez końca.
 
 ```
 frontend/src/apps/games/<gra>/
@@ -496,6 +496,12 @@ frontend/src/apps/games/<gra>/
   aplikacja note — okno renderuje ramkę, a ramka dostaje `srcDoc`, bo współdzielony nginx na
   serwerze dokłada `X-Frame-Options: DENY`, który odcinałby zwykłe `src`. Origin zostaje ta sama,
   więc rekord stołu przeżywa w `localStorage`.
+- **Boulder Dash znowu jest plikiem, okno znowu ramką.** `boulder-dash.html` (50 kB, zero
+  zależności) to jaskinia 16 × 16 w stylu klasycznego Boulder Dash: głazy spadają, gdy pod nimi
+  pusto, i staczają się w dół skarpy, diamenty spadają tylko w pionie, a przeciwnicy tunelują przez
+  ziemię w stronę gracza. Osiem poziomów, limit diamentów otwierający wyjście, licznik czasu i żyć;
+  grafika i dźwięk rodzą się na canvasie i z oscylatorów, a sterowanie ma krzyżyk dotykowy oraz
+  strzałki / WASD. Ten sam schemat co Graveyard: `srcDoc`, rekord i wyciszenie w `localStorage`.
 - **Stół wygląda jak grafik, nie jak diagram.** Szare korytarze po bokach, czerwone koło zębate
   pośrodku, zielone gumowe bandy, krwiste bryzgi, pierścień rzymskich cyfr wokół koła i wioska
   z kościółkiem pod księżycem. Koło nie jest dekoracją: kręci się, a uderzenie dostaje od niego

@@ -39,11 +39,17 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Jeden przewijany element w oknie czatu (wątek) — bez drugiego scrolla ramki | gotowy, sprawdzony 320–600 px |
 | Układ na telefon (ikony w przepływie, aplikacja na cały ekran, pasek na dole, safe area) | gotowy, testy |
 | Notatnik na telefonie (osobny ekran listy i osobny ekran notatki) | gotowy, działa |
-| Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Hexagon (folder „Gry") | gotowy, działa |
+| Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard, Hexagon (folder „Gry") | gotowy, działa |
+| Boulder Dash — jaskinia 16×16 w jednym pliku HTML w ramce (jak Graveyard): 8 poziomów, głazy spadają i staczają, przeciwnicy tunelują, krzyżyk dotykowy | gotowy, **wdrożony 2026-12-11**, migracja 021 na ośmiu pulpitach |
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1406 przechodzi (backend 296, frontend 1110). `npm run lint` → czysto.
+Testy: `npm test` → 1437 przechodzi (backend 300, frontend 1137). `npm run lint` → czysto.
+
+Migracja `021_boulder_dash.sql` (ikona „Boulder Dash" na istniejące pulpity) przećwiczona w
+`db.test.js` (pętla `DOKŁADANE_GRY`), a przed restartem na serwerze zrobiona kopia `VACUUM INTO`
+z `integrity_check: ok`. **Wdrożona 2026-12-11** — na serwerze osiem ikon (po jednej na pulpit),
+`integrity_check: ok`, `/boulder-dash.html` oddaje się z HTTP 200.
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na
