@@ -152,7 +152,6 @@
   const STEP_MS = 1000 / 30;      // krok symulacji (30 na sekundę)
   const PLAYER_MOVE_EVERY = 3;    // co ile kroków gracz robi kolejny ruch (szybciej niż spada głaz)
   const PHYS_EVERY = 4;           // co ile kroków fizyka głazów (wolniej niż bieg gracza)
-  const GLAZ_DELAY = 3;           // ile wywołań fizyki głaz "chrupie", zanim runie (czas na ucieczkę)
   const ENEMY_EVERY = 10;         // co ile kroków przeciwnik (40% wolniej)          // co ile kroków przeciwnik
 
   const DIRS = {
@@ -2144,15 +2143,7 @@
 
         const spada = y + 1 < ROWS && terrain[y + 1][x] === T.AIR && !items[y + 1][x] && !iete.has(klucz(x, y + 1));
 
-        // Głaz nie runie natychmiast: najpierw chrupie (opóźnienie), żeby gracz miał czas stepnąć z drogi.
-        if (it.k === 'rock') {
-          if (!spada) it.g = -1;                                      // stoi — zresetuj odliczanie
-          else if (it.g === undefined || it.g === -1) { it.g = GLAZ_DELAY; continue; }
-          else if (it.g > 0) { it.g--; continue; }                    // jeszcze czeka
-          // else g === 0: już leci — spadaj dalej bez opóźnienia
-        }
-
-        // Spadanie w pionie ma priorytet.
+        // Spadanie w pionie ma priorytet — głaz runie od razu, gdy straci podparcie (jak w oryginale).
         if (spada) {
           ruchy.push({ fx: x, fy: y, tx: x, ty: y + 1, it });
           iete.add(klucz(x, y + 1));
@@ -2409,8 +2400,7 @@
   }
 
   function rysujGlaz(x, y, it) {
-    const drganie = it.g > 0 ? Math.sin(tick * 1.1 + x * 2 + y) * tile * 0.05 : 0;
-    const cx = px(x) + tile / 2 + drganie, cy = py(y) + tile / 2;
+    const cx = px(x) + tile / 2, cy = py(y) + tile / 2;
     const r = tile * 0.46;
     const g = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.4, r * 0.2, cx, cy, r);
     g.addColorStop(0, '#c9b8a4');
