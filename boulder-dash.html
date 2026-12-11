@@ -150,8 +150,8 @@
   const T = { WALL: 0, DIRT: 1, AIR: 2, EXIT: 3 };
 
   const STEP_MS = 1000 / 30;      // krok symulacji (30 na sekundę)
-  const PLAYER_MOVE_EVERY = 4;    // co ile kroków gracz robi kolejny ruch
-  const PHYS_EVERY = 3;           // co ile kroków fizyka głazów
+  const PLAYER_MOVE_EVERY = 3;    // co ile kroków gracz robi kolejny ruch (szybciej niż spada głaz)
+  const PHYS_EVERY = 4;           // co ile kroków fizyka głazów (wolniej niż bieg gracza)
   const GLAZ_DELAY = 3;           // ile wywołań fizyki głaz "chrupie", zanim runie (czas na ucieczkę)
   const ENEMY_EVERY = 10;         // co ile kroków przeciwnik (40% wolniej)          // co ile kroków przeciwnik
 
