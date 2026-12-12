@@ -507,11 +507,14 @@ frontend/src/apps/games/<gra>/
 - **Pipe Mania skręca rury, zanim popłynie woda.** `pipe-mania.html` (zero zależności) to klasyczne
   układanie rur: najpierw stawiasz sieć od źródła do wyjścia, potem ciecz płynie grafem połączeń i
   jeśli trafi na otwarty koniec albo ślepe zakończenie — koniec. Cztery rodzaje rur (prosta, zakręt,
-  trójnik, krzyżak) we wszystkich obrotach, kolejka z podglądem, przeciąganie palcem, obrót
-  przyciskiem, a zielone i czerwone kropki pokazują poprawne i złe połączenia. Trzydzieści dwa
-  poziomy kampanii z gwiazdkami, tryb klasyczny, relaksacyjny i wyzwanie; wynik, rekordy i gwiazdki
-  zostają w `localStorage`. Ten sam schemat co Graveyard i Boulder Dash: `srcDoc`, a grafika i dźwięk
-  rodzą się na canvasie i z oscylatorów.
+  trójnik, krzyżak) we wszystkich obrotach, kolejka z podglądem, przeciąganie palcem, a obrót widać
+  od razu na rurze w tacce — jeszcze zanim trafi na planszę (tap w postawioną rurę obraca ją w
+  miejscu, a dźwignięta i upuszczona poza planszą wraca do kolejki). Zielone i czerwone kropki
+  pokazują poprawne i złe połączenia. Wygląd nawiązuje do klasyki: lawendowe kafle-poduszki na
+  szachownicy, miedziane rury z kołnierzami, jaskrawa ciecz z bąbelkami, mosiężny kran jako źródło i
+  złoty odpływ jako cel. Trzydzieści dwa poziomy kampanii z gwiazdkami, tryb klasyczny, relaksacyjny
+  i wyzwanie; wynik, rekordy i gwiazdki zostają w `localStorage`. Ten sam schemat co Graveyard i
+  Boulder Dash: `srcDoc`, a grafika i dźwięk rodzą się na canvasie i z oscylatorów.
 - **Stół wygląda jak grafik, nie jak diagram.** Szare korytarze po bokach, czerwone koło zębate
   pośrodku, zielone gumowe bandy, krwiste bryzgi, pierścień rzymskich cyfr wokół koła i wioska
   z kościółkiem pod księżycem. Koło nie jest dekoracją: kręci się, a uderzenie dostaje od niego
