@@ -77,7 +77,8 @@ export function PipeManiaApp() {
 
       {stan === 'gra' ? (
         <p className={styles.stopka} data-testid="pipemania-stopka">
-          dotknij rury w kolejce i pola na planszy · OBRÓĆ obraca · R i 1–4 na klawiaturze
+          dotknij rury w tacce i pola na planszy · OBRÓĆ / R obraca · długie przytrzymanie lub prawy
+          przycisk usuwa rurę
         </p>
       ) : null}
     </div>

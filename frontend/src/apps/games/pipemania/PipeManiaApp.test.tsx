@@ -89,6 +89,7 @@ describe('PipeManiaApp', () => {
     expect(screen.queryByTestId('pipemania-stopka')).toBeNull();
 
     await waitFor(() => expect(screen.getByTestId('pipemania-ramka')).toBeInTheDocument());
-    expect(screen.getByTestId('pipemania-stopka')).toHaveTextContent('kolejce');
+    expect(screen.getByTestId('pipemania-stopka')).toHaveTextContent('obraca');
+    expect(screen.getByTestId('pipemania-stopka')).toHaveTextContent('przytrzymanie');
   });
 });

@@ -72,7 +72,8 @@
     <div class="instrukcja">
       <p><b>Cel:</b> populate sieć rur od <b>źródła</b> (czerwony) do <b>wyjścia</b> (zielone), zanim zacznie płynąć ciecz.</p>
       <p><b>Dotyk:</b> dotknij rury w kolejce, potem pole na planszy, by ją postawić. Możesz też przeciągnąć rurę palcem.</p>
-      <p><b>Obrót:</b> przycisk OBRÓĆ lub klawisz <b>R</b> obraca rurę przed postawieniem.</p>
+      <p><b>Obrót:</b> przycisk OBRÓĆ albo klawisz <b>R</b> przekręca rurę trzymaną w tacce — widać to od razu. Tap w postawioną rurę obraca ją w miejscu.</p>
+      <p><b>Usuwanie:</b> <b>długie przytrzymanie</b> palca na rurze (albo <b>prawy przycisk myszy</b>) zwraca ją do tacki. Wokół pola rośnie wtedy czerwony pierścień.</p>
       <p><b>Rury:</b> prosta, zakrzywiona, trójnik i krzyżak. Ciecz płynie tylko po połączeniach rury.</p>
       <p><b>Uwaga:</b> jeśli ciecz trafi na otwarty koniec albo ślepe zakończenie — koniec gry.</p>
       <p><b>Punkty:</b> za długość przepływu, szybkie postawienie rur i ukończenie poziomu. Zdobądź gwiazdki.</p>
@@ -180,6 +181,7 @@ const audio = (() => {
     ustawCisine: (v) => { cisza = v; },
     czyCisza: () => cisza,
     polozenie: () => ton(320, 0.07, 'square', 0.12),
+    usun: () => { ton(300, 0.06, 'square', 0.1); ton(190, 0.09, 'square', 0.09, 0.05); },
     obrot: () => ton(520, 0.05, 'triangle', 0.1),
     select: () => ton(440, 0.05, 'sine', 0.08),
     start: () => { ton(220, 0.18, 'sawtooth', 0.1); ton(330, 0.22, 'sawtooth', 0.08, 0.05); },
@@ -256,7 +258,7 @@ const gra = {
   tryb: 'kampania', ekran: EKRAN.MENU, pauza: false,
   poziomIdx: 0, w: 6, h: 6, siatka: [],
   kolejka: [], wybrany: 0, rotacja: 0, rotObroty: 0, rotAnim: 0,
-  pozZrodla: null, pozWyjscia: null,
+  pozZrodla: null, pozWyjscia: null, przytrzymanie: null,
   score: 0, czas: 0, placed: 0, flow: null, komunikat: '',
   drag: null, // {element, px, py} podczas przeciągania
 };
@@ -508,6 +510,27 @@ function obrocRureNaPlanszy(x, y) {
   return true;
 }
 
+/* Usuwanie rury z powrotem do tacki: prawy przycisk myszy albo długie przytrzymanie palca. */
+const CZAS_PRZYTRZYMANIA = 450; // ms
+function usunRure(x, y) {
+  const pole = w_polu(x, y) ? gra.siatka[y][x] : null;
+  if (!pole || pole.fixed || pole.blocked || !pole.typ) return false;
+  gra.siatka[y][x] = null;
+  zwrocDoKolejki(pole);
+  gra.przytrzymanie = null;
+  audio.usun();
+  return true;
+}
+/* Wywoływane z pętli: po przejęciu gestu kasuje rurę i unieważnia dotknięcie. */
+function sprawdzPrzytrzymanie(now) {
+  const tr = gra.przytrzymanie;
+  if (!tr || gra.ekran !== EKRAN.PRZYGOTOWANIE || gra.pauza) return false;
+  if (now - tr.start < CZAS_PRZYTRZYMANIA) return false;
+  if (!usunRure(tr.x, tr.y)) { gra.przytrzymanie = null; return false; }
+  pointerStart = null; // palec jeszcze trzyma, ale tap po puszczeniu nie ma już co obracać
+  return true;
+}
+
 let pointerStart = null;
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault(); audio.odblokuj();
@@ -520,12 +543,22 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   const { x, y } = poleZPointera(e);
+  if (e.button === 2) { // prawy przycisk = usuń rurę do tacki
+    usunRure(x, y);
+    pointerStart = null;
+    return;
+  }
   pointerStart = { x, y, px: e.clientX, py: e.clientY };
+  const poleStart = w_polu(x, y) ? gra.siatka[y][x] : null;
+  gra.przytrzymanie = poleStart && poleStart.typ && !poleStart.fixed && !poleStart.blocked
+    ? { x, y, start: performance.now() }
+    : null;
 });
 canvas.addEventListener('pointermove', (e) => {
   if (gra.drag) { gra.drag.px = e.clientX; gra.drag.py = e.clientY; return; }
   if (pointerStart) {
     const odleglosc = Math.hypot(e.clientX - pointerStart.px, e.clientY - pointerStart.py);
+    if (odleglosc > TILE * 0.3) gra.przytrzymanie = null; // palec zszedł z rury — nie kasujemy
     if (odleglosc > TILE * 0.55) {
       const pole = gra.siatka[pointerStart.y] && gra.siatka[pointerStart.y][pointerStart.x];
       if (pole && pole.typ && !pole.fixed && !pole.blocked) {
@@ -549,6 +582,7 @@ canvas.addEventListener('pointerup', (e) => {
     return;
   }
   gra.drag = null;
+  gra.przytrzymanie = null;
   if (gra.ekran !== EKRAN.PRZYGOTOWANIE) { pointerStart = null; return; }
   if (pointerStart && pointerStart.x === x && pointerStart.y === y && w_polu(x, y)) {
     const pole = gra.siatka[y][x];
@@ -559,7 +593,7 @@ canvas.addEventListener('pointerup', (e) => {
 });
 canvas.addEventListener('pointercancel', () => {
   if (gra.drag && gra.drag.z === 'plansza') gra.siatka[gra.drag.from.y][gra.drag.from.x] = gra.drag.element;
-  gra.drag = null; pointerStart = null;
+  gra.drag = null; pointerStart = null; gra.przytrzymanie = null;
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -674,7 +708,10 @@ function rysujPlansze() {
     rysujRure(cx, cy, BIT(wj.dir), 0, -1, 0);
     rysujOdplyw(cx, cy);
   }
-  if (gra.ekran === EKRAN.PRZYGOTOWANIE) rysujPolaczenia();
+  if (gra.ekran === EKRAN.PRZYGOTOWANIE) {
+    rysujPolaczenia();
+    rysujPrzytrzymanie();
+  }
   if (gra.drag) {
     const rect = canvas.getBoundingClientRect();
     const el = gra.drag.z === 'kolejka' ? gra.kolejka[gra.wybrany] : gra.drag.element;
@@ -816,6 +853,23 @@ function rysujOdplyw(cx, cy) {
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * S * 0.18, Math.sin(a) * S * 0.18); ctx.stroke();
   }
   ctx.restore();
+}
+/* Pierścień rosnący pod palcem: za chwilę rura wróci do tacki. */
+function rysujPrzytrzymanie() {
+  const tr = gra.przytrzymanie;
+  if (!tr) return;
+  const postep = Math.min(1, (performance.now() - tr.start) / CZAS_PRZYTRZYMANIA);
+  if (postep < 0.12) return;
+  const lewy = OFFX + tr.x * TILE, gorny = OFFY + tr.y * TILE;
+  const cx = lewy + TILE / 2, cy = gorny + TILE / 2;
+  sciezkaRR(lewy + 2, gorny + 2, TILE - 4, TILE - 4, TILE * 0.2);
+  ctx.fillStyle = `rgba(255,86,54,${0.16 + postep * 0.26})`;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx, cy, TILE * 0.36, -Math.PI / 2, -Math.PI / 2 + postep * Math.PI * 2);
+  ctx.lineWidth = Math.max(2.5, TILE * 0.07);
+  ctx.strokeStyle = '#ff5636';
+  ctx.stroke();
 }
 /* Kropki na końcach rur: zielona = połączone, czerwona = ciecz wyciekłaby. */
 function rysujPolaczenia() {
@@ -982,6 +1036,7 @@ function petla(now) {
     const roznica = cel - gra.rotAnim;
     gra.rotAnim = Math.abs(roznica) < 0.002 ? cel : gra.rotAnim + roznica * Math.min(1, dt * 14);
   }
+  sprawdzPrzytrzymanie(now); // długie przytrzymanie palca oddaje rurę do tacki
   if (!gra.pauza) {
     if (gra.ekran === EKRAN.PRZYGOTOWANIE) {
       if (gra.tryb !== 'relaks') { gra.czas -= dt; if (gra.czas <= 0) { gra.czas = 0; startFlow(); } }
@@ -1013,6 +1068,8 @@ window.__pm = {
   zbudujPoziomy, czyJestDroga, nowaPlansza, polozenieRure, wezRure,
   startFlow, krokFlow, zakoncFlowe, losujRure, startPoziom,
   ustawObroty, obrocWybrana, zaznaczRure, maskaPodgladu, obrocRureNaPlanszy,
+  usunRure, sprawdzPrzytrzymanie, zwrocDoKolejki, CZAS_PRZYTRZYMANIA,
+  rozklad: () => ({ TILE, OFFX, OFFY, KTILE, KOLEJKA_X, KOLEJKA_Y }),
 };
 </script>
 </body>
