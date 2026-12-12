@@ -1736,9 +1736,24 @@ więc port zrobiłem jak przy Hashim: jeden plik HTML w korzeniu, okno pulpitu j
   z generatora i mówi jedną krawędź; drugie naciśnięcie bez ruchu podświetla pole, żeby nie
   wydawać rozwiązania za jednym razem.
 
-Czego **nie** sprawdzałem: nie grałem na prawdziwym Androidzie (dotyk, wibracje i
-przeciąganie były w Chromium z `hasTouch`/`isMobile`, DPR 3) i nie wdrażałem na serwer —
-migracja `024_slitherlink.sql` jest przećwiczona w `db.test.js`, a plik serwuje się lokalnie
-pod `/slitherlink.html` (HTTP 200, 116 kB). Pełny scenariusz przeszedł lokalnie w oknie pulpitu:
-rejestracja → folder „Gry" → ikona Slitherlink → ramka z `srcDoc` → partia do ekranu wygranej,
-rekord w `localStorage` i zero błędów w konsoli.
+**Wdrożone 2026-12-12** (`HOST_SSH=ubuntu@57.129.68.45 ./deploy/push.sh`): testy (backend 312,
+frontend 1229 = 1541), `tsc --noEmit`, `vite build`, `rsync`, a etap 1 instalacji staje na
+sprawdzaniu portu 8120 — o to i chodzi. Przed restartem kopia `VACUUM INTO`
+(`/home/ubuntu/backups/note-przed-slitherlinkem-2026-12-12T19-11.db`, `integrity_check: ok`,
+212 `desktop_items`), potem `systemctl restart note.wincyj.pl.service` → `active`.
+
+Po restarcie: `024_slitherlink.sql` w `schema_migrations`, **8 ikon Slitherlink dla 8 kont**
+(po jednej w folderze „Gry", bez duplikatów), `desktop_items` 212 → 220, `integrity_check: ok`,
+`/api/health` → `{"status":"ok"}`, `/api/notes` bez ciasteczka → 401, a
+`https://note.wincyj.pl/slitherlink.html` → HTTP 200 i 116 923 B — bajt w bajt tyle co w
+repozytorium (`cmp`). `index.html` z serwera wskazuje te same assety co lokalny build
+(`assets/index-DpGchVxm.js`, `assets/index-BwAkiY4Z.css`).
+
+Próba na produkcji w Chromium 900×900 z dotykiem (konto `probaslither` założone i usunięte po
+próbie): rejestracja → folder „Gry" → ikona Slitherlink → ramka z `srcDoc` → tapnięcie krawędzi
+stawia linię, drugie tapnięcie krzyżyk, PODP./SPRAWDŹ/COFIJ/PONÓW odpowiadają, partia do ekranu
+wygranej, rekord w `localStorage`, zero błędów w konsoli.
+
+Czego **nie** sprawdzałem: nie grałem na prawdziwym Androidzie (dotyk, wibracje i przeciąganie
+były w Chromium z `hasTouch`/`isMobile`, DPR 3), a próby w oknie pulpitu robiłem myszą i tapnięciem
+w Chromium, nie palcem na szybie.
