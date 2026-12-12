@@ -1725,6 +1725,13 @@ więc port zrobiłem jak przy Hashim: jeden plik HTML w korzeniu, okno pulpitu j
   „składam pętlę" żyje). Liczby po wycięciu: 17 / 26 / 32–44 / 34–56. `bezZgadywania` (czy sama
   propagacja dowiezie) wychodzi 0/80 — przy regułach pól i węzłów to normalne i nie jest to
   nigdzie obiecane graczowi.
+- **Motyw ciemny domyślnie, mimo specyfikacji, która prosiła o jasny.** Pierwsza wersja szła
+  w jasną kremową planszą i w ciemnym oknie pulpitu wyglądała jak wklejony slajd. Barwy siedzą
+  teraz wyłącznie w zmiennych `:root` (ciemne) i `html[data-motyw='jasny']`, a plansza dostaje
+  **klasy, nie atrybuty** `fill`/`stroke` — atrybut pierwszeństwa przed arkuszem, więc
+  `fill="#ffffff"` w rendererze zablokowałoby zmian motywu. Przełącznik jest w Ustawieniach i
+  zapisuje się z resztą preferencji; test diagnostyczny pilnuje, żeby atrybut na `<html>` w ogóle
+  istniał. Jasny motyw został, bo specyfikacja gry prosiła o jasne tło — nikt nie traci tej opcji.
 - **Trzy stany krawędzi, dwa sposoby ich zmieniania.** Mysz: lewy przełącza niezdecydowana↔linia,
   prawy niezdecydowana↔krzyżyk, menu kontekstowe zablokowane. Palec: tap kręci stanami po kolei,
   a przeciągnięcie maluje dalej (każda krawędź raz na gest). Trafienie w krawędź liczy się z

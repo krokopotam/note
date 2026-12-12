@@ -1,14 +1,14 @@
 /*
- * Arkusz okna Slitherlinka. Tło jest tu jasne, bo jasna jest gra sama — ciemna
- * ramka wokół kremowej planszy wyglądałaby jak rama od obrazu do obrazu.
+ * Arkusz okna Slitherlinka. Tło jest ciemne jak pulpit — gra domyślnie trzyma
+ * ciemny motyw, a jasny (z Ustawień w grze) i tak zasłania je własną planszą.
  */
 
 .okno {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #eceadf;
-  color: #2f3440;
+  background: #08131d;
+  color: #e6f2fb;
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
@@ -25,7 +25,7 @@
   width: 100%;
   min-height: 0;
   border: 0;
-  background: #eceadf;
+  background: #08131d;
 }
 
 .stopka {
@@ -35,8 +35,8 @@
   line-height: 1.35;
   letter-spacing: 0.2px;
   text-align: center;
-  color: rgb(61 68 81 / 62%);
-  background: #eceadf;
+  color: rgb(143 178 202 / 75%);
+  background: #08131d;
 }
 
 .status {
@@ -47,7 +47,7 @@
   padding: 24px;
   text-align: center;
   font-size: 13px;
-  color: rgb(47 52 64 / 78%);
+  color: rgb(230 242 251 / 78%);
 }
 
 .status p {
@@ -57,17 +57,17 @@
 .status button {
   justify-self: center;
   padding: 7px 16px;
-  border: 1px solid rgb(61 68 81 / 25%);
+  border: 1px solid rgb(44 74 102 / 90%);
   border-radius: 8px;
-  background: #fff;
-  color: #2f3440;
+  background: #12304a;
+  color: #e6f2fb;
   font: inherit;
   cursor: pointer;
 }
 
 .status button:hover {
-  border-color: rgb(31 71 200 / 60%);
-  color: #1f47c8;
+  border-color: rgb(74 140 255 / 80%);
+  color: #8ab6ff;
 }
 
 /* Na telefonie klawiatury nie ma — podpowiedź nie ma po co wisieć. */

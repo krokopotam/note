@@ -3,11 +3,44 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
-<meta name="theme-color" content="#eceadf" />
+<meta name="theme-color" content="#08131d" />
 <meta name="description" content="Slitherlink (Fences, Loopy) — gra logiczna o jednej zamkniętej pętli. Jeden plik, zero zależności, działa offline." />
 <title>Slitherlink — pętla</title>
 <style>
+  /*
+   * Dwa motywy w zmiennych: ciemny jest domyślny, bo pulpit note jest ciemny
+   * i gierka ma wyglądać jak jego część, a jasny został po specyfikacji gry —
+   * przełącza go Ustawienia → Motyw. Barwy siedzą tylko w tym miejscu:
+   * JavaScript nie czyta żadnej z tych zmiennych, plansza dostaje klasy,
+   * a nie atrybuty (atryt pierwszeństwa ma przed arkuszem, zmienna nie).
+   */
   :root {
+    --tlo: #08131d;
+    --tlo-jasne: #0b1a27;
+    --plansza: #10273a;
+    --siatka: #1e405b;
+    --cyfra: #dceaf6;
+    --akcent: #4a8cff;
+    --akcent-jasny: #8ab6ff;
+    --dobrze: #4fd28a;
+    --zle: #ff6b74;
+    --ostrzezenie: #ffc861;
+    --tekst: #e6f2fb;
+    --mute: #8fb2ca;
+    --pil: #12304a;
+    --pil-brz: #2c4a66;
+    --ramka: #16354d;
+    --cien: 0 2px 10px rgba(0, 0, 0, 0.35);
+    --tlo-zle: rgba(255, 107, 116, 0.17);
+    --tlo-dobrze: rgba(79, 210, 138, 0.13);
+    --tlo-brak: rgba(255, 200, 97, 0.11);
+    --krzyzyk: #4d7ba1;
+    --pil-akcent: #14314f;
+    --pil-akcent-brz: #3f6cb5;
+    --pil-hover: #b9b4a2;
+    --pil-wcisniecie: #1a3d5c;
+  }
+  html[data-motyw='jasny'] {
     --tlo: #eceadf;
     --tlo-jasne: #f7f5ee;
     --plansza: #ffffff;
@@ -24,6 +57,14 @@
     --pil-brz: #d5d2c5;
     --ramka: #e3e0d4;
     --cien: 0 2px 10px rgba(60, 55, 40, 0.10);
+    --tlo-zle: rgba(214, 69, 69, 0.13);
+    --tlo-dobrze: rgba(31, 157, 99, 0.10);
+    --tlo-brak: rgba(201, 138, 30, 0.09);
+    --krzyzyk: #b9b5a6;
+    --pil-akcent: #eef2ff;
+    --pil-akcent-brz: #b9c6f2;
+    --pil-hover: #b9b4a2;
+    --pil-wcisniecie: #f1efe6;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -87,18 +128,20 @@
 
   /* --- rysunki na planszy --- */
   .siatka-linia { stroke: var(--siatka); stroke-width: 1.6; stroke-linecap: round; }
-  .krawedz { stroke-linecap: round; opacity: 0; transition: opacity 0.14s ease, stroke 0.14s ease; }
+  .tlo-planszy { fill: var(--plansza); stroke: var(--ramka); stroke-width: 2; }
+  .krawedz { stroke: var(--akcent); stroke-linecap: round; opacity: 0;
+             transition: opacity 0.14s ease, stroke 0.14s ease; }
   .krawedz.linia { opacity: 1; }
-  .krzyzyk { stroke: #b9b5a6; stroke-width: 3.2; stroke-linecap: round; opacity: 0; transition: opacity 0.14s ease; }
+  .krzyzyk { stroke: var(--krzyzyk); stroke-width: 3.2; stroke-linecap: round; opacity: 0; transition: opacity 0.14s ease; }
   .krzyzyk.widoczny { opacity: 1; }
   .wskazowka { fill: var(--cyfra); font-weight: 700; text-anchor: middle; dominant-baseline: central;
                font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
   .wskazowka.spelniona { fill: var(--dobrze); }
   .wskazowka.zla { fill: var(--zle); }
   .tlo-pola { fill: transparent; }
-  .tlo-pola.zle { fill: rgba(214, 69, 69, 0.13); }
-  .tlo-pola.niekompletne { fill: rgba(201, 138, 30, 0.09); }
-  .tlo-pola.spelnione { fill: rgba(31, 157, 99, 0.10); }
+  .tlo-pola.zle { fill: var(--tlo-zle); }
+  .tlo-pola.niekompletne { fill: var(--tlo-brak); }
+  .tlo-pola.spelnione { fill: var(--tlo-dobrze); }
   .kropka-wezla { fill: var(--zle); opacity: 0; transition: opacity 0.2s ease; }
   .kropka-wezla.widoczna { opacity: 1; }
   .kursor { fill: none; stroke: var(--akcent-jasny); stroke-width: 3; opacity: 0; }
@@ -130,17 +173,17 @@
     box-shadow: 0 1px 2px rgba(60, 55, 40, 0.06);
     transition: background 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
   }
-  .pil:hover { border-color: #b9b4a2; }
-  .pil:active { transform: translateY(1px); background: #f1efe6; }
+  .pil:hover { border-color: var(--pil-hover); }
+  .pil:active { transform: translateY(1px); background: var(--pil-wcisniecie); }
   .pil[disabled] { opacity: 0.38; cursor: default; box-shadow: none; }
-  .pil.akcent { border-color: #b9c6f2; background: #eef2ff; color: var(--akcent); }
+  .pil.akcent { border-color: var(--pil-akcent-brz); background: var(--pil-akcent); color: var(--akcent); }
   .pil.maly { padding: 8px 9px; font-size: 11.5px; min-width: 46px; }
 
   /* --- nakładki --- */
   .nakladka {
     position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column;
     align-items: center; justify-content: flex-start; gap: 12px; padding: 22px 16px;
-    background: #f0eee6; text-align: center; overflow-y: auto;
+    background: var(--tlo); text-align: center; overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
   .nakladka.ukryty { display: none; }
@@ -161,8 +204,12 @@
   .przyklad { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 8px 0 4px; }
   .przyklad figure { display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .przyklad figcaption { font-size: 10.5px; color: var(--mute); }
-  .przyklad svg { width: 108px; height: 108px; border-radius: 10px; background: #fff;
+  .przyklad svg { width: 108px; height: 108px; border-radius: 10px; background: var(--plansza);
                   border: 1px solid var(--ramka); }
+  .przyklad .siatka-przykladu { stroke: var(--siatka); }
+  .przyklad .dobra { stroke: var(--akcent); }
+  .przyklad .zla { stroke: var(--zle); }
+  .przyklad .ostrzezenie { stroke: var(--ostrzezenie); }
 
   table.staty { border-collapse: collapse; font-size: 12.5px; width: min(400px, 92vw); }
   table.staty th, table.staty td { padding: 6px; border-bottom: 1px solid var(--ramka); text-align: right; }
@@ -172,7 +219,7 @@
 
   .karta {
     width: min(340px, 92vw); padding: 12px 14px; border: 1px solid var(--ramka); border-radius: 14px;
-    background: #fff; text-align: left; font-size: 13px; color: var(--tekst); line-height: 1.5;
+    background: var(--tlo-jasne); text-align: left; font-size: 13px; color: var(--tekst); line-height: 1.5;
     box-shadow: var(--cien);
   }
   .karta h3 { font-size: 11px; letter-spacing: 1px; color: var(--mute); margin-bottom: 6px; }
@@ -295,41 +342,41 @@
     <div class="przyklad">
       <figure>
         <svg viewBox="0 0 120 120" aria-label="przykład poprawnej pętli">
-          <g stroke="#d8d5c9" stroke-width="1.6">
+          <g class="siatka-przykladu" stroke-width="1.6" fill="none">
             <path d="M0 30h120M0 60h120M0 90h120M30 0v120M60 0v120M90 0v120" />
           </g>
-          <path d="M30 30h60v60H30z" fill="none" stroke="#1f47c8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M30 30h60v60H30z" fill="none" class="dobra" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
         <figcaption>dobra: jedna pętla, zamknięta</figcaption>
       </figure>
       <figure>
         <svg viewBox="0 0 120 120" aria-label="przykład złej pętli — otwarty koniec">
-          <g stroke="#d8d5c9" stroke-width="1.6">
+          <g class="siatka-przykladu" stroke-width="1.6" fill="none">
             <path d="M0 30h120M0 60h120M0 90h120M30 0v120M60 0v120M90 0v120" />
           </g>
-          <path d="M30 30h60v60H60" fill="none" stroke="#d64545" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="30" cy="90" r="7" fill="none" stroke="#d64545" stroke-width="3" />
+          <path d="M30 30h60v60H60" fill="none" class="zla" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="30" cy="90" r="7" fill="none" class="zla" stroke-width="3" />
         </svg>
         <figcaption>źle: otwarty koniec</figcaption>
       </figure>
       <figure>
         <svg viewBox="0 0 120 120" aria-label="przykład złej pętli — dwie osobne pętle">
-          <g stroke="#d8d5c9" stroke-width="1.6">
+          <g class="siatka-przykladu" stroke-width="1.6" fill="none">
             <path d="M0 30h120M0 60h120M0 90h120M30 0v120M60 0v120M90 0v120" />
           </g>
-          <path d="M15 15h30v30H15z" fill="none" stroke="#d64545" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M75 75h30v30H75z" fill="none" stroke="#d64545" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M15 15h30v30H15z" fill="none" class="zla" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M75 75h30v30H75z" fill="none" class="zla" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
         <figcaption>źle: dwie pętle zamiast jednej</figcaption>
       </figure>
       <figure>
         <svg viewBox="0 0 120 120" aria-label="przykład złej pętli — rozgałęzienie">
-          <g stroke="#d8d5c9" stroke-width="1.6">
+          <g class="siatka-przykladu" stroke-width="1.6" fill="none">
             <path d="M0 30h120M0 60h120M0 90h120M30 0v120M60 0v120M90 0v120" />
           </g>
-          <path d="M30 30h60v60H30z" fill="none" stroke="#d64545" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M60 30v60" fill="none" stroke="#d64545" stroke-width="6" stroke-linecap="round" />
-          <circle cx="60" cy="30" r="7" fill="none" stroke="#c98a1e" stroke-width="3" />
+          <path d="M30 30h60v60H30z" fill="none" class="zla" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M60 30v60" fill="none" class="zla" stroke-width="6" stroke-linecap="round" />
+          <circle cx="60" cy="30" r="7" fill="none" class="ostrzezenie" stroke-width="3" />
         </svg>
         <figcaption>źle: rozgałęzienie (4 krawędzie w węźle)</figcaption>
       </figure>
@@ -362,6 +409,11 @@
       <span>Wibracje</span>
       <button class="pil maly" id="uWibracje">WŁ.</button>
     </div>
+    <div class="pole-ust">
+      <span>Motyw</span>
+      <button class="pil maly" id="uMotyw">CIEMNY</button>
+    </div>
+    <p class="drobny">Ciemny pasuje do pulpitu note; jasny to wygląd z specyfikacji gry.</p>
     <div class="pole-ust">
       <span>Koloruj sprawdzone krawędzie</span>
       <button class="pil maly" id="uKolory">WŁ.</button>
@@ -1654,14 +1706,32 @@ function skasujDane() {
 /* ---------------- ustawienia ---------------- */
 
 const Ustawienia = {
-  dane: { dzwiek: true, wibracje: true, kolory: true },
+  dane: { dzwiek: true, wibracje: true, kolory: true, motyw: 'ciemny' },
 
   wczytaj() {
     const surowe = wczytajJSON(KLUCZE.ustawienia, {});
     Object.keys(this.dane).forEach((k) => {
+      // motyw jest słowem, nie flagą: 'boolean' by go przeoczyło
+      if (k === 'motyw') {
+        if (surowe[k] === 'ciemny' || surowe[k] === 'jasny') this.dane[k] = surowe[k];
+        return;
+      }
       if (typeof surowe[k] === 'boolean') this.dane[k] = surowe[k];
     });
     return this.dane;
+  },
+
+  /** Motyw żyje na <html>: arkusz przełącza całą grę jedną regułą. */
+  zastosujMotyw() {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    document.documentElement.setAttribute('data-motyw', this.dane.motyw);
+  },
+
+  przełączMotyw() {
+    this.dane.motyw = this.dane.motyw === 'ciemny' ? 'jasny' : 'ciemny';
+    this.zastosujMotyw();
+    this.zapisz();
+    return this.dane.motyw;
   },
 
   zapisz() {
@@ -1890,9 +1960,7 @@ const Renderer = {
         width: n * POLE + 52,
         height: n * POLE + 52,
         rx: 18,
-        fill: '#ffffff',
-        stroke: '#e3e0d4',
-        'stroke-width': 2,
+        class: 'tlo-planszy',
       },
       this.warstwy.tlo,
     );
@@ -1928,7 +1996,6 @@ const Renderer = {
           y1: g.y1,
           x2: g.x2,
           y2: g.y2,
-          stroke: '#1f47c8',
           'stroke-width': 13,
           'stroke-dasharray': POLE,
           'stroke-dashoffset': POLE,
@@ -2839,6 +2906,9 @@ function pokazStatystyki() {
 
 function odswiezUstawienia() {
   ELEMENTY.uDzwiek.textContent = Ustawienia.dane.dzwiek ? 'WŁ.' : 'WYŁ.';
+  if (ELEMENTY.uMotyw) {
+    ELEMENTY.uMotyw.textContent = Ustawienia.dane.motyw === 'ciemny' ? 'CIEMNY' : 'JASNY';
+  }
   ELEMENTY.uWibracje.textContent = Ustawienia.dane.wibracje ? 'WŁ.' : 'WYŁ.';
   ELEMENTY.uKolory.textContent = Ustawienia.dane.kolory ? 'WŁ.' : 'WYŁ.';
   const s = Statystyki.dane;
@@ -3016,6 +3086,17 @@ function diagnostyka() {
     return true;
   });
 
+  sprawdz('motyw jest ustawiony na <html> i da się go przełączyć', () => {
+    const przed = document.documentElement.getAttribute('data-motyw');
+    if (przed !== 'ciemny' && przed !== 'jasny') return 'brak motywu: ' + przed;
+    const ustawione = Ustawienia.przełączMotyw();
+    const po = document.documentElement.getAttribute('data-motyw');
+    Ustawienia.dane.motyw = przed;
+    Ustawienia.zastosujMotyw();
+    if (po !== ustawione) return 'arkusz nie usłyszał zmiany (' + po + ')';
+    return true;
+  });
+
   sprawdz('zegar i gwiazdki liczą się rozsądnie', () => {
     if (LOGIKA.formatCzas(0) !== '0:00' || LOGIKA.formatCzas(75) !== '1:15' || LOGIKA.formatCzas(600) !== '10:00') return 'format czasu';
     if (LOGIKA.gwiazdki({ wygrana: false, czas: 10, poziom: 'latwy', podpowiedzi: 0 }) !== 0) return 'przegrana ma gwiazdki';
@@ -3070,7 +3151,7 @@ function uruchom() {
     'plansza', 'komunikat', 'hudPoziom', 'hudNumer', 'hudCzas', 'hudRuchy', 'hudPodp',
     'stanKrawedzie', 'stanWskazowki', 'stanPetla', 'btnCofnij', 'btnPonow', 'btnWyczysc',
     'btnPodpowiedz', 'btnSprawdz', 'btnPauza', 'btnMenu', 'listaTrudnosci', 'statyCialo',
-    'uDzwiek', 'uWibracje', 'uKolory', 'uWyzeruj', 'uStanDanych', 'mNowa', 'mKontynuuj',
+    'uDzwiek', 'uWibracje', 'uKolory', 'uMotyw', 'uWyzeruj', 'uStanDanych', 'mNowa', 'mKontynuuj',
     'mDzienna', 'mTrudnosc', 'mStatystyki', 'mInstrukcja', 'mUstawienia', 'mTesty', 'mStopka',
     'tWroc', 'iWroc', 'uWroc', 'sWroc', 'pWznow', 'pRozwiazanie', 'pReset', 'pMenu',
     'wNastepna', 'wMenu', 'wTytul', 'wGwiazdki', 'wWynik', 'wDetal', 'pauzaInfo',
@@ -3080,6 +3161,7 @@ function uruchom() {
   });
 
   Ustawienia.wczytaj();
+  Ustawienia.zastosujMotyw();
   Statystyki.wczytaj();
   Renderer.montuj(ELEMENTY.plansza);
   Wejscie.montuj(ELEMENTY.plansza, Gra);
@@ -3130,6 +3212,13 @@ function uruchom() {
   });
 
   // ustawienia
+  ELEMENTY.uMotyw.addEventListener('click', () => {
+    const motyw = Ustawienia.przełączMotyw();
+    odswiezUstawienia();
+    // podświetlenie po „Sprawdź" trzyma kolory pola — po zmianie motywu arkusz namaluje je od nowa
+    Renderer.pokazOcene(null, false);
+    komunikat(motyw === 'ciemny' ? 'Motyw ciemny — jak pulpit.' : 'Motyw jasny.');
+  });
   ELEMENTY.uDzwiek.addEventListener('click', () => {
     const wlaczone = Ustawienia.przełącz('dzwiek');
     odswiezUstawienia();

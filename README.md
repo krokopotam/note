@@ -549,7 +549,10 @@ frontend/src/apps/games/<gra>/
   że postawiona krawędź nie mieści się w rozwiązaniu). „Sprawdź" koloruje nadmiary na czerwono,
   komplety na zielono i sygnalizuje otwarte końce, rozgałęzienia i dwie pętle — liczy zasady, nie
   podgląda rozwiązania. Sterowanie: tapnięcie kręci stanami po kolei, przeciągnięcie palcem maluje
-  dalej, mysz ma lewy/prawy przycisk, a strzałki prowadzą kursor. Gwiazdki, rekordy poziomów,
+  dalej, mysz ma lewy/prawy przycisk, a strzałki prowadzą kursor. **Domyślnie motyw ciemny**,
+  bo pulpit note jest ciemny i gierka ma wyglądać jak jego część; jasny (ten z specyfikacji)
+  zostaje w Ustawieniach → Motyw i przeżywa odświeżenie razem z resztą preferencji. Gwiazdki,
+  rekordy poziomów,
   zagadka dnia z ziarna daty i wznawianie partii po odświeżeniu siedzą w `localStorage`;
   `#testy` w adresie (albo guzik w menu) odpala wewnętrzne testy diagnostyczne. Ten sam schemat co
   przy Hashim: plik w `deploy/copy-standalone.js`, okno renderuje ramkę z `srcDoc`, a logika gry
