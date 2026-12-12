@@ -1,0 +1,3276 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#eceadf" />
+<meta name="description" content="Slitherlink (Fences, Loopy) — gra logiczna o jednej zamkniętej pętli. Jeden plik, zero zależności, działa offline." />
+<title>Slitherlink — pętla</title>
+<style>
+  :root {
+    --tlo: #eceadf;
+    --tlo-jasne: #f7f5ee;
+    --plansza: #ffffff;
+    --siatka: #d8d5c9;
+    --cyfra: #3d4451;
+    --akcent: #1f47c8;
+    --akcent-jasny: #4a72ef;
+    --dobrze: #1f9d63;
+    --zle: #d64545;
+    --ostrzezenie: #c98a1e;
+    --tekst: #2f3440;
+    --mute: #7c8493;
+    --pil: #ffffff;
+    --pil-brz: #d5d2c5;
+    --ramka: #e3e0d4;
+    --cien: 0 2px 10px rgba(60, 55, 40, 0.10);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--tlo);
+    overscroll-behavior: none;
+  }
+  body {
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color: var(--tekst);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #pojemnik { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--tlo); }
+
+  /* --- pasek nad planszą --- */
+  #gora {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px;
+    padding-top: calc(6px + env(safe-area-inset-top));
+    background: var(--tlo-jasne); border-bottom: 1px solid var(--ramka);
+  }
+  #hudMeta { display: flex; flex-direction: column; line-height: 1.15; min-width: 74px; }
+  #hudPoziom { font-size: 13px; font-weight: 800; letter-spacing: 1.4px; color: var(--cyfra); }
+  #hudNumer { font-size: 10.5px; color: var(--mute); letter-spacing: 0.4px; }
+  #hudPola { display: flex; gap: 10px; margin-left: auto; }
+  .pole { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+  .pole i { font-style: normal; font-size: 9px; letter-spacing: 1px; color: var(--mute); }
+  .pole b { font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--cyfra); }
+
+  #stan {
+    display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap;
+    padding: 3px 8px; font-size: 10.5px; letter-spacing: 0.3px;
+    color: var(--mute); background: var(--tlo); border-bottom: 1px solid var(--ramka);
+  }
+  #stan b { color: var(--cyfra); font-weight: 700; }
+  #stan .dobrze { color: var(--dobrze); }
+  #stan .zle { color: var(--zle); }
+
+  /* --- plansza --- */
+  #obszar { position: relative; flex: 1 1 auto; min-height: 0; display: grid; place-items: center; padding: 6px; }
+  #plansza {
+    display: block; width: 100%; height: 100%;
+    /* none, a nie manipulation: palcem rysuje się po planszy, a nie przewija
+       strony — inaczej przeglądarka zabiera gest jako pointercancel */
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  #komunikat {
+    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    max-width: 92%; padding: 8px 14px; border-radius: 12px;
+    background: rgba(47, 52, 64, 0.94); color: #f4f2ea;
+    font-size: 13px; line-height: 1.35; text-align: center;
+    opacity: 0; transition: opacity 0.18s ease; pointer-events: none;
+  }
+  #komunikat.widoczny { opacity: 1; }
+  #komunikat.blad { background: rgba(140, 32, 32, 0.95); color: #ffe9e9; }
+  #komunikat.dobrze { background: rgba(18, 100, 62, 0.95); color: #e2fff0; }
+
+  /* --- rysunki na planszy --- */
+  .siatka-linia { stroke: var(--siatka); stroke-width: 1.6; stroke-linecap: round; }
+  .krawedz { stroke-linecap: round; opacity: 0; transition: opacity 0.14s ease, stroke 0.14s ease; }
+  .krawedz.linia { opacity: 1; }
+  .krzyzyk { stroke: #b9b5a6; stroke-width: 3.2; stroke-linecap: round; opacity: 0; transition: opacity 0.14s ease; }
+  .krzyzyk.widoczny { opacity: 1; }
+  .wskazowka { fill: var(--cyfra); font-weight: 700; text-anchor: middle; dominant-baseline: central;
+               font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  .wskazowka.spelniona { fill: var(--dobrze); }
+  .wskazowka.zla { fill: var(--zle); }
+  .tlo-pola { fill: transparent; }
+  .tlo-pola.zle { fill: rgba(214, 69, 69, 0.13); }
+  .tlo-pola.niekompletne { fill: rgba(201, 138, 30, 0.09); }
+  .tlo-pola.spelnione { fill: rgba(31, 157, 99, 0.10); }
+  .kropka-wezla { fill: var(--zle); opacity: 0; transition: opacity 0.2s ease; }
+  .kropka-wezla.widoczna { opacity: 1; }
+  .kursor { fill: none; stroke: var(--akcent-jasny); stroke-width: 3; opacity: 0; }
+  .kursor.widoczny { opacity: 0.85; }
+  .podpowiedz-pierscien { fill: none; stroke: var(--ostrzezenie); stroke-width: 4; opacity: 0; }
+  .podpowiedz-pierscien.widoczny { opacity: 1; animation: pulsa 0.9s ease-in-out 3; }
+  @keyframes pulsa {
+    0%   { stroke-width: 3;  opacity: 0.25; }
+    50%  { stroke-width: 7;  opacity: 1; }
+    100% { stroke-width: 3;  opacity: 0.25; }
+  }
+  .petla-wygrana { fill: none; stroke: var(--dobrze); stroke-linecap: round; stroke-linejoin: round; }
+  .blad-krawedzi { stroke: var(--zle) !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .krawedz, .krzyzyk, .kropka-wezla { transition: none; }
+    .podpowiedz-pierscien.widoczny { animation: none; opacity: 1; }
+  }
+
+  /* --- pasek pod planszą --- */
+  #dol {
+    display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; align-items: center;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: var(--tlo-jasne); border-top: 1px solid var(--ramka);
+  }
+  .pil {
+    border: 1px solid var(--pil-brz); background: var(--pil); color: var(--cyfra);
+    border-radius: 11px; padding: 11px 10px; font-size: 12.5px; font-weight: 700;
+    letter-spacing: 0.4px; min-width: 54px; min-height: 44px; cursor: pointer; font-family: inherit;
+    box-shadow: 0 1px 2px rgba(60, 55, 40, 0.06);
+    transition: background 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
+  }
+  .pil:hover { border-color: #b9b4a2; }
+  .pil:active { transform: translateY(1px); background: #f1efe6; }
+  .pil[disabled] { opacity: 0.38; cursor: default; box-shadow: none; }
+  .pil.akcent { border-color: #b9c6f2; background: #eef2ff; color: var(--akcent); }
+  .pil.maly { padding: 8px 9px; font-size: 11.5px; min-width: 46px; }
+
+  /* --- nakładki --- */
+  .nakladka {
+    position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-start; gap: 12px; padding: 22px 16px;
+    background: #f0eee6; text-align: center; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nakladka.ukryty { display: none; }
+  .nakladka h1 { font-size: 28px; letter-spacing: 4px; color: var(--cyfra); font-weight: 800; }
+  .nakladka h2 { font-size: 19px; color: var(--cyfra); letter-spacing: 0.6px; }
+  .nakladka p { font-size: 13.5px; color: var(--mute); max-width: 440px; line-height: 1.55; }
+  .menu { display: flex; flex-direction: column; gap: 9px; width: min(320px, 90vw); }
+  .menu .pil { width: 100%; padding: 13px; font-size: 15px; border-radius: 12px; }
+  .rzed { display: flex; gap: 8px; width: min(320px, 90vw); }
+  .rzed .pil { flex: 1; }
+  .ukryty { display: none !important; }
+  .gwiazdki { font-size: 28px; letter-spacing: 8px; color: var(--ostrzezenie); }
+  .wynik { font-size: 18px; color: var(--akcent); font-weight: 700; }
+  .instrukcja { text-align: left; max-width: 460px; font-size: 13.5px; color: var(--tekst); line-height: 1.6; }
+  .instrukcja b { color: var(--akcent); }
+  .instrukcja li { margin: 0 0 7px 18px; }
+  .instrukcja h3 { font-size: 13px; letter-spacing: 0.6px; color: var(--cyfra); margin: 14px 0 6px; }
+  .przyklad { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 8px 0 4px; }
+  .przyklad figure { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .przyklad figcaption { font-size: 10.5px; color: var(--mute); }
+  .przyklad svg { width: 108px; height: 108px; border-radius: 10px; background: #fff;
+                  border: 1px solid var(--ramka); }
+
+  table.staty { border-collapse: collapse; font-size: 12.5px; width: min(400px, 92vw); }
+  table.staty th, table.staty td { padding: 6px; border-bottom: 1px solid var(--ramka); text-align: right; }
+  table.staty th:first-child, table.staty td:first-child { text-align: left; }
+  table.staty th { color: var(--mute); font-weight: 600; font-size: 10px; letter-spacing: 0.8px; }
+  table.staty td b { color: var(--akcent); }
+
+  .karta {
+    width: min(340px, 92vw); padding: 12px 14px; border: 1px solid var(--ramka); border-radius: 14px;
+    background: #fff; text-align: left; font-size: 13px; color: var(--tekst); line-height: 1.5;
+    box-shadow: var(--cien);
+  }
+  .karta h3 { font-size: 11px; letter-spacing: 1px; color: var(--mute); margin-bottom: 6px; }
+  .pole-ust { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
+  .pole-ust + .pole-ust { border-top: 1px solid var(--ramka); }
+  .drobny { font-size: 11px; color: var(--mute); }
+  .laduje { font-size: 15px; color: var(--akcent); letter-spacing: 1px; font-weight: 700; }
+  .kropki::after { content: ''; animation: kropki 1.2s steps(4, end) infinite; }
+  @keyframes kropki { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+
+  /* --- testy diagnostyczne --- */
+  #diagLista { text-align: left; max-width: 480px; width: min(480px, 94vw); font-size: 12.5px; }
+  #diagLista div { padding: 5px 8px; border-bottom: 1px solid var(--ramka); display: flex; gap: 8px; }
+  #diagLista span:first-child { width: 20px; text-align: center; }
+  #diagLista .ok span:first-child { color: var(--dobrze); }
+  #diagLista .zle span:first-child { color: var(--zle); font-weight: 700; }
+
+  /* --- wąskie okno: guziki w dwa rzędy po trzy, plansza bierze ile może --- */
+  @media (max-width: 520px) {
+    #dol { display: grid; grid-template-columns: repeat(3, 1fr); }
+    #dol .pil { width: 100%; min-width: 0; padding: 12px 4px; }
+  }
+  @media (max-width: 380px) {
+    .pil { padding: 10px 6px; font-size: 11.5px; min-width: 44px; }
+    #hudPoziom { font-size: 12px; letter-spacing: 1px; }
+    #hudPola { gap: 7px; }
+  }
+</style>
+</head>
+<body>
+<div id="pojemnik">
+  <header id="gora">
+    <button class="pil maly" id="btnMenu" aria-label="menu">MENU</button>
+    <div id="hudMeta">
+      <span id="hudPoziom">SLITHERLINK</span>
+      <span id="hudNumer">5 × 5</span>
+    </div>
+    <div id="hudPola">
+      <span class="pole"><i>CZAS</i><b id="hudCzas">0:00</b></span>
+      <span class="pole"><i>RUCHY</i><b id="hudRuchy">0</b></span>
+      <span class="pole"><i>PODP</i><b id="hudPodp">0</b></span>
+    </div>
+  </header>
+
+  <div id="stan">
+    <span>krawędzie <b id="stanKrawedzie">0</b></span>
+    <span>wskazówki <b id="stanWskazowki">0/0</b></span>
+    <span>pętla <b id="stanPetla">–</b></span>
+  </div>
+
+  <div id="obszar">
+    <svg id="plansza" role="img" aria-label="plansza Slitherlink"></svg>
+    <div id="komunikat" role="status" aria-live="polite"></div>
+  </div>
+
+  <footer id="dol">
+    <button class="pil" id="btnCofnij" aria-label="cofnij">COFIJ</button>
+    <button class="pil" id="btnPonow" aria-label="ponów">PONÓW</button>
+    <button class="pil" id="btnWyczysc" aria-label="wyczyść planszę">WYCZYŚĆ</button>
+    <button class="pil akcent" id="btnPodpowiedz" aria-label="podpowiedź">PODP.</button>
+    <button class="pil" id="btnSprawdz" aria-label="sprawdź rozwiązanie">SPRAWDŹ</button>
+    <button class="pil" id="btnPauza" aria-label="pauza">PAUZA</button>
+  </footer>
+</div>
+
+<!-- MENU GŁÓWNE -->
+<div class="nakladka ukryty" id="ekranMenu">
+  <h1>SLITHERLINK</h1>
+  <p>Jedna zamknięta pętla, ani jednej innej. Liczby mówią, ile krawędzi każdego pola ma być w pętli.</p>
+  <div class="menu">
+    <button class="pil" id="mNowa">Nowa gra</button>
+    <button class="pil" id="mKontynuuj">Kontynuuj</button>
+    <button class="pil" id="mDzienna">Zagadka dnia</button>
+    <button class="pil" id="mTrudnosc">Wybór poziomu</button>
+    <button class="pil" id="mStatystyki">Statystyki</button>
+  </div>
+  <div class="rzed">
+    <button class="pil" id="mInstrukcja">Instrukcja</button>
+    <button class="pil" id="mUstawienia">Ustawienia</button>
+  </div>
+  <button class="pil maly" id="mTesty">Testy diagnostyczne</button>
+  <p id="mStopka" class="drobny"></p>
+</div>
+
+<!-- WYBÓR POZIOMU -->
+<div class="nakladka ukryty" id="ekranTrudnosc">
+  <h2>Poziom trudności</h2>
+  <p>Wyższy poziom to większa plansza i mniej liczb do prowadzenia — im mniej wskazówek, tym więcej pracy do zrobienia.</p>
+  <div class="menu" id="listaTrudnosci"></div>
+  <div class="rzed">
+    <button class="pil" id="tWroc">WROC</button>
+  </div>
+</div>
+
+<!-- INSTRUKCJA -->
+<div class="nakladka ukryty" id="ekranInstrukcja">
+  <h2>Jak grać</h2>
+  <div class="instrukcja">
+    <p><b>Cel.</b> Na siatce trzeba namalować <b>jedną zamkniętą pętlę</b>. Nie liczy się, gdzie przebiega — liczy się to, że zamknięta jest, nie ma rozgałęzień i zgadza się z liczbami.</p>
+
+    <h3>Liczby w polach</h3>
+    <p>Liczba w polu mówi, ile z jego <b>czterech krawędzi</b> ma należeć do pętli:</p>
+    <ul>
+      <li><b>0</b> — żadna krawędź tego pola nie jest w pętli (wszystkie cztery poza nią),</li>
+      <li><b>1</b> — dokładnie jedna,</li>
+      <li><b>2</b> — dokładnie dwie,</li>
+      <li><b>3</b> — dokładnie trzy.</li>
+    </ul>
+    <p>Puste pole (bez liczby) nie nic nie mówi — w pętli może być w nim zero, jedna, dwie, trzy albo cztery krawędzie.</p>
+
+    <h3>Trzy stany krawędzi</h3>
+    <ul>
+      <li><b>Niezdecydowana</b> — pusta linia siatki. Nic jeszcze nie przesądzone.</li>
+      <li><b>Zaznaczona</b> — gruba niebieska krawędź: ta krawędź <b>jest</b> w pętli.</li>
+      <li><b>Odrzucona</b> — mały krzyżyk: tej krawędzi w pętli <b>nie ma</b>. To notatka dla siebie, nie warunek zwycięstwa.</li>
+    </ul>
+    <p><b>Sterowanie.</b> Na dotyk: tapnięcie krawędzi zmienia stan po kolei — pusta → linia → krzyżyk → pusta. Możesz też przeciągać palcem po planszy, rysując kilka krawędzi jednym ruchem. Na klawiaturze: strzałki prowadzą kursor, <b>spacja</b> rysuje krawędź, <b>X</b> stawia krzyżyk.</p>
+
+    <h3>Przykłady</h3>
+    <div class="przyklad">
+      <figure>
+        <svg viewBox="0 0 120 120" aria-label="przykład poprawnej pętli">
+          <g stroke="#d8d5c9" stroke-width="1.6">
+            <path d="M0 30h120M0 60h120M0 90h120M30 0v120M60 0v120M90 0v120" />
+          </g>
+          <path d="M30 30h60v60H30z" fill="none" stroke="#1f47c8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <figcaption>dobra: jedna pętla, zamknięta</figcaption>
+      </figure>
+      <figure>
+        <svg viewBox="0 0 120 120" aria-label="przykład złej pętli — otwarty koniec">
+          <g stroke="#d8d5c9" stroke-width="1.6">
+            <path d="M0 30h120M0 60h120M0 90h120M30 0v120M60 0v120M90 0v120" />
+          </g>
+          <path d="M30 30h60v60H60" fill="none" stroke="#d64545" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="30" cy="90" r="7" fill="none" stroke="#d64545" stroke-width="3" />
+        </svg>
+        <figcaption>źle: otwarty koniec</figcaption>
+      </figure>
+      <figure>
+        <svg viewBox="0 0 120 120" aria-label="przykład złej pętli — dwie osobne pętle">
+          <g stroke="#d8d5c9" stroke-width="1.6">
+            <path d="M0 30h120M0 60h120M0 90h120M30 0v120M60 0v120M90 0v120" />
+          </g>
+          <path d="M15 15h30v30H15z" fill="none" stroke="#d64545" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M75 75h30v30H75z" fill="none" stroke="#d64545" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <figcaption>źle: dwie pętle zamiast jednej</figcaption>
+      </figure>
+      <figure>
+        <svg viewBox="0 0 120 120" aria-label="przykład złej pętli — rozgałęzienie">
+          <g stroke="#d8d5c9" stroke-width="1.6">
+            <path d="M0 30h120M0 60h120M0 90h120M30 0v120M60 0v120M90 0v120" />
+          </g>
+          <path d="M30 30h60v60H30z" fill="none" stroke="#d64545" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M60 30v60" fill="none" stroke="#d64545" stroke-width="6" stroke-linecap="round" />
+          <circle cx="60" cy="30" r="7" fill="none" stroke="#c98a1e" stroke-width="3" />
+        </svg>
+        <figcaption>źle: rozgałęzienie (4 krawędzie w węźle)</figcaption>
+      </figure>
+    </div>
+
+    <h3>Zasady, które sprawdzamy</h3>
+    <ul>
+      <li>Każdy węzeł (kwadracik siatki) ma <b>albo zero, albo dwie</b> krawędzie w pętli. Jedna to otwarty koniec, cztery to rozgałęzienie.</li>
+      <li>Wszystkie zaznaczone krawędzie muszą tworzyć <b>jeden zamknięty cykl</b> — bez osobnych kółek obok siebie.</li>
+      <li>Wszystkie liczby muszą się zgadzać. Puste pola mogą zostać puste.</li>
+    </ul>
+    <p><b>Podpowiedź</b> nie losuje: bierze rozwiązanie wyliczone przy generowaniu i pokazuje jedną krawędź, która do niego należy (albo krzyczy, że któraś postawiona jest wbrew niemu).</p>
+    <p class="drobny">Klawisze: <b>Z</b> cofnij, <b>Y</b> ponów, <b>W</b> wyczyść, <b>H</b> podpowiedź, <b>C</b> sprawdź, <b>P</b> pauza, <b>M</b> dźwięk, <b>N</b> nowa gra.</p>
+  </div>
+  <div class="rzed">
+    <button class="pil" id="iWroc">WROC</button>
+  </div>
+</div>
+
+<!-- USTAWIENIA -->
+<div class="nakladka ukryty" id="ekranUstawienia">
+  <h2>Ustawienia</h2>
+  <div class="karta">
+    <h3>Preferencje</h3>
+    <div class="pole-ust">
+      <span>Dźwięk</span>
+      <button class="pil maly" id="uDzwiek">WŁ.</button>
+    </div>
+    <div class="pole-ust">
+      <span>Wibracje</span>
+      <button class="pil maly" id="uWibracje">WŁ.</button>
+    </div>
+    <div class="pole-ust">
+      <span>Koloruj sprawdzone krawędzie</span>
+      <button class="pil maly" id="uKolory">WŁ.</button>
+    </div>
+    <p class="drobny">Sprawdzenie koloruje na czerwono krawędzie i pola, które nie mogą się tu już zmieścić; na zielono pola spełnione. Wyłączenie zostawia tylko liczbę błędów w pasku.</p>
+  </div>
+  <div class="karta">
+    <h3>Dane</h3>
+    <div class="pole-ust">
+      <span>Postępy trzymane w tej przeglądarce</span>
+      <button class="pil maly" id="uWyzeruj">WYZERUJ</button>
+    </div>
+    <p class="drobny" id="uStanDanych"></p>
+  </div>
+  <div class="rzed">
+    <button class="pil" id="uWroc">WROC</button>
+  </div>
+</div>
+
+<!-- STATYSTYKI -->
+<div class="nakladka ukryty" id="ekranStatystyki">
+  <h2>Statystyki</h2>
+  <div id="statyCialo"></div>
+  <div class="rzed">
+    <button class="pil" id="sWroc">WROC</button>
+  </div>
+</div>
+
+<!-- PAUZA -->
+<div class="nakladka ukryty" id="ekranPauza">
+  <h2>Pauza</h2>
+  <p id="pauzaInfo">Zegar stoi.</p>
+  <div class="menu">
+    <button class="pil" id="pWznow">Wznów</button>
+    <button class="pil" id="pRozwiazanie">Pokaż rozwiązanie</button>
+    <button class="pil" id="pReset">Wyczyść planszę</button>
+    <button class="pil" id="pMenu">Menu główne</button>
+  </div>
+</div>
+
+<!-- ZWYCIĘSTWO -->
+<div class="nakladka ukryty" id="ekranWygrana">
+  <h2 id="wTytul">Petla domknięta!</h2>
+  <div class="gwiazdki" id="wGwiazdki"></div>
+  <p class="wynik" id="wWynik"></p>
+  <p id="wDetal"></p>
+  <div class="menu">
+    <button class="pil" id="wNastepna">Następna zagadka</button>
+    <button class="pil" id="wMenu">Menu główne</button>
+  </div>
+</div>
+
+<!-- GENEROWANIE -->
+<div class="nakladka ukryty" id="ekranLadowanie">
+  <div class="laduje"><span class="kropki" id="ladowanieCo">Składam pętlę</span></div>
+  <p id="ladowanieInfo">Generator układa zamkniętą pętlę, czyta z niej liczby i solver dowiód, że zagadka ma dokładnie jedno rozwiązanie.</p>
+</div>
+
+<!-- TESTY DIAGNOSTYCZNE -->
+<div class="nakladka ukryty" id="ekranTesty">
+  <h2>Testy diagnostyczne</h2>
+  <p id="diagPodsumowanie">—</p>
+  <div id="diagLista"></div>
+  <div class="rzed">
+    <button class="pil" id="dWroc">WROC</button>
+  </div>
+</div>
+
+<script>
+'use strict';/* ===========================================================================
+   CZĘŚĆ 1 — LOGIKA GRY (czyste funkcje, zero dostępu do dokumentu)
+
+   Ten blok nie zna SVG-a ani DOM-u: te same funkcje badają testy w Node
+   (frontend/src/apps/games/slitherlink/slitherlinkLogika.test.ts), a
+   przeglądarka tylko je woła. Granice bloku pilnuje pierwszy test.
+
+   Słownik:
+     krawędź  — odcinek siatki między dwoma węzłami; trzy stany (NIEZNANA,
+                LINIA, PUSTA)
+     pole     — kwadrat siatki; może mieć wskazówkę 0…3 albo brak
+     węzeł    — punkt przecięcia (n+1)×(n+1)
+     pętla    — zbiór krawędzi LINIA tworzących jeden zamknięty cykl
+   =========================================================================== */
+/* ===LOGIKA_START=== */
+const LOGIKA = (function () {
+  'use strict';
+
+  /* ---------------- stany krawędzi ---------------- */
+
+  const NIEZNANA = 0;
+  const LINIA = 1;
+  const PUSTA = 2;
+
+  /* ---------------- deterministyczny generator liczb ---------------- */
+
+  /** xmur3: tekst → 32-bitowe ziarno. */
+  function hashujTekst(tekst) {
+    let h = 1779033703 ^ tekst.length;
+    for (let i = 0; i < tekst.length; i++) {
+      h = Math.imul(h ^ tekst.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    h ^= h >>> 16;
+    return h >>> 0;
+  }
+
+  /** mulberry32: szybki RNG — to samo ziarno daje tę samą zagadkę. */
+  function mulberry32(ziarno) {
+    let s = ziarno >>> 0;
+    return function () {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /** losowa(rng, a, b) — liczba całkowita z przedziału domkniętego. */
+  function losowa(rng, a, b) {
+    return a + Math.floor(rng() * (b - a + 1));
+  }
+
+  /** tasuj(rng, tablica) — Fisher–Yates na miejscu. */
+  function tasuj(rng, tablica) {
+    for (let i = tablica.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const t = tablica[i];
+      tablica[i] = tablica[j];
+      tablica[j] = t;
+    }
+    return tablica;
+  }
+
+  /** wylosujWazon(rng, elementy, wagi) — losowanie z wagami, bez allocacji. */
+  function wylosujWazon(rng, elementy, wagi) {
+    let suma = 0;
+    for (let i = 0; i < wagi.length; i++) suma += wagi[i];
+    let cel = rng() * suma;
+    for (let i = 0; i < elementy.length; i++) {
+      cel -= wagi[i];
+      if (cel <= 0) return elementy[i];
+    }
+    return elementy[elementy.length - 1];
+  }
+
+  /* ---------------- struktura siatki ---------------- */
+
+  const _struktury = Object.create(null);
+
+  /**
+   * Struktura planszy n × n pól: numeracja krawędzi, pola każdej krawędzi i
+   * krawędzie każdego węzła. Liczy się raz na rozmiar i jest współdzielona.
+   *
+   * Krawędzie poziome numerują się primero: id = y·n + x, czyli odcinek od
+   * węzła (x, y) do (x+1, y). Pionowe zaczynają się za kH = n·(n+1):
+   * id = kH + y·(n+1) + x, od węzła (x, y) do (x, y+1). Razem 2·n·(n+1).
+   */
+  function struktura(n) {
+    let s = _struktury[n];
+    if (!s) s = _struktury[n] = zbudujStruktura(n);
+    return s;
+  }
+
+  function zbudujStruktura(n) {
+    const w = n + 1;
+    const kH = n * w;
+    const k = 2 * kH;
+    const a = new Int32Array(k);
+    const b = new Int32Array(k);
+    const pion = new Uint8Array(k);
+
+    for (let y = 0; y <= n; y++) {
+      for (let x = 0; x < n; x++) {
+        const e = y * n + x;
+        a[e] = y * w + x;
+        b[e] = y * w + x + 1;
+      }
+    }
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x <= n; x++) {
+        const e = kH + y * w + x;
+        a[e] = y * w + x;
+        b[e] = (y + 1) * w + x;
+        pion[e] = 1;
+      }
+    }
+
+    // cztery krawędzie każdego pola, zawsze w kolejności góra, dół, lewo, prawo
+    const krawedziePola = new Int32Array(4 * n * n);
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const p = y * n + x;
+        krawedziePola[4 * p] = y * n + x;
+        krawedziePola[4 * p + 1] = (y + 1) * n + x;
+        krawedziePola[4 * p + 2] = kH + y * w + x;
+        krawedziePola[4 * p + 3] = kH + y * w + x + 1;
+      }
+    }
+
+    // Pola, których dana krawędź jest: jedno na obrzeżu planszy, dwa w środku.
+    // Idzie po krawędziach, nie po polach — krawędź ostatniego rzędu i ostatniej
+    // kolumny nie ma pola „po drugiej stronie", a przy pętlach po pólach
+    // właśnie te giną i liczniki rozjeżdżają się z krawędziami pól.
+    const polaKrawedzi = new Array(k);
+    for (let e = 0; e < k; e++) polaKrawedzi[e] = [];
+    for (let e = 0; e < k; e++) {
+      if (pion[e]) {
+        const indeks = e - kH;
+        const y = Math.floor(indeks / w);
+        const x = indeks - y * w;
+        if (x > 0) polaKrawedzi[e].push(y * n + x - 1);
+        if (x < n) polaKrawedzi[e].push(y * n + x);
+      } else {
+        const y = Math.floor(e / n);
+        const x = e - y * n;
+        if (y > 0) polaKrawedzi[e].push((y - 1) * n + x);
+        if (y < n) polaKrawedzi[e].push(y * n + x);
+      }
+    }
+
+    const krawedzieWezla = new Array(w * w);
+    for (let v = 0; v < w * w; v++) krawedzieWezla[v] = [];
+    for (let e = 0; e < k; e++) {
+      krawedzieWezla[a[e]].push(e);
+      krawedzieWezla[b[e]].push(e);
+    }
+
+    return { n, w, k, kH, a, b, pion, krawedziePola, polaKrawedzi, krawedzieWezla };
+  }
+
+  /** Plansza: rozmiar, wskazówki (-1 = pole bez liczby) i współdzielona struktura. */
+  function utworzPlansze(n, wskazowki) {
+    if (!Number.isInteger(n) || n < 1 || n > 20) return null;
+    const str = struktura(n);
+    const wsk = new Int8Array(n * n);
+    for (let i = 0; i < n * n; i++) {
+      const v = wskazowki ? wskazowki[i] : -1;
+      wsk[i] = Number.isInteger(v) && v >= 0 && v <= 3 ? v : -1;
+    }
+    return { n, wskazowki: wsk, str };
+  }
+
+  function pusteStany(plansza) {
+    return new Int8Array(plansza.str.k);
+  }
+
+  function kopiujStany(stany) {
+    return Int8Array.from(stany);
+  }
+
+  function teSameStany(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  /* ---------------- składanie cykli (przeliczanie po krawędziach LINIA) ------- */
+
+  let _generacja = 0;
+
+  /**
+   * Składowe spójne zbioru krawędzi LINIA: liczba i węzły każdej składowej.
+   * Sędzia mówi tym „to dwie pętle, a nie jedna".
+   */
+  function skladoweCykli(plansza, stany) {
+    const str = plansza.str;
+    const w2 = str.w * str.w;
+    _generacja++;
+    const ura = _generacja;
+    let znacznik = plansza._znacznik;
+    if (!znacznik || znacznik.length !== w2) znacznik = plansza._znacznik = new Int32Array(w2);
+    let kolejka = plansza._kolejka;
+    if (!kolejka || kolejka.length < w2) kolejka = plansza._kolejka = new Int32Array(w2);
+
+    const skladowe = [];
+    for (let v = 0; v < w2; v++) {
+      if (znacznik[v] === ura) continue;
+      znacznik[v] = ura;
+      const grupa = [v];
+      let glowica = 0;
+      let ogon = 0;
+      kolejka[ogon++] = v;
+      while (glowica < ogon) {
+        const v2 = kolejka[glowica++];
+        const kraw = str.krawedzieWezla[v2];
+        for (let i = 0; i < kraw.length; i++) {
+          if (stany[kraw[i]] !== LINIA) continue;
+          const other = str.a[kraw[i]] === v2 ? str.b[kraw[i]] : str.a[kraw[i]];
+          if (znacznik[other] !== ura) {
+            znacznik[other] = ura;
+            kolejka[ogon++] = other;
+            grupa.push(other);
+          }
+        }
+      }
+      // składowa bez żadnej krawędzi to po prostu pusty węzeł
+      let zKrawedzia = 0;
+      for (const v3 of grupa) {
+        const kraw = str.krawedzieWezla[v3];
+        for (let i = 0; i < kraw.length; i++) {
+          if (stany[kraw[i]] === LINIA) {
+            zKrawedzia = 1;
+            break;
+          }
+        }
+        if (zKrawedzia) break;
+      }
+      if (zKrawedzia) skladowe.push(grupa);
+    }
+    return { liczba: skladowe.length, skladowe };
+  }
+
+  /* ---------------- sędzia: ocena planszy ---------------- */
+
+  /**
+   * Wszystko, co trzeba wiedzieć o tym, co gracz nanioskował: ile krawędzi ma
+   * każde pole, jakie są stopnie węzłów, gdzie rozgałęzienia i otwarte końce,
+   * ile osobnych cykli siedzi na planszy i czy to już zwycięstwo.
+   */
+  function ocena(plansza, stany) {
+    const str = plansza.str;
+    const n = plansza.n;
+    const n2 = n * n;
+    const naPolu = new Int8Array(n2);
+    const stopnie = new Int8Array(str.w * str.w);
+    let linie = 0;
+
+    for (let e = 0; e < str.k; e++) {
+      if (stany[e] !== LINIA) continue;
+      linie++;
+      const pola = str.polaKrawedzi[e];
+      for (let i = 0; i < pola.length; i++) naPolu[pola[i]]++;
+      stopnie[str.a[e]]++;
+      stopnie[str.b[e]]++;
+    }
+
+    const nadmiar = [];
+    const spelnione = [];
+    const niekompletne = [];
+    for (let p = 0; p < n2; p++) {
+      const c = plansza.wskazowki[p];
+      if (c < 0) continue;
+      if (naPolu[p] > c) nadmiar.push(p);
+      else if (naPolu[p] === c) spelnione.push(p);
+      else niekompletne.push(p);
+    }
+
+    const rozgwiazdzenia = [];
+    for (let v = 0; v < str.w * str.w; v++) {
+      const d = stopnie[v];
+      if (d === 1 || d > 2) rozgwiazdzenia.push(v);
+    }
+
+    const cykle = skladoweCykli(plansza, stany);
+    const wygrana =
+      linie > 0 &&
+      nadmiar.length === 0 &&
+      niekompletne.length === 0 &&
+      rozgwiazdzenia.length === 0 &&
+      cykle.liczba === 1;
+
+    return { naPolu, stopnie, linie, nadmiar, spelnione, niekompletne, rozgwiazdzenia, cykle, wygrana };
+  }
+
+  /* ---------------- stan solvera ---------------- */
+
+  /**
+   * Stan wyszukiwania: same stany krawędzi plus liczniki, które propagate
+   * aktualizuje przy każdym ruchu (przeliczanie od zera w każdym węźle
+   * drzewa kosztowałoby więcej, niż warto).
+   */
+  function stanStartowy(plansza, start) {
+    const str = plansza.str;
+    const st = {
+      plansza,
+      str,
+      stany: new Int8Array(str.k),
+      naPolu: new Int8Array(plansza.n * plansza.n),
+      stopnie: new Int8Array(str.w * str.w),
+      linie: 0,
+      finalne: false,
+      sprzecznosc: false,
+    };
+    if (start) {
+      for (let e = 0; e < str.k; e++) {
+        const v = start[e];
+        if (v === LINIA || v === PUSTA) ustaw(st, e, v);
+      }
+    }
+    return st;
+  }
+
+  function ustaw(st, e, wartosc) {
+    const stare = st.stany[e];
+    if (stare === wartosc) return false;
+    if (stare === LINIA) {
+      st.linie--;
+      const pola = st.str.polaKrawedzi[e];
+      for (let i = 0; i < pola.length; i++) st.naPolu[pola[i]]--;
+      st.stopnie[st.str.a[e]]--;
+      st.stopnie[st.str.b[e]]--;
+    }
+    st.stany[e] = wartosc;
+    if (wartosc === LINIA) {
+      st.linie++;
+      const pola = st.str.polaKrawedzi[e];
+      for (let i = 0; i < pola.length; i++) st.naPolu[pola[i]]++;
+      st.stopnie[st.str.a[e]]++;
+      st.stopnie[st.str.b[e]]++;
+    }
+    return true;
+  }
+
+  function kopiujStan(st) {
+    return {
+      plansza: st.plansza,
+      str: st.str,
+      stany: Int8Array.from(st.stany),
+      naPolu: Int8Array.from(st.naPolu),
+      stopnie: Int8Array.from(st.stopnie),
+      linie: st.linie,
+      finalne: false,
+      sprzecznosc: false,
+    };
+  }
+
+  function sprzecznosc(st) {
+    st.sprzecznosc = true;
+    return false;
+  }
+
+  /**
+   * Reguły, które nie wymagają zgadywania:
+   *
+   *  pole — licznik LINE vs wskazówka: za dużo to sprzeczność, braku przy
+   *         domkniętych krawędziach też; kiedy zostaje dokładnie tyle wolnych
+   *         krawędzi, ile brakuje — wszystkie MUSZĄ być w pętli; kiedy licznik
+   *         już się zgadza — reszta jest poza pętlą.
+   *  węzeł — stopień w pętli to 0 albo 2: dwa LINE zamykają węzeł (reszta
+   *         pusta), jeden LINE przy jednej wolnej krawędzi zmusza ją do LINE,
+   *         jeden LINE przy zerze wolnych to otwarty koniec — sprzeczność.
+   *  domknięcie — jeśli każdy aktywny węzeł ma stopień 2, krawędzie LINIA są
+   *         sumą zamkniętych cykli: jeden oznacza gotową pętlę (wszystko
+   *         pozostałe jest poza nią), dwa i więcej nigdy nie zrośnie w jedną.
+   */
+  function propaguj(st) {
+    const str = st.str;
+    const n = st.plansza.n;
+    const n2 = n * n;
+    const w2 = str.w * str.w;
+
+    for (let pas = 0; pas < n2 + w2 + 4; pas++) {
+      let zmieniono = false;
+
+      for (let p = 0; p < n2; p++) {
+        const c = st.plansza.wskazowki[p];
+        if (c < 0) continue;
+        const l = st.naPolu[p];
+        if (l > c) return sprzecznosc(st);
+        let u = 0;
+        for (let i = 0; i < 4; i++) {
+          if (st.stany[str.krawedziePola[4 * p + i]] === NIEZNANA) u++;
+        }
+        if (l + u < c) return sprzecznosc(st);
+        if (l === c || l + u === c) {
+          const wartosc = l === c ? PUSTA : LINIA;
+          for (let i = 0; i < 4; i++) {
+            const e = str.krawedziePola[4 * p + i];
+            if (st.stany[e] === NIEZNANA && ustaw(st, e, wartosc)) zmieniono = true;
+          }
+        }
+      }
+
+      for (let v = 0; v < w2; v++) {
+        const l = st.stopnie[v];
+        if (l > 2) return sprzecznosc(st);
+        if (l === 0) continue;
+        const kraw = str.krawedzieWezla[v];
+        if (l === 2) {
+          for (let i = 0; i < kraw.length; i++) {
+            if (st.stany[kraw[i]] === NIEZNANA && ustaw(st, kraw[i], PUSTA)) zmieniono = true;
+          }
+          continue;
+        }
+        // l === 1: pętla wchodzi do węzła i musi wyjść
+        let u = 0;
+        let jedyna = -1;
+        for (let i = 0; i < kraw.length; i++) {
+          if (st.stany[kraw[i]] === NIEZNANA) {
+            u++;
+            jedyna = kraw[i];
+          }
+        }
+        if (u === 0) return sprzecznosc(st);
+        if (u === 1 && ustaw(st, jedyna, LINIA)) zmieniono = true;
+      }
+
+      if (!zmieniono) break;
+    }
+
+    return domknij(st);
+  }
+
+  function domknij(st) {
+    if (st.linie === 0) return true;
+    const str = st.str;
+    for (let v = 0; v < str.w * str.w; v++) {
+      const d = st.stopnie[v];
+      if (d === 1) return true; // otwarty koniec: pętla jeszcze się buduje
+      if (d > 2) return sprzecznosc(st);
+    }
+    const liczba = liczCykle(st);
+    if (liczba !== 1) return sprzecznosc(st);
+    // wskazówki muszą się zgadzać, inaczej ta zamknięta pętla jest zła
+    const n2 = st.plansza.n * st.plansza.n;
+    for (let p = 0; p < n2; p++) {
+      const c = st.plansza.wskazowki[p];
+      if (c >= 0 && st.naPolu[p] !== c) return sprzecznosc(st);
+    }
+    for (let e = 0; e < str.k; e++) if (st.stany[e] === NIEZNANA) ustaw(st, e, PUSTA);
+    st.finalne = true;
+    return true;
+  }
+
+  function liczCykle(st) {
+    return skladoweCykli(st.plansza, st.stany).liczba;
+  }
+
+  function czyRozwiazaniem(st) {
+    const str = st.str;
+    const n2 = st.plansza.n * st.plansza.n;
+    for (let p = 0; p < n2; p++) {
+      const c = st.plansza.wskazowki[p];
+      if (c >= 0 && st.naPolu[p] !== c) return false;
+    }
+    for (let v = 0; v < str.w * str.w; v++) {
+      const d = st.stopnie[v];
+      if (d !== 0 && d !== 2) return false;
+    }
+    if (st.linie === 0) return false;
+    return liczCykle(st) === 1;
+  }
+
+  /** Którą nieznaną krawędź testować pierwszą — tę z najbardziej ściskanych pól. */
+  function wybierzKandydata(st) {
+    const str = st.str;
+    const n2 = st.plansza.n * st.plansza.n;
+    for (let v = 0; v < str.w * str.w; v++) {
+      if (st.stopnie[v] !== 1) continue;
+      const kraw = str.krawedzieWezla[v];
+      for (let i = 0; i < kraw.length; i++) if (st.stany[kraw[i]] === NIEZNANA) return kraw[i];
+    }
+    for (let p = 0; p < n2; p++) {
+      const c = st.plansza.wskazowki[p];
+      if (c < 0 || st.naPolu[p] >= c) continue;
+      for (let i = 0; i < 4; i++) {
+        const e = str.krawedziePola[4 * p + i];
+        if (st.stany[e] === NIEZNANA) return e;
+      }
+    }
+    for (let e = 0; e < str.k; e++) if (st.stany[e] === NIEZNANA) return e;
+    return -1;
+  }
+
+  /**
+   * Wyszukiwanie wszystkich rozwiązań, ale nie dłużej niż `maxRozwiazan`.
+   * Budżet jest w wędrzewach, nie w zegarach: ten sam wynik na telefonie i
+   * w teście. `status: 'limit'` znaczy „budżet się skończył, nie wiem".
+   */
+  function rozwiaz(plansza, start, opcje) {
+    const maxRozwiazan = (opcje && opcje.maxRozwiazan) || 1;
+    const limit = (opcje && opcje.limitWezlow) || 200000;
+    const wynik = { status: 'ok', rozwiazania: [], wezly: 0 };
+    const st = stanStartowy(plansza, start);
+
+    function rek(stan) {
+      if (wynik.status === 'limit') return;
+      wynik.wezly++;
+      if (wynik.wezly > limit) {
+        wynik.status = 'limit';
+        return;
+      }
+      if (!propaguj(stan)) return;
+      if (stan.finalne) {
+        if (czyRozwiazaniem(stan) && wynik.rozwiazania.length < maxRozwiazan) {
+          wynik.rozwiazania.push(kopiujStany(stan.stany));
+        }
+        return;
+      }
+      const e = wybierzKandydata(stan);
+      if (e < 0) {
+        if (czyRozwiazaniem(stan) && wynik.rozwiazania.length < maxRozwiazan) {
+          wynik.rozwiazania.push(kopiujStany(stan.stany));
+        }
+        return;
+      }
+      const gałąź = kopiujStan(stan);
+      ustaw(gałąź, e, LINIA);
+      rek(gałąź);
+      if (wynik.status === 'limit') return;
+      ustaw(stan, e, PUSTA);
+      rek(stan);
+    }
+
+    rek(st);
+    return wynik;
+  }
+
+  /** @{ liczba, pelne, wezly } — pelne=false znaczy „budżet wyczerpany". */
+  function liczbaRozwiazan(plansza, start, opcje) {
+    const wynik = rozwiaz(plansza, start, opcje || { maxRozwiazan: 2, limitWezlow: 100000 });
+    return { liczba: wynik.rozwiazania.length, pelne: wynik.status !== 'limit', wezly: wynik.wezly };
+  }
+
+  function znajdzRozwiazanie(plansza, start, opcje) {
+    const wynik = rozwiaz(plansza, start, opcje || { maxRozwiazan: 1, limitWezlow: 100000 });
+    return wynik.rozwiazania.length ? wynik.rozwiazania[0] : null;
+  }
+
+  /**
+   * Czy sama propagacja dowiedzie rozwiązania? Jeśli tak, to jest dowód
+   * jednoznaczności (propagacja nie odrzuca rozwiązania, a stan jest pełny)
+   * i jednocześnie dowód, że zagadkę da się rozwiązać bez zgadywania —
+   * koszt kilku przejść planszy zamiast tysięcy węzłów drzewa.
+   */
+  function propagacjaDomyka(plansza) {
+    const st = stanStartowy(plansza, null);
+    if (!propaguj(st)) return { pelne: false, solution: null };
+    if (st.finalne) return { pelne: true, solution: st.stany };
+    for (let e = 0; e < st.str.k; e++) if (st.stany[e] === NIEZNANA) return { pelne: false, solution: null };
+    return czyRozwiazaniem(st) ? { pelne: true, solution: st.stany } : { pelne: false, solution: null };
+  }
+
+  /**
+   * Jednoznaczność w dwóch krokach: tani test propagacyjny, a jak go nie ma —
+   * solver z budżetem. `jednoznaczna: false` przy `pelen: false` znaczy
+   * „nie wiem", nie„na pewno wiele" — wywołujący decyduje, co z tym zrobić.
+   */
+  function jednoznacznosc(plansza, budzet) {
+    const prosto = propagacjaDomyka(plansza);
+    if (prosto.pelne) return { jednoznaczna: true, prosto: true, solution: prosto.solution, wezly: 0 };
+    const w = liczbaRozwiazan(plansza, null, {
+      maxRozwiazan: 2,
+      limitWezlow: budzet || 20000,
+    });
+    return { jednoznaczna: w.pelne && w.liczba === 1, prosto: false, pelne: w.pelne, wezly: w.wezly };
+  }
+
+  /**
+   * To samo co `jednoznacznosc`, tylko że liczy też, ile węzłów zjadło —
+   * wycinanie wskazówek ma sufit pracy, inaczej największa plansza potrafi
+   * compter na telefonie kilka sekund.
+   */
+  function wycinetest(plansza, budzet, stanPracy) {
+    const wynik = jednoznacznosc(plansza, budzet);
+    stanPracy.wezly += wynik.wezly;
+    return wynik;
+  }
+
+  /* ---------------- generator pętli ---------------- */
+
+  /*
+   * Skąd bierze się zamknięta pętla.
+   *
+   * Każda pojedyncza (nieprzecinająca się) pętla na siatce oddziela płaszczyznę
+   * na środek i zewnątrz, a żadna jej krawędź nie może leżeć w środku — więc
+   * pętla to dokładnie granica zbioru pól, a każdy zestaw pól daje granicę, o
+   * której tylko wiemy, czy jest jedną pętlą. Warunki są znane i tanie do
+   * sprawdzenia:
+   *
+   *   1. zbiór pól jest 4-spójny        — rośnie od ziarna, sąsiaduje z resztą;
+   *   2. dopełnienie (z ramką zewnątrz) jest 4-spójne — nie powstanie dziura,
+   *      bo dziura znaczyłaby drugą pętlę;
+   *   3. brak „szczypania" — w żadnym węźle nie stoją na ukos dwa pola zbioru i
+   *      dwa poza nim, bo wtedy pętla przechodziłaby przez węzeł dwa razy
+   *      (stopień 4 zamiast 2).
+   *
+   * Rosnięcie z preferencją wąsów (kandydat z jednym sąsiadem w zbiorze ma
+   * większą wagę) daje wydłużone, poobijane pętle zamiast plam: przy plamie
+   * środek pól ma cztery krawędzie w pętli, a takiego pola nie da się ogłosić
+   * liczbą — zabrakłoby wskazówek.
+   */
+
+  const _scratch = { odwiedzone: null, kolejka: null };
+
+  function poleWBru(obszar, n, y, x) {
+    if (y < 0 || y >= n || x < 0 || x >= n) return 0;
+    return obszar[y * n + x];
+  }
+
+  /** Czy w którejkolwiek z czterech narożnych pól-setek nie ma „szczypania". */
+  function czySzczypienie(y, x, obszar, n) {
+    for (let vy = y; vy <= y + 1; vy++) {
+      for (let vx = x; vx <= x + 1; vx++) {
+        const lewoGora = poleWBru(obszar, n, vy - 1, vx - 1);
+        const prawoGora = poleWBru(obszar, n, vy - 1, vx);
+        const lewoDol = poleWBru(obszar, n, vy, vx - 1);
+        const prawoDol = poleWBru(obszar, n, vy, vx);
+        const razem = lewoGora + prawoGora + lewoDol + prawoDol;
+        if (razem !== 2) continue;
+        if ((lewoGora && prawoDol) || (prawoGora && lewoDol)) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Czy pola poza zbiorem trzymają się razem (ramka zewnątrz liczy się jako jedna). */
+  function dopelnienieJestSpojne(obszar, n) {
+    const n2 = n * n;
+    let odwiedzone = _scratch.odwiedzone;
+    if (!odwiedzone || odwiedzone.length < n2) {
+      odwiedzone = _scratch.odwiedzone = new Uint8Array(n2);
+      _scratch.kolejka = new Int32Array(n2);
+    }
+    odwiedzone.fill(0, 0, n2);
+    const kolejka = _scratch.kolejka;
+    let ogon = 0;
+    let jakikolwiek = 0;
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const p = y * n + x;
+        if (obszar[p]) continue;
+        jakikolwiek = 1;
+        if (y === 0 || y === n - 1 || x === 0 || x === n - 1) {
+          odwiedzone[p] = 1;
+          kolejka[ogon++] = p;
+        }
+      }
+    }
+    if (!jakikolwiek) return true;
+    while (ogon > 0) {
+      const p = kolejka[--ogon];
+      const y = (p / n) | 0;
+      const x = p - y * n;
+      if (y > 0 && !obszar[p - n] && !odwiedzone[p - n]) { odwiedzone[p - n] = 1; kolejka[ogon++] = p - n; }
+      if (y < n - 1 && !obszar[p + n] && !odwiedzone[p + n]) { odwiedzone[p + n] = 1; kolejka[ogon++] = p + n; }
+      if (x > 0 && !obszar[p - 1] && !odwiedzone[p - 1]) { odwiedzone[p - 1] = 1; kolejka[ogon++] = p - 1; }
+      if (x < n - 1 && !obszar[p + 1] && !odwiedzone[p + 1]) { odwiedzone[p + 1] = 1; kolejka[ogon++] = p + 1; }
+    }
+    for (let p = 0; p < n2; p++) if (!obszar[p] && !odwiedzone[p]) return false;
+    return true;
+  }
+
+  /**
+   * Granica zbioru pól: krawędzie między polem ze zbioru i polem poza nim.
+   * Poza pętlą jest PUSTA, a nie NIEZNANA — rozwiązanie ma być pełnym
+   * przypisaniem, takie samo w kształcie jak to, co zwraca solver.
+   */
+  function petlaZObszaru(obszar, n, str) {
+    const stany = new Int8Array(str.k).fill(PUSTA);
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const p = y * n + x;
+        if (!obszar[p]) continue;
+        if (!poleWBru(obszar, n, y - 1, x)) stany[str.krawedziePola[4 * p]] = LINIA;
+        if (!poleWBru(obszar, n, y + 1, x)) stany[str.krawedziePola[4 * p + 1]] = LINIA;
+        if (!poleWBru(obszar, n, y, x - 1)) stany[str.krawedziePola[4 * p + 2]] = LINIA;
+        if (!poleWBru(obszar, n, y, x + 1)) stany[str.krawedziePola[4 * p + 3]] = LINIA;
+      }
+    }
+    return stany;
+  }
+
+  /** Losowa zamknięta pętla na planszy n × n. */
+  function losowaPetla(n, rng, opcje) {
+    const str = struktura(n);
+    const n2 = n * n;
+    const obszar = new Uint8Array(n2);
+    const minFrakcja = opcje && typeof opcje.minFrakcja === 'number' ? opcje.minFrakcja : 0.18;
+    const maxFrakcja = opcje && typeof opcje.maxFrakcja === 'number' ? opcje.maxFrakcja : 0.7;
+    const cel = Math.max(3, Math.round(n2 * (minFrakcja + rng() * Math.max(0.02, maxFrakcja - minFrakcja))));
+
+    obszar[losowa(rng, 0, n2 - 1)] = 1;
+    let pole = 1;
+    const kandydaci = [];
+    const wagi = [];
+
+    while (pole < cel) {
+      kandydaci.length = 0;
+      wagi.length = 0;
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          const p = y * n + x;
+          if (obszar[p]) continue;
+          const sasiedzi =
+            poleWBru(obszar, n, y - 1, x) +
+            poleWBru(obszar, n, y + 1, x) +
+            poleWBru(obszar, n, y, x - 1) +
+            poleWBru(obszar, n, y, x + 1);
+          if (sasiedzi === 0) continue;
+
+          obszar[p] = 1;
+          const dobra = !czySzczypienie(y, x, obszar, n) && dopelnienieJestSpojne(obszar, n);
+          obszar[p] = 0;
+          if (!dobra) continue;
+
+          kandydaci.push(p);
+          // wąsy (jeden sąsiad w zbiorze) ważą ciężej: pętla ma się nie tuczyć
+          wagi.push(sasiedzi === 1 ? 4 : 1);
+        }
+      }
+      if (!kandydaci.length) break;
+      const wybrane = wylosujWazon(rng, kandydaci, wagi);
+      obszar[wybrane] = 1;
+      pole++;
+    }
+    return petlaZObszaru(obszar, n, str);
+  }
+
+  /* ---------------- generator zagadek ---------------- */
+
+  /**
+   * Poziomy.
+   *
+   * `pozostaw` — jaką część liczb zostawiamy po wycinaniu (mniej liczb =
+   *   więcej myślenia, ale i dowód jednoznaczności kosztuje więcej);
+   *   (łatwy i normalny zostają z większym zapasem liczb, więc da się je
+   *   wyciągnąć logiką, bez zgadywania — pomiar jest w polu `bezZgadywania`);
+   * `budzetWyciecia` — na ile węzłów solvera stać jedno wycięcie (twardy
+   *   limit czasu na planszy, nie zegar: telefon i laptop liczą tak samo);
+   * `budzet` — na ile stać już dowód przy ostatniej zagadce.
+   */
+  const POZIOMY = {
+    latwy: { id: 'latwy', nazwa: 'Łatwy', n: 5, pozostaw: 0.68, proby: 12, budzetWyciecia: 4000, sufitPracy: 40000, budzet: 60000, czasWzorcowy: 150 },
+    sredni: { id: 'sredni', nazwa: 'Normalny', n: 7, pozostaw: 0.54, proby: 12, budzetWyciecia: 6000, sufitPracy: 60000, budzet: 90000, czasWzorcowy: 420 },
+    trudny: { id: 'trudny', nazwa: 'Trudny', n: 9, pozostaw: 0.4, proby: 8, budzetWyciecia: 3000, sufitPracy: 80000, budzet: 120000, czasWzorcowy: 900 },
+    ekspert: { id: 'ekspert', nazwa: 'Ekspert', n: 10, pozostaw: 0.34, proby: 6, budzetWyciecia: 3000, sufitPracy: 100000, budzet: 160000, czasWzorcowy: 1500 },
+  };
+  const KOLEJNOSC_POZIOMOW = ['latwy', 'sredni', 'trudny', 'ekspert'];
+
+  function opisPoziomu(id) {
+    const p = POZIOMY[id] || POZIOMY.latwy;
+    return p.nazwa + ' ' + p.n + ' × ' + p.n;
+  }
+
+  function czasWzorcowy(id) {
+    return (POZIOMY[id] || POZIOMY.latwy).czasWzorcowy;
+  }
+
+  /**
+   * Liczby 0…3 wprost z pętli. Pole, w którym pętla biegnie wszystkimi czterema
+   * krawędziami, zostaje puste — czwórki w Slitherlinku nie ma.
+   */
+  function wskazowkiZPetli(stany, n, str) {
+    const wsk = new Int8Array(n * n);
+    for (let p = 0; p < n * n; p++) {
+      let l = 0;
+      for (let i = 0; i < 4; i++) if (stany[str.krawedziePola[4 * p + i]] === LINIA) l++;
+      wsk[p] = l === 4 ? -1 : l;
+    }
+    return wsk;
+  }
+
+  function ileLiczonych(wsk) {
+    let l = 0;
+    for (let i = 0; i < wsk.length; i++) if (wsk[i] >= 0) l++;
+    return l;
+  }
+
+  /**
+   * Bez tego progu generator sadza duże plamy: środek plamy to pola z czterema
+   * krawędziami w pętli, a takich nie da się oznaczyć liczbą — zostawałaby
+   * dziura bez informacji. Merkiem są więc pola nie do oznaczenia, nie zera.
+   */
+  function jakoscWskazowek(wsk) {
+    const n2 = wsk.length;
+    let nieDoOznaczenia = 0;
+    for (let i = 0; i < n2; i++) if (wsk[i] < 0) nieDoOznaczenia++;
+    return nieDoOznaczenia <= Math.max(1, Math.round(n2 * 0.12));
+  }
+
+  /**
+   * Wycinanie wskazówek: po kolei, w losowej kolejności, i tylko taka, po
+   * której zagadka wciąż ma dokładnie jedno rozwiązanie.solver decyduje, więc
+   * nie da się wyciąć za dużo i nie da się wyciąćźlej.
+   */
+  function* usunWskazowkiKroki(plansza, rng, cfg, budzet, sufitPracy) {
+    const n2 = plansza.n * plansza.n;
+    const wsk = Int8Array.from(plansza.wskazowki);
+    const kolejnosc = [];
+    for (let p = 0; p < n2; p++) if (wsk[p] >= 0) kolejnosc.push(p);
+    tasuj(rng, kolejnosc);
+
+    let liczba = kolejnosc.length;
+    const pozostaw = cfg.pozostaw == null ? 0.5 : cfg.pozostaw;
+    const cel = Math.max(4, Math.round(liczba * pozostaw));
+    const praca = { wezly: 0 };
+    let odswiez = 0;
+
+    for (let i = 0; i < kolejnosc.length; i++) {
+      if (liczba <= cel) break;
+      const p = kolejnosc[i];
+      const backup = wsk[p];
+      wsk[p] = -1;
+      // Nie da się dowieść? Wskazówka zostaje — lepiej za dużo liczb niż
+      // zagadka, której nie da się dowieść. `prosto` (propagacja sama kończy)
+      // jest tylko informacją w wyniku: ile razy trzeba było się przekusić.
+      const wynik = wycinetest(utworzPlansze(plansza.n, wsk), budzet, praca);
+      if (wynik.jednoznaczna) liczba--;
+      else wsk[p] = backup;
+      // sufit pracy: lepiej niż dziesięć sekund ekranu „składam pętlę"
+      if (praca.wezly > sufitPracy) break;
+      if (++odswiez >= 3) {
+        odswiez = 0;
+        yield 'praca';
+      }
+    }
+    return wsk;
+  }
+
+  /**
+   * Cała robota w jednej korutynie: pętla → liczby → wycięcie → dowód
+   * jednoznaczności. Korutyna, nie funkcja, żeby ekran „składam pętlę" nie
+   * wisiał: wywołujący skręca nią tak długo, jak zmieści się w plastrze czasu.
+   */
+  function* generujKroki(poziom, ziarno, opcje) {
+    const id = POZIOMY[poziom] ? poziom : 'latwy';
+    const cfg = POZIOMY[id];
+    const rng = mulberry32(hashujTekst(String(ziarno == null ? '' : ziarno)));
+    const budzet = (opcje && opcje.budzet) || cfg.budzet;
+    const budzetWyciecia = (opcje && opcje.budzetWyciecia) || cfg.budzetWyciecia;
+    const sufitPracy = (opcje && opcje.sufitPracy) || cfg.sufitPracy || 80000;
+    const maxProby = (opcje && opcje.maxProby) || cfg.proby;
+
+    for (let proba = 1; proba <= maxProby; proba++) {
+      const petla = losowaPetla(cfg.n, rng, opcje);
+      const wskaz = wskazowkiZPetli(petla, cfg.n, struktura(cfg.n));
+      if (!jakoscWskazowek(wskaz)) {
+        yield 'praca';
+        continue;
+      }
+
+      const pelna = utworzPlansze(cfg.n, wskaz);
+      // Z pełnego zestawu liczb musi dać się wyjść w Arrow: wycinanie tylko
+      // zmniejsza liczbę informacji, więc z zestawu wielosolutionowego nie da
+      // się nigdy wyjść do jednoznaczneho.
+      const przed = jednoznacznosc(pelna, budzet);
+      if (!przed.jednoznaczna) {
+        yield 'praca';
+        continue;
+      }
+
+      const wyciete = yield* usunWskazowkiKroki(pelna, rng, cfg, budzetWyciecia, sufitPracy);
+      const zagadka = utworzPlansze(cfg.n, wyciete);
+      const po = jednoznacznosc(zagadka, budzet);
+      if (!po.jednoznaczna) {
+        yield 'praca';
+        continue;
+      }
+
+      return {
+        plansza: zagadka,
+        rozwiazanie: petla,
+        proby: proba,
+        wskazowki: ileLiczonych(wyciete),
+        jednoznaczna: true,
+        bezZgadywania: po.prosto,
+      };
+    }
+    return null;
+  }
+
+  /** Ta sama korutyna domknięta — dla testów i dla wywołania „od razu". */
+  function generuj(poziom, ziarno, opcje) {
+    const it = generujKroki(poziom, ziarno, opcje);
+    let krok = it.next();
+    while (!krok.done) krok = it.next();
+    return krok.value;
+  }
+
+  /* ---------------- podpowiedzi ---------------- */
+
+  /**
+   * Podpowiedź liczy się z rozwiązania wygenerowanego razem z zagadką, nie z
+   *zgadywanki. Jedno naciśnięcie = jedna informacja:
+   *
+   *   blad   — coś, co gracz postawił, nie mieści się w rozwiązaniu;
+   *   linia  — krawędź, która na pewno jest w pętli, a gracza jeszcze nie ma;
+   *   krzyz  — krawędź, której na pewno nie ma;
+   *   pole   — pole, na które warto popatrzeć (gdy poprzednia podpowiedź już
+   *            coś powiedziała i plansza od tamtej pory nie ruszyła);
+   *   gotowe — plansza jest rozwiązana.
+   */
+  function podpowiedz(plansza, stany, rozwiazanie, opcje) {
+    const str = plansza.str;
+    const n = plansza.n;
+    const n2 = n * n;
+
+    for (let e = 0; e < str.k; e++) {
+      if (stany[e] === LINIA && rozwiazanie[e] !== LINIA) {
+        return {
+          typ: 'blad',
+          krawedz: e,
+          wiadomosc: 'Tej krawędzi w pętli nie ma — cofnij ją.',
+        };
+      }
+    }
+    for (let e = 0; e < str.k; e++) {
+      if (stany[e] === PUSTA && rozwiazanie[e] === LINIA) {
+        return {
+          typ: 'blad',
+          krawedz: e,
+          wiadomosc: 'Krzyżyk myli: ta krawędź jest w pętli.',
+        };
+      }
+    }
+
+    let brakuje = 0;
+    for (let e = 0; e < str.k; e++) {
+      if (rozwiazanie[e] === LINIA && stany[e] !== LINIA) brakuje++;
+    }
+    if (brakuje === 0) return { typ: 'gotowe', wiadomosc: 'Pętla jest domknięta i wszystkie liczby się zgadzają.' };
+
+    const oc = ocena(plansza, stany);
+    const chcePole = Boolean(opcje && opcje.pole);
+
+    // krawędź, która musi być: najpierw tam, gdzie wskazówki brakuje najwięcej
+    let wybrana = -1;
+    let wybranePole = -1;
+    let najwiekszyDeficyt = -1;
+    for (let p = 0; p < n2; p++) {
+      const c = plansza.wskazowki[p];
+      if (c < 0 || oc.naPolu[p] >= c) continue;
+      const deficyt = c - oc.naPolu[p];
+      if (deficyt <= najwiekszyDeficyt) continue;
+      for (let i = 0; i < 4; i++) {
+        const e = str.krawedziePola[4 * p + i];
+        if (stany[e] === NIEZNANA && rozwiazanie[e] === LINIA) {
+          wybrana = e;
+          wybranePole = p;
+          najwiekszyDeficyt = deficyt;
+          break;
+        }
+      }
+    }
+    if (wybrana < 0) {
+      // węzeł ze jedną krawędzią musi mieć drugą — pokaż, która to
+      for (let v = 0; v < str.w * str.w; v++) {
+        if (oc.stopnie[v] !== 1) continue;
+        const kraw = str.krawedzieWezla[v];
+        for (let i = 0; i < kraw.length; i++) {
+          if (stany[kraw[i]] === NIEZNANA && rozwiazanie[kraw[i]] === LINIA) {
+            wybrana = kraw[i];
+            break;
+          }
+        }
+        if (wybrana >= 0) break;
+      }
+    }
+    if (wybrana < 0) {
+      for (let e = 0; e < str.k; e++) {
+        if (stany[e] === NIEZNANA && rozwiazanie[e] === LINIA) {
+          wybrana = e;
+          break;
+        }
+      }
+    }
+    if (wybrana >= 0) {
+      if (chcePole && wybranePole >= 0) {
+        return {
+          typ: 'pole',
+          krawedz: wybrana,
+          pole: wybranePole,
+          wiadomosc: 'Spójrz na to pole: brakuje mu jeszcze krawędzi w pętli.',
+        };
+      }
+      return {
+        typ: 'linia',
+        krawedz: wybrana,
+        pole: wybranePole,
+        wiadomosc: 'Ta krawędź jest w pętli.',
+      };
+    }
+
+    // wszystko, co jest w pętli, już stoi — podpowiedz, co odłożyć na bok
+    for (let e = 0; e < str.k; e++) {
+      if (stany[e] === NIEZNANA && rozwiazanie[e] !== LINIA) {
+        return { typ: 'krzyz', krawedz: e, wiadomosc: 'Tej krawędzi w pętli nie ma — postaw krzyżyk.' };
+      }
+    }
+
+    return { typ: 'gotowe', wiadomosc: 'Więcej nie podpowiem — pętla jest gotowa.' };
+  }
+
+  /* ---------------- historia ruchów ---------------- */
+
+  /**
+   * Jednym wpisem jest jeden ruch gracza, ale wpis może mieć wiele krawędzi —
+   * „WYCZYŚĆ" to jeden ruch, choć zmienia kilkadziesiąt krawędzi.
+   */
+  function historia() {
+    return { stos: [], indeks: 0 };
+  }
+
+  function ruchWykonany(hist, wpis) {
+    hist.stos.length = hist.indeks;
+    hist.stos.push(wpis);
+    hist.indeks++;
+    return wpis;
+  }
+
+  function cofnijRuch(hist) {
+    if (hist.indeks <= 0) return null;
+    return hist.stos[--hist.indeks];
+  }
+
+  function ponowRuch(hist) {
+    if (hist.indeks >= hist.stos.length) return null;
+    return hist.stos[hist.indeks++];
+  }
+
+  function moznaCofnac(hist) {
+    return hist.indeks > 0;
+  }
+
+  function moznaPonow(hist) {
+    return hist.indeks < hist.stos.length;
+  }
+
+  /* ---------------- zapis, zegar, kalendarz ---------------- */
+
+  function serializujPlansze(plansza, rozwiazanie) {
+    return {
+      n: plansza.n,
+      wskazowki: Array.from(plansza.wskazowki),
+      rozwiazanie: rozwiazanie ? Array.from(rozwiazanie) : null,
+    };
+  }
+
+  function odczytajPlansze(dane) {
+    if (!dane || typeof dane !== 'object') return null;
+    const n = dane.n;
+    if (!Number.isInteger(n) || n < 2 || n > 20) return null;
+    if (!Array.isArray(dane.wskazowki) || dane.wskazowki.length !== n * n) return null;
+    const plansza = utworzPlansze(n, dane.wskazowki);
+    if (!plansza) return null;
+    let rozwiazanie = null;
+    const k = struktura(n).k;
+    if (Array.isArray(dane.rozwiazanie) && dane.rozwiazanie.length === k) {
+      rozwiazanie = Int8Array.from(dane.rozwiazanie);
+    }
+    return { plansza, rozwiazanie };
+  }
+
+  function formatCzas(sekundy) {
+    const s = Math.max(0, Math.floor(sekundy || 0));
+    const m = Math.floor(s / 60);
+    return m + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function kluczDnia(data) {
+    const d = data instanceof Date ? data : new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function numerDnia(data) {
+    const d = data instanceof Date ? data : new Date();
+    return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  }
+
+  /** Niedziela należy do eksperta — tak jak w Hashim, dla spójności tygodnia. */
+  function poziomDzienny(data) {
+    const d = data instanceof Date ? data : new Date();
+    return d.getDay() === 0 ? 'ekspert' : 'sredni';
+  }
+
+  function ziarnoDzienne(data) {
+    return 'slitherlink-' + kluczDnia(data) + '-' + poziomDzienny(data);
+  }
+
+  /** Trzy gwiazdki: bez podpowiedzi i w tempie; z podpowiedziami mniej. */
+  function gwiazdki(z) {
+    if (!z || !z.wygrana) return 0;
+    const wzorzec = czasWzorcowy(z.poziom) || 300;
+    let g = 3;
+    if (z.czas > wzorzec * 2.2) g = 1;
+    else if (z.czas > wzorzec) g = 2;
+    if (z.podpowiedzi > 0) g = Math.min(g, 2);
+    if (z.podpowiedzi > 2) g = Math.min(g, 1);
+    return g;
+  }
+
+  return {
+    // ziarno losowości
+    hashujTekst,
+    mulberry32,
+    losowa,
+    tasuj,
+    // stany i siatka
+    NIEZNANA,
+    LINIA,
+    PUSTA,
+    struktura,
+    utworzPlansze,
+    pusteStany,
+    kopiujStany,
+    teSameStany,
+    // zasady
+    ocena,
+    skladoweCykli,
+    // solver
+    stanStartowy,
+    ustaw,
+    propaguj,
+    propagacjaDomyka,
+    jednoznacznosc,
+    czyRozwiazaniem,
+    rozwiaz,
+    liczbaRozwiazan,
+    znajdzRozwiazanie,
+    // generator
+    losowaPetla,
+    petlaZObszaru,
+    wskazowkiZPetli,
+    ileLiczonych,
+    jakoscWskazowek,
+    usunWskazowkiKroki,
+    generujKroki,
+    generuj,
+    POZIOMY,
+    KOLEJNOSC_POZIOMOW,
+    opisPoziomu,
+    czasWzorcowy,
+    // podpowiedzi
+    podpowiedz,
+    // historia
+    historia,
+    ruchWykonany,
+    cofnijRuch,
+    ponowRuch,
+    moznaCofnac,
+    moznaPonow,
+    // zapis i drobiazgi
+    serializujPlansze,
+    odczytajPlansze,
+    formatCzas,
+    kluczDnia,
+    numerDnia,
+    poziomDzienny,
+    ziarnoDzienne,
+    gwiazdki,
+  };
+})();
+/* ===LOGIKA_KONIEC=== *//* ===========================================================================
+   CZĘŚĆ 2 — DŹWIĘK, DANE, RYSOWANIE, STEROWANIE
+
+   Tu document już jest. Reguła jest jedna: zasady gry liczy LOGIKA (Część 1),
+   a ta część tylko rysuje, słucha i zapisuje.
+   =========================================================================== */
+
+/* ---------------- pamięć przeglądarki, bez serwera ---------------- */
+
+const KEYNER = 'slitherlink.v1';
+const KLUCZE = {
+  statystyki: KEYNER + '.statystyki',
+  partia: KEYNER + '.partia',
+  ustawienia: KEYNER + '.ustawienia',
+};
+
+function wczytajJSON(klucz, domyslne) {
+  try {
+    const surowe = window.localStorage.getItem(klucz);
+    if (!surowe) return domyslne;
+    const dane = JSON.parse(surowe);
+    return dane && typeof dane === 'object' ? dane : domyslne;
+  } catch (e) {
+    return domyslne;
+  }
+}
+
+function zapiszJSON(klucz, wartosc) {
+  try {
+    window.localStorage.setItem(klucz, JSON.stringify(wartosc));
+  } catch (e) {
+    /* tryb prywatny albo brak miejsca — gra działa dalej, tylko nie zapamięta */
+  }
+}
+
+function skasujDane() {
+  try {
+    Object.keys(KLUCZE).forEach((k) => window.localStorage.removeItem(KLUCZE[k]));
+  } catch (e) {
+    /* nic nie zrobić: wtedy i tak nic nie zapisano */
+  }
+}
+
+/* ---------------- ustawienia ---------------- */
+
+const Ustawienia = {
+  dane: { dzwiek: true, wibracje: true, kolory: true },
+
+  wczytaj() {
+    const surowe = wczytajJSON(KLUCZE.ustawienia, {});
+    Object.keys(this.dane).forEach((k) => {
+      if (typeof surowe[k] === 'boolean') this.dane[k] = surowe[k];
+    });
+    return this.dane;
+  },
+
+  zapisz() {
+    zapiszJSON(KLUCZE.ustawienia, this.dane);
+  },
+
+  przełącz(nazwa) {
+    this.dane[nazwa] = !this.dane[nazwa];
+    this.zapisz();
+    return this.dane[nazwa];
+  },
+};
+
+/* ---------------- statystyki ---------------- */
+
+const Statystyki = {
+  domyslne() {
+    const rekordy = {};
+    LOGIKA.KOLEJNOSC_POZIOMOW.forEach((p) => {
+      rekordy[p] = null;
+    });
+    return { gier: 0, ukonczone: 0, ruchy: 0, podpowiedzi: 0, rekordy };
+  },
+
+  dane: null,
+
+  wczytaj() {
+    const surowe = wczytajJSON(KLUCZE.statystyki, {});
+    const dane = this.domyslne();
+    ['gier', 'ukonczone', 'ruchy', 'podpowiedzi'].forEach((k) => {
+      if (typeof surowe[k] === 'number' && isFinite(surowe[k])) dane[k] = surowe[k];
+    });
+    if (surowe.rekordy && typeof surowe.rekordy === 'object') {
+      Object.keys(dane.rekordy).forEach((p) => {
+        const v = surowe.rekordy[p];
+        if (typeof v === 'number' && isFinite(v) && v > 0) dane.rekordy[p] = v;
+      });
+    }
+    this.dane = dane;
+    return dane;
+  },
+
+  zapisz() {
+    zapiszJSON(KLUCZE.statystyki, this.dane);
+  },
+
+  nowaGra() {
+    this.dane.gier++;
+    this.zapisz();
+  },
+
+  ruchy(ile) {
+    this.dane.ruchy += ile;
+    this.zapisz();
+  },
+
+  podpowiedzi(ile) {
+    this.dane.podpowiedzi += ile;
+    this.zapisz();
+  },
+
+  zwyciestwo(poziom, czas) {
+    this.dane.ukonczone++;
+    const poprzedni = this.dane.rekordy[poziom];
+    this.dane.rekordy[poziom] = poprzedni == null ? czas : Math.min(poprzedni, czas);
+    this.zapisz();
+  },
+
+  wyzeruj() {
+    this.dane = this.domyslne();
+    this.zapisz();
+  },
+};
+
+/* ---------------- dźwięk z oscylatorów, bez plików ---------------- */
+
+const Dzwiek = {
+  kontekst: null,
+  dostepny: typeof window === 'object' && !!(window.AudioContext || window.webkitAudioContext),
+
+  startuj() {
+    if (!Ustawienia.dane.dzwiek || !this.dostepny) return null;
+    if (!this.kontekst) {
+      const Klasa = window.AudioContext || window.webkitAudioContext;
+      try {
+        this.kontekst = new Klasa();
+      } catch (e) {
+        this.dostepny = false;
+        return null;
+      }
+    }
+    if (this.kontekst.state === 'suspended' && this.kontekst.resume) this.kontekst.resume();
+    return this.kontekst;
+  },
+
+  /** Jeden krótki ton z opadaniem głośności. */
+  ton(czestotliwosc, dlugosc, glosnosc, typ) {
+    const ctx = this.startuj();
+    if (!ctx) return;
+    const teraz = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const zysk = ctx.createGain();
+    osc.type = typ || 'sine';
+    osc.frequency.setValueAtTime(czestotliwosc, teraz);
+    zysk.gain.setValueAtTime(0.0001, teraz);
+    zysk.gain.exponentialRampToValueAtTime(Math.max(0.0002, glosnosc), teraz + 0.008);
+    zysk.gain.exponentialRampToValueAtTime(0.0001, teraz + dlugosc);
+    osc.connect(zysk);
+    zysk.connect(ctx.destination);
+    osc.start(teraz);
+    osc.stop(teraz + dlugosc + 0.02);
+  },
+
+  kreska() {
+    this.ton(560, 0.06, 0.05, 'triangle');
+  },
+
+  krzyzyk() {
+    this.ton(300, 0.05, 0.04, 'triangle');
+  },
+
+  setCofka() {
+    this.ton(220, 0.05, 0.035, 'sine');
+  },
+
+  blad() {
+    this.ton(150, 0.18, 0.06, 'sawtooth');
+  },
+
+  podpowiedz() {
+    this.ton(760, 0.09, 0.045, 'sine');
+    this.ton(1010, 0.12, 0.035, 'sine');
+  },
+
+  wygrana() {
+    [523, 659, 784, 1046].forEach((f, i) => {
+      window.setTimeout(() => this.ton(f, 0.22, 0.06, 'triangle'), i * 110);
+    });
+  },
+
+  wibruj(ilosc) {
+    if (!Ustawienia.dane.wibracje) return;
+    if (typeof navigator !== 'object' || typeof navigator.vibrate !== 'function') return;
+    try {
+      navigator.vibrate(ilosc);
+    } catch (e) {
+      /* telefon bez wibracji — niech gra milczy */
+    }
+  },
+};
+
+/* ---------------- plansza w SVG ---------------- */
+
+/** Rozmiar jednego pola w jednostkach viewBoxa — reszta skaluje się sama. */
+const POLE = 100;
+/** Passe-partout wokół siatki: tam palec nie trafia w żadną krawędź. */
+const PAS = 34;
+/** Jak daleko od krawędzi palec jeszcze się liczy (w rozmiarach pola). */
+const ZASIEG = 0.44;
+
+const Renderer = {
+  svg: null,
+  n: 0,
+  plansza: null,
+  warstwy: {},
+  krawedzie: [],
+  pola: [],
+  wskazowki: [],
+  wezly: [],
+  kursor: null,
+  pierscien: null,
+  sciezka: null,
+
+  montuj(svg) {
+    this.svg = svg;
+  },
+
+  /**
+   * Buduje wszystkie elementy planszy od zera — raz na zagadkę. Przy zmianie
+   * stanu krawędzi aktualizują się atrybuty, nigdy drzewo: na eksperte to 220
+   * krawędzi po dwa elementy i nie ma czego przebudowywać.
+   */
+  zbuduj(plansza) {
+    const n = plansza.n;
+    const str = plansza.str;
+    this.n = n;
+    this.plansza = plansza;
+    const rozmiar = n * POLE + PAS * 2;
+    this.svg.setAttribute('viewBox', '0 0 ' + rozmiar + ' ' + rozmiar);
+
+    while (this.svg.firstChild) this.svg.removeChild(this.svg.firstChild);
+    this.krawedzie = [];
+    this.pola = [];
+    this.wskazowki = [];
+    this.wezly = [];
+    this.kursor = null;
+    this.pierscien = null;
+    this.sciezka = null;
+
+    const namespaces = 'http://www.w3.org/2000/svg';
+    const utworz = (rola, attrs, doGdy) => {
+      const el = document.createElementNS(namespaces, rola);
+      Object.keys(attrs).forEach((k) => el.setAttribute(k, String(attrs[k])));
+      if (doGdy) doGdy.appendChild(el);
+      return el;
+    };
+    const grupa = (klasa) => {
+      const g = document.createElementNS(namespaces, 'g');
+      if (klasa) g.setAttribute('class', klasa);
+      this.svg.appendChild(g);
+      return g;
+    };
+
+    this.warstwy.tlo = grupa('warstwa-tla');
+    this.warstwy.pola = grupa('warstwa-pol');
+    this.warstwy.siatka = grupa('warstwa-siatki');
+    this.warstwy.krawedzie = grupa('warstwa-krawedzi');
+    this.warstwy.wskazowki = grupa('warstwa-wskazowek');
+    this.warstwy.znaczniki = grupa('warstwa-znacznikow');
+
+    utworz(
+      'rect',
+      {
+        x: PAS - 26,
+        y: PAS - 26,
+        width: n * POLE + 52,
+        height: n * POLE + 52,
+        rx: 18,
+        fill: '#ffffff',
+        stroke: '#e3e0d4',
+        'stroke-width': 2,
+      },
+      this.warstwy.tlo,
+    );
+
+    for (let p = 0; p < n * n; p++) {
+      const y = Math.floor(p / n);
+      const x = p - y * n;
+      this.pola.push(
+        utworz(
+          'rect',
+          { class: 'tlo-pola', x: PAS + x * POLE, y: PAS + y * POLE, width: POLE, height: POLE },
+          this.warstwy.pola,
+        ),
+      );
+    }
+
+    // siatka jako jedna ścieżka: jeden element zamiast 2(n+1) linii
+    let d = '';
+    for (let i = 0; i <= n; i++) {
+      d += 'M' + PAS + ' ' + (PAS + i * POLE) + 'h' + n * POLE;
+      d += 'M' + (PAS + i * POLE) + ' ' + PAS + 'v' + n * POLE;
+    }
+    utworz('path', { class: 'siatka-linia', d, fill: 'none' }, this.warstwy.siatka);
+
+    for (let e = 0; e < str.k; e++) {
+      const g = this.geometriaKrawedzi(str, e);
+      const w = 15;
+      const linia = utworz(
+        'line',
+        {
+          class: 'krawedz',
+          x1: g.x1,
+          y1: g.y1,
+          x2: g.x2,
+          y2: g.y2,
+          stroke: '#1f47c8',
+          'stroke-width': 13,
+          'stroke-dasharray': POLE,
+          'stroke-dashoffset': POLE,
+        },
+        this.warstwy.krawedzie,
+      );
+      const krzyzyk = utworz(
+        'path',
+        {
+          class: 'krzyzyk',
+          d:
+            'M' + (g.cx - w) + ' ' + (g.cy - w) + 'L' + (g.cx + w) + ' ' + (g.cy + w) +
+            'M' + (g.cx + w) + ' ' + (g.cy - w) + 'L' + (g.cx - w) + ' ' + (g.cy + w),
+          fill: 'none',
+        },
+        this.warstwy.krawedzie,
+      );
+      this.krawedzie.push({ linia, krzyzyk });
+    }
+
+    for (let p = 0; p < n * n; p++) {
+      const c = plansza.wskazowki[p];
+      if (c < 0) {
+        this.wskazowki.push(null);
+        continue;
+      }
+      const y = Math.floor(p / n);
+      const x = p - y * n;
+      const el = utworz(
+        'text',
+        {
+          class: 'wskazowka',
+          x: PAS + x * POLE + POLE / 2,
+          y: PAS + y * POLE + POLE / 2 + 2,
+          'font-size': 52,
+        },
+        this.warstwy.wskazowki,
+      );
+      el.textContent = String(c);
+      this.wskazowki.push(el);
+    }
+
+    for (let v = 0; v < str.w * str.w; v++) {
+      const y = Math.floor(v / str.w);
+      const x = v - y * str.w;
+      this.wezly.push(
+        utworz('circle', { class: 'kropka-wezla', cx: PAS + x * POLE, cy: PAS + y * POLE, r: 9 }, this.warstwy.znaczniki),
+      );
+    }
+
+    this.kursor = utworz('rect', { class: 'kursor', rx: 10, width: 0, height: 0 }, this.warstwy.znaczniki);
+    this.pierscien = utworz('circle', { class: 'podpowiedz-pierscien', r: 26 }, this.warstwy.znaczniki);
+    this.sciezka = utworz('path', { class: 'petla-wygrana', 'stroke-width': 15 }, this.warstwy.znaczniki);
+  },
+
+  /** Geometria krawędzi w jednostkach viewBoxa. */
+  geometriaKrawedzi(str, e) {
+    if (!str.pion[e]) {
+      const y = Math.floor(e / this.n);
+      const x = e - y * this.n;
+      const x1 = PAS + x * POLE;
+      const y1 = PAS + y * POLE;
+      return { x1, y1, x2: x1 + POLE, y2: y1, cx: x1 + POLE / 2, cy: y1, pion: false };
+    }
+    const idx = e - str.kH;
+    const y = Math.floor(idx / str.w);
+    const x = idx - y * str.w;
+    const x1 = PAS + x * POLE;
+    const y1 = PAS + y * POLE;
+    return { x1, y1, x2: x1, y2: y1 + POLE, cx: x1, cy: y1 + POLE / 2, pion: true };
+  },
+
+  /** Jedna krawędź: stan → atrybuty. Nic więcej się nie przelicza. */
+  pokazKrawedz(e, stan) {
+    const p = this.krawedzie[e];
+    if (!p) return;
+    const linia = stan === LOGIKA.LINIA;
+    p.linia.classList.toggle('linia', linia);
+    p.linia.setAttribute('stroke-dashoffset', linia ? '0' : String(POLE));
+    p.krzyzyk.classList.toggle('widoczny', stan === LOGIKA.PUSTA);
+  },
+
+  pokazWszystkie(stany) {
+    for (let e = 0; e < stany.length; e++) this.pokazKrawedz(e, stany[e]);
+  },
+
+  /** Podświetlenie po „Sprawdź": czerwone nadmiary, żółte braki, zielone komplety. */
+  pokazOcene(oc, kolory) {
+    for (let p = 0; p < this.pola.length; p++) this.pola[p].setAttribute('class', 'tlo-pola');
+    for (let v = 0; v < this.wezly.length; v++) this.wezly[v].classList.remove('widoczna');
+    for (let i = 0; i < this.wskazowki.length; i++) {
+      if (this.wskazowki[i]) this.wskazowki[i].setAttribute('class', 'wskazowka');
+    }
+    if (!oc) return;
+
+    oc.nadmiar.forEach((p) => {
+      if (this.pola[p]) this.pola[p].setAttribute('class', 'tlo-pola zle');
+      if (this.wskazowki[p]) this.wskazowki[p].setAttribute('class', 'wskazowka zla');
+    });
+    oc.rozgwiazdzenia.forEach((v) => {
+      if (this.wezly[v]) this.wezly[v].classList.add('widoczna');
+    });
+    if (!kolory) return;
+    oc.spelnione.forEach((p) => {
+      if (this.pola[p]) this.pola[p].setAttribute('class', 'tlo-pola spelnione');
+      if (this.wskazowki[p]) this.wskazowki[p].setAttribute('class', 'wskazowka spelniona');
+    });
+    oc.niekompletne.forEach((p) => {
+      if (this.pola[p]) this.pola[p].setAttribute('class', 'tlo-pola niekompletne');
+    });
+  },
+
+  /** Pierścień wokół krawędzi wskazanej przez podpowiedź. */
+  podswietlKrawedz(e) {
+    if (!this.pierscien || !this.plansza || e < 0) return;
+    const g = this.geometriaKrawedzi(this.plansza.str, e);
+    this.pierscien.setAttribute('cx', String(g.cx));
+    this.pierscien.setAttribute('cy', String(g.cy));
+    this.pierscien.classList.remove('widoczny');
+    // odczyt geometrii, inaczej przeglądarka uzna, że animacja się nie zmieniła i nie ruszy
+    void this.pierscien.getBoundingClientRect();
+    this.pierscien.classList.add('widoczny');
+  },
+
+  ukryjPodswietlenie() {
+    if (this.pierscien) this.pierscien.classList.remove('widoczny');
+  },
+
+  pokarzKursor(e) {
+    if (!this.kursor || !this.plansza) return;
+    if (e < 0) {
+      this.kursor.classList.remove('widoczny');
+      return;
+    }
+    const g = this.geometriaKrawedzi(this.plansza.str, e);
+    const x = Math.min(g.x1, g.x2) - (g.pion ? 26 : 8);
+    const y = Math.min(g.y1, g.y2) - (g.pion ? 8 : 26);
+    this.kursor.setAttribute('x', String(x));
+    this.kursor.setAttribute('y', String(y));
+    this.kursor.setAttribute('width', String(g.pion ? 52 : POLE + 16));
+    this.kursor.setAttribute('height', String(g.pion ? POLE + 16 : 52));
+    this.kursor.classList.add('widoczny');
+  },
+
+  /** Zwycięska pętla rysowana raz, od węzła do węzła. */
+  animujPetle(stany) {
+    const sciezka = this.sciezka;
+    if (!sciezka || !this.plansza) return;
+    const d = this.sciezkaPetli(this.plansza.str, stany);
+    if (!d || typeof sciezka.getTotalLength !== 'function') return;
+    sciezka.setAttribute('d', d);
+    const dlugosc = sciezka.getTotalLength();
+    if (!dlugosc) return;
+    sciezka.setAttribute('stroke-dasharray', String(dlugosc));
+    sciezka.setAttribute('stroke-dashoffset', String(dlugosc));
+    window.requestAnimationFrame(() => {
+      sciezka.style.transition = 'stroke-dashoffset 1.1s ease-out';
+      sciezka.setAttribute('stroke-dashoffset', '0');
+    });
+    window.setTimeout(() => {
+      sciezka.style.transition = '';
+      sciezka.setAttribute('d', '');
+    }, 1500);
+  },
+
+  /** Obchód pętli w kolejności, w jakiej biegnie. */
+  sciezkaPetli(str, stany) {
+    let start = -1;
+    for (let v = 0; v < str.w * str.w; v++) {
+      let stopien = 0;
+      for (const e of str.krawedzieWezla[v]) if (stany[e] === LOGIKA.LINIA) stopien++;
+      if (stopien === 2) {
+        start = v;
+        break;
+      }
+    }
+    if (start < 0) return '';
+
+    const punkty = [start];
+    let v = start;
+    let poprzednia = -1;
+    for (let krok = 0; krok <= str.k; krok++) {
+      let nastepny = -1;
+      for (const e of str.krawedzieWezla[v]) {
+        if (stany[e] !== LOGIKA.LINIA || e === poprzednia) continue;
+        nastepny = str.a[e] === v ? str.b[e] : str.a[e];
+        poprzednia = e;
+        break;
+      }
+      if (nastepny < 0) break;
+      punkty.push(nastepny);
+      v = nastepny;
+      if (v === start) break;
+    }
+    if (punkty.length < 3) return '';
+    let d = '';
+    punkty.forEach((w, i) => {
+      const y = Math.floor(w / str.w);
+      const x = w - y * str.w;
+      d += (i === 0 ? 'M' : 'L') + (PAS + x * POLE) + ' ' + (PAS + y * POLE);
+    });
+    return d + 'Z';
+  },
+};
+
+/* ---------------- wejście: palec, mysz, klawiatura ---------------- */
+
+const Wejscie = {
+  planszaEl: null,
+  gra: null,
+  ciagnie: false,
+  dotknieta: null,
+  kursor: -1,
+
+  montuj(svg, gra) {
+    this.planszaEl = svg;
+    this.gra = gra;
+    this.dotknieta = new Set();
+
+    svg.addEventListener('contextmenu', (e) => e.preventDefault());
+    svg.addEventListener('pointerdown', (e) => this.nacisniecie(e));
+    svg.addEventListener('pointermove', (e) => this.ruch(e));
+    svg.addEventListener('pointerup', () => this.koniec());
+    svg.addEventListener('pointercancel', () => this.koniec());
+    svg.addEventListener('lostpointercapture', () => this.koniec());
+  },
+
+  /**
+   * Która krawędź jest pod tym punktem?
+   *
+   * Liczymy w jednostach planszy i bierzemy najbliższą, więc palec nie musi
+   * trafiać w linię — wystarczy ruch do połowy drogi do niej. W samym środku
+   * pola najbliższa krawędź jest dalej niż zasięg, więc przypadkowe dotknięcie
+   * pustego miejsca nic nie zmienia.
+   */
+  trafionaKrawedz(klientX, klientY) {
+    const svg = this.planszaEl;
+    const gra = this.gra;
+    if (!svg || !gra.plansza) return -1;
+
+    let x;
+    let y;
+    const macierz = typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null;
+    if (macierz && typeof svg.createSVGPoint === 'function') {
+      const punkt = svg.createSVGPoint();
+      punkt.x = klientX;
+      punkt.y = klientY;
+      const lokalny = punkt.matrixTransform(macierz.inverse());
+      x = lokalny.x;
+      y = lokalny.y;
+    } else {
+      // jsdom i stare przeglądarki: proporcje z pudełka (viewBox zachowuje je sam)
+      const prostokat = svg.getBoundingClientRect();
+      const rozmiar = gra.plansza.n * POLE + PAS * 2;
+      const szerokosc = Math.max(1, prostokat.width);
+      const wysokosc = Math.max(1, prostokat.height);
+      const skala = Math.min(szerokosc, wysokosc) / rozmiar;
+      x = (klientX - prostokat.left - (szerokosc - rozmiar * skala) / 2) / skala + 0;
+      y = (klientY - prostokat.top - (wysokosc - rozmiar * skala) / 2) / skala + 0;
+    }
+
+    const n = gra.plansza.n;
+    const str = gra.plansza.str;
+    const u = (x - PAS) / POLE;
+    const v = (y - PAS) / POLE;
+
+    let najlepsza = -1;
+    let najlepszyDystans = ZASIEG;
+
+    const wiersz = Math.round(v);
+    const kolumna = Math.floor(u);
+    if (wiersz >= 0 && wiersz <= n && kolumna >= 0 && kolumna < n) {
+      const dystans = Math.abs(v - wiersz);
+      if (dystans < najlepszyDystans) {
+        najlepszyDystans = dystans;
+        najlepsza = wiersz * n + kolumna;
+      }
+    }
+
+    const kolumnaPion = Math.round(u);
+    const wierszPion = Math.floor(v);
+    if (kolumnaPion >= 0 && kolumnaPion <= n && wierszPion >= 0 && wierszPion < n) {
+      const dystans = Math.abs(u - kolumnaPion);
+      if (dystans < najlepszyDystans - 1e-9) {
+        najlepszyDystans = dystans;
+        najlepsza = str.kH + wierszPion * str.w + kolumnaPion;
+      }
+    }
+    return najlepsza;
+  },
+
+  /** Jaki stan będzie po tym kliknięciu? Mysz i palec zmieniają inaczej. */
+  stanPoKliknieciu(k, e) {
+    const stany = this.gra.stany;
+    const dotyk = Boolean(e && e.pointerType && e.pointerType !== 'mouse');
+    if (dotyk) {
+      if (stany[k] === LOGIKA.NIEZNANA) return LOGIKA.LINIA;
+      if (stany[k] === LOGIKA.LINIA) return LOGIKA.PUSTA;
+      return LOGIKA.NIEZNANA;
+    }
+    if (e && e.button === 2) return stany[k] === LOGIKA.PUSTA ? LOGIKA.NIEZNANA : LOGIKA.PUSTA;
+    return stany[k] === LOGIKA.LINIA ? LOGIKA.NIEZNANA : LOGIKA.LINIA;
+  },
+
+  nacisniecie(e) {
+    const gra = this.gra;
+    if (!gra.aktywna() || e.button === 1) return;
+    if (typeof this.planszaEl.setPointerCapture === 'function' && e.pointerId != null) {
+      try {
+        this.planszaEl.setPointerCapture(e.pointerId);
+      } catch (err) {
+        /* przechwycenie to wygodnictwo, nie warunek */
+      }
+    }
+    const k = this.trafionaKrawedz(e.clientX, e.clientY);
+    this.ciagnie = k >= 0;
+    this.dotknieta = new Set();
+    if (k < 0) return;
+    this.dotknieta.add(k);
+    this.kursor = k;
+    gra.zmienKrawedz(k, this.stanPoKliknieciu(k, e));
+    Renderer.pokarzKursor(k);
+  },
+
+  /** Przeciąganie maluje dalej — każdy krawędź raz na gest. */
+  ruch(e) {
+    if (!this.ciagnie || !this.gra.aktywna()) return;
+    const k = this.trafionaKrawedz(e.clientX, e.clientY);
+    if (k < 0 || this.dotknieta.has(k)) return;
+    this.dotknieta.add(k);
+    this.kursor = k;
+    this.gra.zmienKrawedz(k, this.stanPoKliknieciu(k, { pointerType: 'touch', button: 0 }));
+    Renderer.pokarzKursor(k);
+  },
+
+  koniec() {
+    this.ciagnie = false;
+    if (this.dotknieta) this.dotknieta.clear();
+  },
+
+  /** Strzałki prowadzą kursor po krawędziach; spacja i X zmieniają stan. */
+  klawisz(kod) {
+    const gra = this.gra;
+    if (!gra.plansza || !gra.aktywna()) return false;
+    const str = gra.plansza.str;
+    const n = gra.plansza.n;
+
+    if (kod === ' ' || kod === 'Spacebar' || kod === 'Enter') {
+      if (this.kursor < 0) this.kursor = 0;
+      gra.zmienKrawedz(this.kursor, gra.stany[this.kursor] === LOGIKA.LINIA ? LOGIKA.NIEZNANA : LOGIKA.LINIA);
+      Renderer.pokarzKursor(this.kursor);
+      return true;
+    }
+    if (kod === 'x' || kod === 'X') {
+      if (this.kursor < 0) this.kursor = 0;
+      gra.zmienKrawedz(this.kursor, gra.stany[this.kursor] === LOGIKA.PUSTA ? LOGIKA.NIEZNANA : LOGIKA.PUSTA);
+      Renderer.pokarzKursor(this.kursor);
+      return true;
+    }
+
+    const kierunek = { ArrowLeft: 'lewo', ArrowRight: 'prawo', ArrowUp: 'gora', ArrowDown: 'dol' }[kod];
+    if (!kierunek) return false;
+    if (this.kursor < 0) this.kursor = 0;
+    const e = this.kursor;
+    const pion = str.pion[e];
+    let nowa = -1;
+
+    if (kierunek === 'lewo' || kierunek === 'prawo') {
+      const dx = kierunek === 'lewo' ? -1 : 1;
+      if (!pion) {
+        const y = Math.floor(e / n);
+        const x = e - y * n;
+        if (x + dx >= 0 && x + dx < n) nowa = y * n + x + dx;
+      } else {
+        const idx = e - str.kH;
+        const y = Math.floor(idx / str.w);
+        const x = idx - y * str.w;
+        if (x + dx >= 0 && x + dx <= n) nowa = str.kH + y * str.w + x + dx;
+      }
+    } else {
+      const wDol = kierunek === 'dol';
+      if (!pion) {
+        const y = Math.floor(e / n);
+        const x = e - y * n;
+        const ny = wDol ? y : y - 1;
+        if (ny >= 0 && ny < n) nowa = str.kH + ny * str.w + x;
+      } else {
+        const idx = e - str.kH;
+        const y = Math.floor(idx / str.w);
+        const x = idx - y * str.w;
+        const ny = wDol ? y + 1 : y;
+        if (ny >= 0 && ny < n) nowa = ny * n + x;
+      }
+    }
+
+    if (nowa >= 0) {
+      this.kursor = nowa;
+      Renderer.pokarzKursor(nowa);
+    }
+    return true;
+  },
+};
+
+/* ---------------- generator w plastrach czasu ---------------- */
+
+/**
+ * Generator jest korutyną: kręcimy nią, dopóki mamy 12 ms, potem oddajemy klatkę
+ * i wracamy. Ekran „składam pętlę\" żyje w tym czasie, a `znacznik` mówi, czy
+ * ta partia jest jeszcze aktualna — nowa gra przerywa starą.
+ */
+function uruchomGenerator(poziom, ziarno, dzienna, znacznik) {
+  Gra.generowanie = true;
+  Gra.znacznikGeneratora = znacznik;
+  pokazEkran('ekranLadowanie');
+  const tekst = document.getElementById('ladowanieCo');
+  if (tekst) tekst.textContent = 'Składam pętlę';
+
+  const it = LOGIKA.generujKroki(poziom, ziarno);
+  const plas = () => {
+    if (znacznik !== Gra.znacznikGeneratora) return; // przerwane nową partią
+    const start = Date.now();
+    let krok;
+    do {
+      krok = it.next();
+    } while (!krok.done && Date.now() - start < 12);
+
+    if (krok.done) {
+      Gra.generowanie = false;
+      if (krok.value) zamontujGre(krok.value, poziom, ziarno, dzienna);
+      else {
+        komunikat('Nie udało się ułożyć zagadki — spróbuj jeszcze raz.', 'blad');
+        pokazEkran('ekranMenu');
+      }
+      return;
+    }
+    window.setTimeout(plas, 0);
+  };
+  window.setTimeout(plas, 0);
+}/* ===========================================================================
+   CZĘŚĆ 3 — STEROWANIE GRĄ, EKRANY, ZAPIS, TESTY DIAGNOSTYCZNE
+   =========================================================================== */
+
+/* ---------------- ekrany ---------------- */
+
+const EKRANY = [
+  'ekranMenu',
+  'ekranTrudnosc',
+  'ekranInstrukcja',
+  'ekranUstawienia',
+  'ekranStatystyki',
+  'ekranPauza',
+  'ekranWygrana',
+  'ekranLadowanie',
+  'ekranTesty',
+];
+
+/** Który nakładka wisi i dokąd prowadzi przycisk WROC. */
+let ekranBiezacy = 'ekranMenu';
+let ekranWroc = 'ekranMenu';
+
+function pokazEkran(id) {
+  EKRANY.forEach((e) => {
+    const el = document.getElementById(e);
+    if (el) el.classList.toggle('ukryty', e !== id);
+  });
+  if (id !== ekranBiezacy) ekranWroc = ekranBiezacy;
+  ekranBiezacy = id;
+  Gra.ekran = id;
+}
+
+function schowajEkrany() {
+  EKRANY.forEach((e) => {
+    const el = document.getElementById(e);
+    if (el) el.classList.add('ukryty');
+  });
+  if (ekranBiezacy !== 'gra') ekranWroc = ekranBiezacy;
+  ekranBiezacy = 'gra';
+  Gra.ekran = 'gra';
+}
+
+/** WROC: na planszę, jeśli z planszy się przyszło — inaczej do menu. */
+function wroc() {
+  if (ekranWroc === 'gra' && Gra.plansza && !Gra.generowanie) {
+    schowajEkrany();
+    return;
+  }
+  odswiezMenu();
+  pokazEkran('ekranMenu');
+}
+
+const ELEMENTY = {};
+
+function komunikat(tekst, rodzaj) {
+  const el = ELEMENTY.komunikat;
+  if (!el) return;
+  el.textContent = tekst;
+  el.className = 'widoczny' + (rodzaj ? ' ' + rodzaj : '');
+  window.clearTimeout(komunikat.czas);
+  komunikat.czas = window.setTimeout(() => {
+    el.className = '';
+  }, 2600);
+}
+
+/* ---------------- gra ---------------- */
+
+const Gra = {
+  poziom: 'latwy',
+  plansza: null,
+  stany: null,
+  rozwiazanie: null,
+  historia: null,
+  czas: 0,
+  ruchy: 0,
+  podpowiedzi: 0,
+  pauza: false,
+  zakonczona: false,
+  dzienna: false,
+  ziarno: '',
+  ekran: 'ekranMenu',
+  generowanie: false,
+  znacznikGeneratora: 0,
+  ostatniaPodpowiedz: -1, // krawędź, podpowiedź podanej raz — druga to podświetlenie pola
+
+  /** Czy plansza przyjmuje ruchy? (nie w pauzie, nie po wygranej, nie przy generatorze) */
+  aktywna() {
+    return Boolean(this.plansza && this.stany && !this.pauza && !this.zakonczona && !this.generowanie);
+  },
+
+  /** Jedna zmiana stanu krawędzi = jeden ruch w historii. */
+  zmienKrawedz(k, nowyStan) {
+    if (!this.aktywna() || k < 0 || k >= this.stany.length) return false;
+    const stary = this.stany[k];
+    if (stary === nowyStan) return false;
+
+    const wpis = { krawedzie: [k], z: [stary], do: [nowyStan] };
+    this.stany[k] = nowyStan;
+    Renderer.pokazKrawedz(k, nowyStan);
+    LOGIKA.ruchWykonany(this.historia, wpis);
+    this.ruchy++;
+    Statystyki.ruchy(1);
+
+    if (nowyStan === LOGIKA.LINIA) Dzwiek.kreska();
+    else if (nowyStan === LOGIKA.PUSTA) Dzwiek.krzyzyk();
+    else Dzwiek.setCofka();
+    Dzwiek.wibruj(nowyStan === LOGIKA.NIEZNANA ? 6 : 10);
+
+    Renderer.ukryjPodswietlenie();
+    odswiezPaski();
+    sprawdzWygrana();
+    zapiszPostep();
+    return true;
+  },
+
+  cofnij() {
+    if (!this.plansza) return;
+    const wpis = LOGIKA.cofnijRuch(this.historia);
+    if (!wpis) return;
+    for (let i = wpis.krawedzie.length - 1; i >= 0; i--) {
+      this.stany[wpis.krawedzie[i]] = wpis.z[i];
+      Renderer.pokazKrawedz(wpis.krawedzie[i], wpis.z[i]);
+    }
+    this.ruchy = Math.max(0, this.ruchy - 1);
+    Dzwiek.setCofka();
+    Renderer.ukryjPodswietlenie();
+    odswiezPaski();
+    zapiszPostep();
+  },
+
+  ponow() {
+    if (!this.plansza) return;
+    const wpis = LOGIKA.ponowRuch(this.historia);
+    if (!wpis) return;
+    for (let i = 0; i < wpis.krawedzie.length; i++) {
+      this.stany[wpis.krawedzie[i]] = wpis.do[i];
+      Renderer.pokazKrawedz(wpis.krawedzie[i], wpis.do[i]);
+    }
+    this.ruchy++;
+    Dzwiek.kreska();
+    Renderer.ukryjPodswietlenie();
+    odswiezPaski();
+    sprawdzWygrana();
+    zapiszPostep();
+  },
+
+  /** Czyszczenie jest jednym ruchem, więc jedno COFIJ je oddaje. */
+  wyczysc() {
+    if (!this.plansza) return;
+    const krawedzie = [];
+    const z = [];
+    const doNowy = [];
+    for (let e = 0; e < this.stany.length; e++) {
+      if (this.stany[e] === LOGIKA.NIEZNANA) continue;
+      krawedzie.push(e);
+      z.push(this.stany[e]);
+      doNowy.push(LOGIKA.NIEZNANA);
+      this.stany[e] = LOGIKA.NIEZNANA;
+      Renderer.pokazKrawedz(e, LOGIKA.NIEZNANA);
+    }
+    if (!krawedzie.length) return;
+    LOGIKA.ruchWykonany(this.historia, { krawedzie, z, do: doNowy });
+    this.ruchy++;
+    Dzwiek.setCofka();
+    Renderer.ukryjPodswietlenie();
+    odswiezPaski();
+    zapiszPostep();
+  },
+
+  nowaGra(poziom, ziarno, dzienna) {
+    this.znacznikGeneratora++;
+    const znacznik = this.znacznikGeneratora;
+    this.poziom = LOGIKA.POZIOMY[poziom] ? poziom : 'latwy';
+    this.dzienna = Boolean(dzienna);
+    this.ziarno = ziarno || 'rozowe-' + Date.now() + '-' + Math.floor(Math.random() * 1e9);
+    uruchomGenerator(this.poziom, this.ziarno, this.dzienna, znacznik);
+  },
+
+  /** Kontynuacja z localStorage: plansza i rozwiązanie wracają z pliku. */
+  wczytajPartie() {
+    const surowe = wczytajJSON(KLUCZE.partia, null);
+    if (!surowe || typeof surowe !== 'object') return false;
+    const odtworzone = LOGIKA.odczytajPlansze(surowe.plansza);
+    if (!odtworzone) return false;
+    if (!Array.isArray(surowe.stany) || surowe.stany.length !== odtworzone.plansza.str.k) return false;
+
+    this.poziom = LOGIKA.POZIOMY[surowe.poziom] ? surowe.poziom : 'latwy';
+    this.dzienna = Boolean(surowe.dzienna);
+    this.ziarno = typeof surowe.ziarno === 'string' ? surowe.ziarno : '';
+    this.plansza = odtworzone.plansza;
+    this.rozwiazanie = odtworzone.rozwiazanie;
+    this.stany = Int8Array.from(surowe.stany);
+    this.historia = LOGIKA.historia();
+    this.czas = typeof surowe.czas === 'number' ? surowe.czas : 0;
+    this.ruchy = typeof surowe.ruchy === 'number' ? surowe.ruchy : 0;
+    this.podpowiedzi = typeof surowe.podpowiedzi === 'number' ? surowe.podpowiedzi : 0;
+    this.zakonczona = Boolean(surowe.zakonczona);
+    this.pauza = false;
+    this.ostatniaPodpowiedz = -1;
+    return true;
+  },
+
+  czyJestPartia() {
+    const surowe = wczytajJSON(KLUCZE.partia, null);
+    return Boolean(surowe && surowe.plansza && !surowe.zakonczona);
+  },
+};
+
+/* ---------------- po zamontowaniu zagadki ---------------- */
+
+function zamontujGre(wynik, poziom, ziarno, dzienna) {
+  Gra.plansza = wynik.plansza;
+  Gra.rozwiazanie = LOGIKA.kopiujStany(wynik.rozwiazanie);
+  Gra.stany = LOGIKA.pusteStany(wynik.plansza);
+  Gra.historia = LOGIKA.historia();
+  Gra.czas = 0;
+  Gra.ruchy = 0;
+  Gra.podpowiedzi = 0;
+  Gra.pauza = false;
+  Gra.zakonczona = false;
+  Gra.ziarno = ziarno;
+  Gra.poziom = poziom;
+  Gra.dzienna = Boolean(dzienna);
+  Gra.ostatniaPodpowiedz = -1;
+  Wejscie.kursor = -1;
+
+  Renderer.zbuduj(Gra.plansza);
+  Renderer.pokazWszystkie(Gra.stany);
+  Renderer.pokazOcene(null, false);
+  schowajEkrany();
+  odswiezPaski();
+  Statystyki.nowaGra();
+  zapiszPostep();
+  const opis =
+    LOGIKA.opisPoziomu(poziom) +
+    ' · ' +
+    wynik.wskazowki +
+    ' liczb · pętla ma ' +
+    liczKrawedziPetli(wynik.rozwiazanie) +
+    (wynik.bezZgadywania ? ' · wystarczy logika' : '');
+  komunikat(dzienna ? 'Zagadka dnia ' + LOGIKA.kluczDnia(new Date()) + ' · ' + opis : opis);
+}
+
+function liczKrawedziPetli(stany) {
+  let l = 0;
+  for (let i = 0; i < stany.length; i++) if (stany[i] === LOGIKA.LINIA) l++;
+  return l;
+}
+
+/* ---------------- paski i status ---------------- */
+
+function odswiezPaski() {
+  if (!Gra.plansza) return;
+  const oc = LOGIKA.ocena(Gra.plansza, Gra.stany);
+  const wskazowki = Gra.plansza.n * Gra.plansza.n;
+  let liczone = 0;
+  for (let p = 0; p < wskazowki; p++) if (Gra.plansza.wskazowki[p] >= 0) liczone++;
+
+  ELEMENTY.hudPoziom.textContent = Gra.dzienna ? 'ZAGADKA DNIA' : 'SLITHERLINK';
+  ELEMENTY.hudNumer.textContent = LOGIKA.opisPoziomu(Gra.poziom);
+  ELEMENTY.hudCzas.textContent = LOGIKA.formatCzas(Gra.czas);
+  ELEMENTY.hudRuchy.textContent = String(Gra.ruchy);
+  ELEMENTY.hudPodp.textContent = String(Gra.podpowiedzi);
+
+  ELEMENTY.stanKrawedzie.textContent = String(oc.linie);
+  ELEMENTY.stanWskazowki.textContent = oc.spelnione.length + '/' + liczone;
+  ELEMENTY.stanWskazowki.className = oc.nadmiar.length ? 'zle' : oc.spelnione.length === liczone ? 'dobrze' : '';
+
+  let stanPetli = '—';
+  let klasa = '';
+  if (oc.linie === 0) stanPetli = 'pusta';
+  else if (oc.rozgwiazdzenia.some((v) => oc.stopnie[v] === 1)) {
+    stanPetli = 'otwarte końce';
+    klasa = 'zle';
+  } else if (oc.rozgwiazdzenia.length) {
+    stanPetli = 'rozgałęzienia';
+    klasa = 'zle';
+  } else if (oc.cykle.liczba > 1) {
+    stanPetli = oc.cykle.liczba + ' pętle';
+    klasa = 'zle';
+  } else {
+    stanPetli = 'zamknięta';
+    klasa = 'dobrze';
+  }
+  ELEMENTY.stanPetla.textContent = stanPetli;
+  ELEMENTY.stanPetla.className = klasa;
+
+  ELEMENTY.btnCofnij.disabled = !LOGIKA.moznaCofnac(Gra.historia);
+  ELEMENTY.btnPonow.disabled = !LOGIKA.moznaPonow(Gra.historia);
+  ELEMENTY.btnWyczysc.disabled = oc.linie === 0 && Gra.stany.indexOf(LOGIKA.PUSTA) === -1;
+}
+
+/* ---------------- wygrana ---------------- */
+
+function sprawdzWygrana() {
+  if (Gra.zakonczona || !Gra.plansza) return;
+  const oc = LOGIKA.ocena(Gra.plansza, Gra.stany);
+  if (!oc.wygrana) return;
+
+  Gra.zakonczona = true;
+  Renderer.pokazOcene(null, false);
+  Renderer.animujPetle(Gra.stany);
+  Dzwiek.wygrana();
+  Dzwiek.wibruj([18, 60, 18, 60, 40]);
+  Statystyki.zwyciestwo(Gra.poziom, Math.round(Gra.czas));
+
+  const gwiazdki = LOGIKA.gwiazdki({
+    wygrana: true,
+    czas: Gra.czas,
+    poziom: Gra.poziom,
+    podpowiedzi: Gra.podpowiedzi,
+  });
+  ELEMENTY.wTytul.textContent = Gra.dzienna ? 'Zagadka dnia domknięta!' : 'Pętla domknięta!';
+  ELEMENTY.wGwiazdki.textContent = '★★★'.slice(0, Math.max(0, gwiazdki)) + '☆☆☆'.slice(0, 3 - Math.max(0, gwiazdki));
+  ELEMENTY.wWynik.textContent =
+    LOGIKA.opisPoziomu(Gra.poziom) + ' · ' + LOGIKA.formatCzas(Gra.czas) + ' · ' + Gra.ruchy + ' ruchów';
+  const rekord = Statystyki.dane.rekordy[Gra.poziom];
+  ELEMENTY.wDetal.textContent =
+    (rekord != null ? 'Rekord tego poziomu: ' + LOGIKA.formatCzas(rekord) + '. ' : '') +
+    (Gra.podpowiedzi ? 'Podpowiedzi: ' + Gra.podpowiedzi + '. ' : 'Bez podpowiedzi. ') +
+    'Kolejna plansza jest już wygenerowana.';
+  window.setTimeout(() => pokazEkran('ekranWygrana'), 900);
+  zapiszPostep();
+}
+
+/* ---------------- podpowiedź i sprawdzenie ---------------- */
+
+function podpowiedz() {
+  if (!Gra.aktywna()) return;
+  if (!Gra.rozwiazanie) {
+    komunikat('Ta partia nie ma rozwiązania w pamięci — nowa gra.', 'blad');
+    return;
+  }
+  const wskazowka = LOGIKA.podpowiedz(Gra.plansza, Gra.stany, Gra.rozwiazanie, {
+    pole: Gra.ostatniaPodpowiedz >= 0,
+  });
+
+  if (wskazowka.typ === 'gotowe') {
+    komunikat(wskazowka.wiadomosc, 'dobrze');
+    return;
+  }
+
+  Gra.podpowiedzi++;
+  Statystyki.podpowiedzi(1);
+  Gra.ostatniaPodpowiedz = wskazowka.krawedz;
+  Renderer.podswietlKrawedz(wskazowka.krawedz);
+  Dzwiek.podpowiedz();
+  if (wskazowka.typ === 'blad') {
+    Dzwiek.wibruj([30, 40, 30]);
+    komunikat(wskazowka.wiadomosc, 'blad');
+  } else {
+    komunikat(wskazowka.wiadomosc);
+  }
+  odswiezPaski();
+  zapiszPostep();
+}
+
+function sprawdz() {
+  if (!Gra.plansza) return;
+  // plansza już domknięta? to nie jest moment na kolorowanie, tylko na ekran wygranej
+  if (Gra.zakonczona) {
+    Renderer.pokazOcene(null, false);
+    pokazEkran('ekranWygrana');
+    return;
+  }
+  const oc = LOGIKA.ocena(Gra.plansza, Gra.stany);
+  Renderer.pokazOcene(oc, Ustawienia.dane.kolory);
+
+  if (oc.wygrana) {
+    sprawdzWygrana();
+    return;
+  }
+  const czesci = [];
+  if (oc.nadmiar.length) czesci.push(oc.nadmiar.length + (oc.nadmiar.length === 1 ? ' pole ma za dużo krawędzi' : ' pól ma za dużo krawędzi'));
+  if (oc.rozgwiazdzenia.length) {
+    const otwarte = oc.rozgwiazdzenia.filter((v) => oc.stopnie[v] === 1).length;
+    const roz_galeznie = oc.rozgwiazdzenia.length - otwarte;
+    if (otwarte) czesci.push(otwarte + (otwarte === 1 ? ' otwarty koniec' : ' otwarte końce'));
+    if (roz_galeznie) czesci.push(roz_galeznie + (roz_galeznie === 1 ? ' rozgałęzienie' : ' rozgałęzienia'));
+  }
+  if (oc.cykle.liczba > 1) czesci.push(oc.cykle.liczba + ' osobne pętle');
+  if (oc.linie === 0) czesci.push('plansza jest pusta');
+  if (!czesci.length) {
+    const brakuje = oc.niekompletne.length;
+    komunikat(
+      brakuje
+        ? 'Na razie nic nie narusza zasad — brakuje jeszcze ' + brakuje + (brakuje === 1 ? ' pola' : ' pól') + ' do domknięcia.'
+        : 'Wszystkie liczby się zgadzają, ale pętla jeszcze nie jest zamknięta.',
+    );
+    return;
+  }
+  Dzwiek.blad();
+  komunikat('Jest: ' + czesci.join(', ') + '.', 'blad');
+}
+
+/* ---------------- zapis i wznawianie ---------------- */
+
+function zapiszPostep() {
+  if (!Gra.plansza) return;
+  zapiszJSON(KLUCZE.partia, {
+    poziom: Gra.poziom,
+    ziarno: Gra.ziarno,
+    dzienna: Gra.dzienna,
+    plansza: LOGIKA.serializujPlansze(Gra.plansza, Gra.rozwiazanie),
+    stany: Array.from(Gra.stany),
+    czas: Math.round(Gra.czas),
+    ruchy: Gra.ruchy,
+    podpowiedzi: Gra.podpowiedzi,
+    zakonczona: Gra.zakonczona,
+  });
+}
+
+/* ---------------- pauza ---------------- */
+
+function pauzuj() {
+  if (!Gra.plansza || Gra.zakonczona) return;
+  Gra.pauza = true;
+  ELEMENTY.pauzaInfo.textContent =
+    LOGIKA.opisPoziomu(Gra.poziom) + ' · ' + LOGIKA.formatCzas(Gra.czas) + ' · zegar stoi';
+  // plansza pod kotarą: nic z niej nie da się odczytać ani dotknąć
+  ELEMENTY.plansza.style.visibility = 'hidden';
+  pokazEkran('ekranPauza');
+  zapiszPostep();
+}
+
+function wznow() {
+  Gra.pauza = false;
+  ELEMENTY.plansza.style.visibility = '';
+  schowajEkrany();
+  Zegar.ostatni = Date.now();
+}
+
+/* ---------------- poziomy, statystyki, ustawienia ---------------- */
+
+function zbudujListePoziomow() {
+  const lista = ELEMENTY.listaTrudnosci;
+  if (!lista) return;
+  while (lista.firstChild) lista.removeChild(lista.firstChild);
+  LOGIKA.KOLEJNOSC_POZIOMOW.forEach((id) => {
+    const p = LOGIKA.POZIOMY[id];
+    const rekord = Statystyki.dane.rekordy[id];
+    const przycisk = document.createElement('button');
+    przycisk.type = 'button';
+    przycisk.className = 'pil';
+    przycisk.textContent =
+      p.nazwa + ' ' + p.n + '×' + p.n + (rekord != null ? ' · ' + LOGIKA.formatCzas(rekord) : '');
+    przycisk.addEventListener('click', () => {
+      Gra.nowaGra(id);
+    });
+    lista.appendChild(przycisk);
+  });
+}
+
+function pokazStatystyki() {
+  const s = Statystyki.dane;
+  const wiersz = (nazwa, wartosc) => '<tr><td>' + nazwa + '</td><td><b>' + wartosc + '</b></td></tr>';
+  let html = '<table class="staty"><tr><th>Co</th><th>Ile</th></tr>';
+  html += wiersz('Rozegrane partie', s.gier);
+  html += wiersz('Ukończone', s.ukonczone);
+  html += wiersz('Wykonane ruchy', s.ruchy);
+  html += wiersz('Użyte podpowiedzi', s.podpowiedzi);
+  LOGIKA.KOLEJNOSC_POZIOMOW.forEach((id) => {
+    const p = LOGIKA.POZIOMY[id];
+    html += wiersz('Rekord: ' + p.nazwa + ' ' + p.n + '×' + p.n, s.rekordy[id] != null ? LOGIKA.formatCzas(s.rekordy[id]) : '—');
+  });
+  html += '</table>';
+  ELEMENTY.statyCialo.innerHTML = html;
+  pokazEkran('ekranStatystyki');
+}
+
+function odswiezUstawienia() {
+  ELEMENTY.uDzwiek.textContent = Ustawienia.dane.dzwiek ? 'WŁ.' : 'WYŁ.';
+  ELEMENTY.uWibracje.textContent = Ustawienia.dane.wibracje ? 'WŁ.' : 'WYŁ.';
+  ELEMENTY.uKolory.textContent = Ustawienia.dane.kolory ? 'WŁ.' : 'WYŁ.';
+  const s = Statystyki.dane;
+  ELEMENTY.uStanDanych.textContent =
+    'Partie: ' + s.gier + ', ukończone: ' + s.ukonczone + '. nic nie wychodzi poza tę przeglądarkę.';
+}
+
+function odswiezMenu() {
+  const jest = Gra.czyJestPartia();
+  ELEMENTY.mKontynuuj.disabled = !jest;
+  const s = Statystyki.dane;
+  ELEMENTY.mStopka.textContent =
+    'Partie: ' + s.gier + ' · ukończone: ' + s.ukonczone + (s.rekordy[Gra.poziom] != null
+      ? ' · rekord: ' + LOGIKA.formatCzas(s.rekordy[Gra.poziom])
+      : '');
+}
+
+/* ---------------- testy diagnostyczne ---------------- */
+
+/**
+ * Wewnętrzne testy w przeglądarce: to samo, co testy w Node, tylko na żywo —
+ * można je odpalić guzikiem w menu albo `window.__slitherlink.diagnostyka()`.
+ * Zwraca listę wyników i podsumowanie; niczego nie zapisuje.
+ */
+function diagnostyka() {
+  const wyniki = [];
+  const sprawdz = (nazwa, funkcja) => {
+    try {
+      const komunikatBledu = funkcja();
+      wyniki.push({ nazwa, ok: komunikatBledu === true || komunikatBledu === undefined, blad: komunikatBledu === true ? null : komunikatBledu });
+    } catch (e) {
+      wyniki.push({ nazwa, ok: false, blad: String((e && e.message) || e) });
+    }
+  };
+
+  sprawdz('struktura siatki liczy krawędzie', () => {
+    for (const n of [2, 5, 9, 12]) {
+      const s = LOGIKA.struktura(n);
+      if (s.k !== 2 * n * (n + 1)) return 'n=' + n + ' ma ' + s.k + ' krawędzi';
+      for (let e = 0; e < s.k; e++) {
+        if (s.polaKrawedzi[e].length < 1 || s.polaKrawedzi[e].length > 2) return 'krawędź ' + e + ' ma ' + s.polaKrawedzi[e].length + ' pól';
+      }
+    }
+    return true;
+  });
+
+  sprawdz('pola krawędzi zgadzają się z krawędziami pól', () => {
+    for (const n of [3, 6]) {
+      const s = LOGIKA.struktura(n);
+      const stany = new Int8Array(s.k).fill(LOGIKA.LINIA);
+      const przezPola = new Int32Array(n * n);
+      const przezKrawedzie = new Int32Array(n * n);
+      for (let e = 0; e < s.k; e++) for (const p of s.polaKrawedzi[e]) przezPola[p]++;
+      for (let p = 0; p < n * n; p++) {
+        for (let i = 0; i < 4; i++) if (stany[s.krawedziePola[4 * p + i]] === LOGIKA.LINIA) przezKrawedzie[p]++;
+      }
+      for (let p = 0; p < n * n; p++) if (przezPola[p] !== przezKrawedzie[p]) return 'pole ' + p;
+    }
+    return true;
+  });
+
+  sprawdz('pętla generatora jest jednym cyklem i spełnia swoje liczby', () => {
+    for (const id of LOGIKA.KOLEJNOSC_POZIOMOW) {
+      const wynik = LOGIKA.generuj(id, 'diag-' + id);
+      if (!wynik) return id + ': brak zagadki';
+      const oc = LOGIKA.ocena(wynik.plansza, wynik.rozwiazanie);
+      if (!oc.wygrana) return id + ': rozwiązanie nie przechodzi sędziego';
+      if (oc.cykle.liczba !== 1) return id + ': ' + oc.cykle.liczba + ' cykli';
+    }
+    return true;
+  });
+
+  sprawdz('każda wygenerowana zagadka ma jedno rozwiązanie', () => {
+    for (const id of LOGIKA.KOLEJNOSC_POZIOMOW) {
+      for (let i = 0; i < 3; i++) {
+        const wynik = LOGIKA.generuj(id, 'diag-jedno-' + id + '-' + i);
+        if (!wynik) return id + ': brak zagadki';
+        const w = LOGIKA.liczbaRozwiazan(wynik.plansza, null, { maxRozwiazan: 2, limitWezlow: 300000 });
+        if (!w.pelne) return id + ': dowód przerwany';
+        if (w.liczba !== 1) return id + ': ' + w.liczba + ' rozwiązania';
+      }
+    }
+    return true;
+  });
+
+  sprawdz('solver widzi wiele rozwiązań tam, gdzie ich jest', () => {
+    const p = LOGIKA.utworzPlansze(3, new Array(9).fill(-1));
+    const w = LOGIKA.liczbaRozwiazan(p, null, { maxRozwiazan: 2, limitWezlow: 50000 });
+    if (w.liczba < 2) return 'plansza bez liczb ma ' + w.liczba + ' rozwiązania';
+    return true;
+  });
+
+  sprawdz('sędzia wyławia otwarty koniec, rozgałęzienie i dwie pętle', () => {
+    const n = 4;
+    const s = LOGIKA.struktura(n);
+    const p = LOGIKA.utworzPlansze(n, new Int8Array(n * n).fill(-1));
+
+    // jedna krawędź: oba końce mają stopień 1, więc to otwarty koniec
+    const otwarta = LOGIKA.pusteStany(p);
+    otwarta[s.kH + 0 * s.w + 1] = LOGIKA.LINIA;
+    const ocOtwarta = LOGIKA.ocena(p, otwarta);
+    if (!ocOtwarta.rozgwiazdzenia.length) return 'nie widzi otwartego końca';
+    if (ocOtwarta.wygrana) return 'uznał otwarty koniec za zwycięstwo';
+
+    // trzy krawędzie w jednym węźle: rozgałęzienie
+    const wiesel = 1 * s.w + 1;
+    const roz = LOGIKA.pusteStany(p);
+    [1 * n + 0, 1 * n + 1, s.kH + 0 * s.w + 1, s.kH + 1 * s.w + 1]
+      .slice(0, 3)
+      .forEach((e) => {
+        roz[e] = LOGIKA.LINIA;
+      });
+    const ocRoz = LOGIKA.ocena(p, roz);
+    if (ocRoz.stopnie[wiesel] !== 3) return 'węzeł ma stopień ' + ocRoz.stopnie[wiesel];
+    if (!ocRoz.rozgwiazdzenia.includes(wiesel)) return 'nie zliczył rozgałęzienia';
+
+    // dwa kwadraty obok siebie: dwie pętle, więc to nie zwycięstwo
+    const p2 = LOGIKA.utworzPlansze(5, new Int8Array(25).fill(-1));
+    const s2 = LOGIKA.struktura(5);
+    const dwie = LOGIKA.pusteStany(p2);
+    [[0, 0], [3, 3]].forEach(([x, y]) => {
+      const pole = y * 5 + x;
+      for (let i = 0; i < 4; i++) dwie[s2.krawedziePola[4 * pole + i]] = LOGIKA.LINIA;
+    });
+    const ocDwie = LOGIKA.ocena(p2, dwie);
+    if (ocDwie.cykle.liczba !== 2) return 'widzi ' + ocDwie.cykle.liczba + ' cykli zamiast 2';
+    if (ocDwie.wygrana) return 'uznał dwie pętle za zwycięstwo';
+    return true;
+  });
+
+  sprawdz('cofnij i ponów przywracają stan co do krawędzi', () => {
+    const p = LOGIKA.utworzPlansze(4, new Int8Array(16).fill(-1));
+    const h = LOGIKA.historia();
+    const stany = LOGIKA.pusteStany(p);
+    const before = LOGIKA.kopiujStany(stany);
+    stany[3] = LOGIKA.LINIA;
+    LOGIKA.ruchWykonany(h, { krawedzie: [3], z: [LOGIKA.NIEZNANA], do: [LOGIKA.LINIA] });
+    const wpis = LOGIKA.cofnijRuch(h);
+    stany[wpis.krawedzie[0]] = wpis.z[0];
+    if (!LOGIKA.teSameStany(stany, before)) return 'cofnij nie przywróciło';
+    const wznow = LOGIKA.ponowRuch(h);
+    stany[wznow.krawedzie[0]] = wznow.do[0];
+    if (stany[3] !== LOGIKA.LINIA) return 'ponów nie przywrócił';
+    return true;
+  });
+
+  sprawdz('zapis i odczyt partii przez JSON', () => {
+    const wynik = LOGIKA.generuj('latwy', 'diag-zapis');
+    if (!wynik) return 'brak zagadki';
+    const odtworzone = LOGIKA.odczytajPlansze(JSON.parse(JSON.stringify(LOGIKA.serializujPlansze(wynik.plansza, wynik.rozwiazanie))));
+    if (!odtworzone || !odtworzone.rozwiazanie) return 'nie odtworzyło';
+    if (!LOGIKA.ocena(odtworzone.plansza, odtworzone.rozwiazanie).wygrana) return 'rozwiązanie się nie zgadza';
+    if (LOGIKA.odczytajPlansze(null) !== null || LOGIKA.odczytajPlansze({}) !== null) return 'głupie dane przechodzą';
+    return true;
+  });
+
+  sprawdz('podpowiedź wskazuje krawędź z rozwiązania', () => {
+    const wynik = LOGIKA.generuj('latwy', 'diag-podpowiedz');
+    if (!wynik) return 'brak zagadki';
+    const stany = LOGIKA.pusteStany(wynik.plansza);
+    const wskazowka = LOGIKA.podpowiedz(wynik.plansza, stany, wynik.rozwiazanie);
+    if (wskazowka.typ !== 'linia' || wskazowka.krawedz < 0) return 'typ ' + wskazowka.typ;
+    if (wynik.rozwiazanie[wskazowka.krawedz] !== LOGIKA.LINIA) return 'krawędź nie jest w rozwiązaniu';
+    if (LOGIKA.podpowiedz(wynik.plansza, wynik.rozwiazanie, wynik.rozwiazanie).typ !== 'gotowe') return 'nie mówi gotowe';
+    return true;
+  });
+
+  sprawdz('to samo ziarno daje tę samą zagadkę', () => {
+    const a = LOGIKA.generuj('sredni', 'diag-ziarno');
+    const b = LOGIKA.generuj('sredni', 'diag-ziarno');
+    const c = LOGIKA.generuj('sredni', 'diag-inne');
+    if (!a || !b || !c) return 'brak zagadki';
+    if (!LOGIKA.teSameStany(a.rozwiazanie, b.rozwiazanie)) return 'to samo ziarno, inne rozwiązanie';
+    if (LOGIKA.teSameStany(a.rozwiazanie, c.rozwiazanie)) return 'różne ziarno, to samo rozwiązanie';
+    return true;
+  });
+
+  sprawdz('zegar i gwiazdki liczą się rozsądnie', () => {
+    if (LOGIKA.formatCzas(0) !== '0:00' || LOGIKA.formatCzas(75) !== '1:15' || LOGIKA.formatCzas(600) !== '10:00') return 'format czasu';
+    if (LOGIKA.gwiazdki({ wygrana: false, czas: 10, poziom: 'latwy', podpowiedzi: 0 }) !== 0) return 'przegrana ma gwiazdki';
+    if (LOGIKA.gwiazdki({ wygrana: true, czas: 30, poziom: 'latwy', podpowiedzi: 0 }) !== 3) return 'szybko i czysto to trzy';
+    if (LOGIKA.gwiazdki({ wygrana: true, czas: 30, poziom: 'latwy', podpowiedzi: 3 }) > 1) return 'podpowiedzi za dużo, a gwiazdek dużo';
+    return true;
+  });
+
+  const dobre = wyniki.filter((w) => w.ok).length;
+  const podsumowanie = dobre + '/' + wyniki.length + ' testów przechodzi';
+  const lista = ELEMENTY.diagLista;
+  if (lista) {
+    while (lista.firstChild) lista.removeChild(lista.firstChild);
+    wyniki.forEach((w) => {
+      const wiersz = document.createElement('div');
+      wiersz.className = w.ok ? 'ok' : 'zle';
+      const znacznik = document.createElement('span');
+      znacznik.textContent = w.ok ? '✓' : '✗';
+      const tekst = document.createElement('span');
+      tekst.textContent = w.ok ? w.nazwa : w.nazwa + ' — ' + (w.blad || 'błąd');
+      wiersz.appendChild(znacznik);
+      wiersz.appendChild(tekst);
+      lista.appendChild(wiersz);
+    });
+  }
+  if (ELEMENTY.diagPodsumowanie) {
+    ELEMENTY.diagPodsumowanie.textContent = podsumowanie + (dobre === wyniki.length ? '' : ' — czerwone wiersze wymagają uwagi');
+  }
+  pokazEkran('ekranTesty');
+  console.info('[slitherlink] ' + podsumowanie, wyniki.filter((w) => !w.ok));
+  return { wyniki, dobre, razem: wyniki.length };
+}
+
+/* ---------------- zegar ---------------- */
+
+const Zegar = {
+  ostatni: Date.now(),
+
+  tik() {
+    const teraz = Date.now();
+    const przyrost = (teraz - this.ostatni) / 1000;
+    this.ostatni = teraz;
+    if (Gra.ekran === 'gra' && Gra.plansza && !Gra.pauza && !Gra.zakonczona && !Gra.generowanie) {
+      Gra.czas += przyrost;
+      if (ELEMENTY.hudCzas) ELEMENTY.hudCzas.textContent = LOGIKA.formatCzas(Gra.czas);
+    }
+  },
+};
+
+function uruchom() {
+  [
+    'plansza', 'komunikat', 'hudPoziom', 'hudNumer', 'hudCzas', 'hudRuchy', 'hudPodp',
+    'stanKrawedzie', 'stanWskazowki', 'stanPetla', 'btnCofnij', 'btnPonow', 'btnWyczysc',
+    'btnPodpowiedz', 'btnSprawdz', 'btnPauza', 'btnMenu', 'listaTrudnosci', 'statyCialo',
+    'uDzwiek', 'uWibracje', 'uKolory', 'uWyzeruj', 'uStanDanych', 'mNowa', 'mKontynuuj',
+    'mDzienna', 'mTrudnosc', 'mStatystyki', 'mInstrukcja', 'mUstawienia', 'mTesty', 'mStopka',
+    'tWroc', 'iWroc', 'uWroc', 'sWroc', 'pWznow', 'pRozwiazanie', 'pReset', 'pMenu',
+    'wNastepna', 'wMenu', 'wTytul', 'wGwiazdki', 'wWynik', 'wDetal', 'pauzaInfo',
+    'ladowanieCo', 'diagLista', 'diagPodsumowanie', 'dWroc',
+  ].forEach((id) => {
+    ELEMENTY[id] = document.getElementById(id);
+  });
+
+  Ustawienia.wczytaj();
+  Statystyki.wczytaj();
+  Renderer.montuj(ELEMENTY.plansza);
+  Wejscie.montuj(ELEMENTY.plansza, Gra);
+
+  // guziki pod planszą
+  ELEMENTY.btnCofnij.addEventListener('click', () => Gra.cofnij());
+  ELEMENTY.btnPonow.addEventListener('click', () => Gra.ponow());
+  ELEMENTY.btnWyczysc.addEventListener('click', () => Gra.wyczysc());
+  ELEMENTY.btnPodpowiedz.addEventListener('click', podpowiedz);
+  ELEMENTY.btnSprawdz.addEventListener('click', sprawdz);
+  ELEMENTY.btnPauza.addEventListener('click', pauzuj);
+  ELEMENTY.btnMenu.addEventListener('click', () => {
+    odswiezMenu();
+    pokazEkran('ekranMenu');
+  });
+
+  // menu
+  ELEMENTY.mNowa.addEventListener('click', () => Gra.nowaGra(Gra.poziom));
+  ELEMENTY.mKontynuuj.addEventListener('click', () => {
+    if (!Gra.wczytajPartie()) {
+      komunikat('Nie ma czego kontynuować.', 'blad');
+      odswiezMenu();
+      return;
+    }
+    Renderer.zbuduj(Gra.plansza);
+    Renderer.pokazWszystkie(Gra.stany);
+    schowajEkrany();
+    odswiezPaski();
+  });
+  ELEMENTY.mDzienna.addEventListener('click', () => {
+    const dzien = new Date();
+    Gra.nowaGra(LOGIKA.poziomDzienny(dzien), LOGIKA.ziarnoDzienne(dzien), true);
+  });
+  ELEMENTY.mTrudnosc.addEventListener('click', () => {
+    zbudujListePoziomow();
+    pokazEkran('ekranTrudnosc');
+  });
+  ELEMENTY.mStatystyki.addEventListener('click', pokazStatystyki);
+  ELEMENTY.mInstrukcja.addEventListener('click', () => pokazEkran('ekranInstrukcja'));
+  ELEMENTY.mUstawienia.addEventListener('click', () => {
+    odswiezUstawienia();
+    pokazEkran('ekranUstawienia');
+  });
+  ELEMENTY.mTesty.addEventListener('click', () => diagnostyka());
+
+  ['tWroc', 'iWroc', 'uWroc', 'sWroc', 'dWroc'].forEach((id) => {
+    ELEMENTY[id].addEventListener('click', wroc);
+  });
+
+  // ustawienia
+  ELEMENTY.uDzwiek.addEventListener('click', () => {
+    const wlaczone = Ustawienia.przełącz('dzwiek');
+    odswiezUstawienia();
+    if (wlaczone) Dzwiek.kreska();
+    komunikat(wlaczone ? 'Dźwięk włączony.' : 'Dźwięk wyciszony.');
+  });
+  ELEMENTY.uWibracje.addEventListener('click', () => {
+    const wlaczone = Ustawienia.przełącz('wibracje');
+    odswiezUstawienia();
+    if (wlaczone) Dzwiek.wibruj(20);
+  });
+  ELEMENTY.uKolory.addEventListener('click', () => {
+    Ustawienia.przełącz('kolory');
+    odswiezUstawienia();
+    Renderer.pokazOcene(null, false);
+  });
+  ELEMENTY.uWyzeruj.addEventListener('click', () => {
+    Statystyki.wyzeruj();
+    skasujDane();
+    odswiezUstawienia();
+    komunikat('Postępy wyczyszczone.');
+  });
+
+  // pauza i wygrana
+  ELEMENTY.pWznow.addEventListener('click', wznow);
+  ELEMENTY.pRozwiazanie.addEventListener('click', pokazRozwiazanie);
+  ELEMENTY.pReset.addEventListener('click', () => {
+    wznow();
+    Gra.wyczysc();
+  });
+  ELEMENTY.pMenu.addEventListener('click', () => {
+    Gra.pauza = false;
+    ELEMENTY.plansza.style.visibility = '';
+    odswiezMenu();
+    pokazEkran('ekranMenu');
+  });
+  ELEMENTY.wNastepna.addEventListener('click', () => Gra.nowaGra(Gra.poziom));
+  ELEMENTY.wMenu.addEventListener('click', () => {
+    odswiezMenu();
+    pokazEkran('ekranMenu');
+  });
+
+  // klawiatura
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const cel = e.target;
+    if (cel && (cel.tagName === 'INPUT' || cel.tagName === 'TEXTAREA')) return;
+    if (Wejscie.klawisz(e.key)) {
+      e.preventDefault();
+      return;
+    }
+    const klawisz = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (klawisz === 'z') Gra.cofnij();
+    else if (klawisz === 'y') Gra.ponow();
+    else if (klawisz === 'w') Gra.wyczysc();
+    else if (klawisz === 'h') podpowiedz();
+    else if (klawisz === 'c') sprawdz();
+    else if (klawisz === 'p') (Gra.pauza ? wznow : pauzuj)();
+    else if (klawisz === 'm') {
+      Ustawienia.przełącz('dzwiek');
+      odswiezUstawienia();
+      komunikat(Ustawienia.dane.dzwiek ? 'Dźwięk włączony.' : 'Dźwięk wyciszony.');
+    } else if (klawisz === 'n') Gra.nowaGra(Gra.poziom);
+    else if (klawisz === 'Escape' && Gra.ekran !== 'gra') pokazEkran('ekranMenu');
+  });
+
+  // zegar, powrót do gry, zmiana rozmiaru
+  window.setInterval(() => Zegar.tik(), 250);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (Gra.plansza && !Gra.zakonczona) zapiszPostep();
+    } else {
+      Zegar.ostatni = Date.now();
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    if (Gra.plansza && !Gra.zakonczona) zapiszPostep();
+  });
+
+  zbudujListePoziomow();
+  odswiezMenu();
+
+  // `#testy` w adresie odpala diagnostykę od razu — przydatne po wgraniu nowej wersji
+  if (typeof window.location === 'object' && String(window.location.hash).indexOf('testy') >= 0) {
+    diagnostyka();
+    return;
+  }
+
+  // wznów to, co stało niedokończone
+  if (Gra.wczytajPartie() && !Gra.zakonczona) {
+    Renderer.zbuduj(Gra.plansza);
+    Renderer.pokazWszystkie(Gra.stany);
+    schowajEkrany();
+    odswiezPaski();
+    komunikat('Wracamy do planszy, na której stałeś.');
+  } else {
+    pokazEkran('ekranMenu');
+  }
+}
+
+/** „Pokaż rozwiązanie\" to nie podpowiedź: partia przestaje się liczyć. */
+function pokazRozwiazanie() {
+  if (!Gra.plansza || !Gra.rozwiazanie) return;
+  Gra.wyczysc();
+  for (let e = 0; e < Gra.stany.length; e++) {
+    if (Gra.rozwiazanie[e] !== LOGIKA.LINIA) continue;
+    Gra.stany[e] = LOGIKA.LINIA;
+    Renderer.pokazKrawedz(e, LOGIKA.LINIA);
+  }
+  Gra.zakonczona = true;
+  Gra.pauza = false;
+  ELEMENTY.plansza.style.visibility = '';
+  komunikat('To było rozwiązanie. Partie zapisuję jako poddaną.', 'blad');
+  zapiszPostep();
+  window.setTimeout(() => {
+    odswiezMenu();
+    pokazEkran('ekranMenu');
+  }, 1800);
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', uruchom);
+  else uruchom();
+}
+
+/** Hak dla testów i do grzebania w konsoli. */
+window.__slitherlink = {
+  LOGIKA: LOGIKA,
+  Gra: Gra,
+  Renderer: Renderer,
+  Wejscie: Wejscie,
+  Statystyki: Statystyki,
+  Ustawienia: Ustawienia,
+  Dzwiek: Dzwiek,
+  diagnostyka: diagnostyka,
+  nowaGra: (poziom) => Gra.nowaGra(poziom),
+  zastosujRuch: (k, stan) => Gra.zmienKrawedz(k, stan),
+  sprawdz: sprawdz,
+  podpowiedz: podpowiedz,
+  POLE: POLE,
+  PAS: PAS,
+};</script>
+</body>
+</html>

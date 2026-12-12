@@ -196,6 +196,7 @@ describe('database bootstrap', () => {
       { version: '021_boulder_dash.sql' },
       { version: '022_pipe_mania.sql' },
       { version: '023_hashi.sql' },
+      { version: '024_slitherlink.sql' },
     ]);
     second.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -263,6 +264,7 @@ describe('upgrading a database that predates accounts', () => {
       '021_boulder_dash.sql',
       '022_pipe_mania.sql',
       '023_hashi.sql',
+      '024_slitherlink.sql',
     ]);
 
     const owner = findByUsername(db, 'wincyj');
@@ -388,7 +390,7 @@ describe('migracja 011 — folder z grami dla starych kont', () => {
     // do migracji, która w dniu swojego działania nic o nich nie wiedziała.
     db
       .prepare(
-        "DELETE FROM desktop_items WHERE user_id = ? AND app_id IN ('pinball', 'arkanoid', 'hexagon', 'galaga', 'graveyard', 'boulderdash', 'pipemania', 'hashi')",
+        "DELETE FROM desktop_items WHERE user_id = ? AND app_id IN ('pinball', 'arkanoid', 'hexagon', 'galaga', 'graveyard', 'boulderdash', 'pipemania', 'hashi', 'slitherlink')",
       )
       .run(owner);
     db.prepare("DELETE FROM schema_migrations WHERE version = '013_pinball.sql'").run();
@@ -399,6 +401,7 @@ describe('migracja 011 — folder z grami dla starych kont', () => {
     db.prepare("DELETE FROM schema_migrations WHERE version = '021_boulder_dash.sql'").run();
     db.prepare("DELETE FROM schema_migrations WHERE version = '022_pipe_mania.sql'").run();
     db.prepare("DELETE FROM schema_migrations WHERE version = '023_hashi.sql'").run();
+    db.prepare("DELETE FROM schema_migrations WHERE version = '024_slitherlink.sql'").run();
   }
 
   it('adds the folder and every game icon under it', () => {
@@ -475,7 +478,7 @@ describe('migracja 012 — bilard w istniejącym folderze', () => {
   function pretendNoBillards(db, owner) {
     db
       .prepare(
-        "DELETE FROM desktop_items WHERE user_id = ? AND app_id IN ('billiard2d', 'billiard3d', 'pinball', 'arkanoid', 'hexagon', 'galaga', 'graveyard', 'boulderdash', 'pipemania', 'hashi')",
+        "DELETE FROM desktop_items WHERE user_id = ? AND app_id IN ('billiard2d', 'billiard3d', 'pinball', 'arkanoid', 'hexagon', 'galaga', 'graveyard', 'boulderdash', 'pipemania', 'hashi', 'slitherlink')",
       )
       .run(owner);
     db.prepare("DELETE FROM schema_migrations WHERE version = '012_billiards.sql'").run();
@@ -487,6 +490,7 @@ describe('migracja 012 — bilard w istniejącym folderze', () => {
     db.prepare("DELETE FROM schema_migrations WHERE version = '021_boulder_dash.sql'").run();
     db.prepare("DELETE FROM schema_migrations WHERE version = '022_pipe_mania.sql'").run();
     db.prepare("DELETE FROM schema_migrations WHERE version = '023_hashi.sql'").run();
+    db.prepare("DELETE FROM schema_migrations WHERE version = '024_slitherlink.sql'").run();
   }
 
   it('dokłada dwie gierki do foldera, który już jest', () => {
@@ -567,6 +571,7 @@ const DOKŁADANE_GRY = [
   { app: 'boulderdash', wersja: '021_boulder_dash.sql' },
   { app: 'pipemania', wersja: '022_pipe_mania.sql' },
   { app: 'hashi', wersja: '023_hashi.sql' },
+  { app: 'slitherlink', wersja: '024_slitherlink.sql' },
 ];
 
 for (const { app, wersja } of DOKŁADANE_GRY) {

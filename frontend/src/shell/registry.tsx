@@ -20,6 +20,7 @@ import {
   ArkanoidIcon,
   PinballIcon,
   PipeManiaIcon,
+  SlitherlinkIcon,
   SnakeIcon,
   StickiesIcon,
   TetrisIcon,
@@ -51,6 +52,7 @@ import { GraveyardApp } from '../apps/games/graveyard/GraveyardApp';
 import { BoulderDashApp } from '../apps/games/boulderdash/BoulderDashApp';
 import { PipeManiaApp } from '../apps/games/pipemania/PipeManiaApp';
 import { HashiApp } from '../apps/games/hashi/HashiApp';
+import { SlitherlinkApp } from '../apps/games/slitherlink/SlitherlinkApp';
 import { HexagonApp } from '../apps/games/hexagon/HexagonApp';
 import { FolderView } from './FolderView';
 
@@ -119,6 +121,7 @@ const APP_VIEWS: Record<string, ComponentType<AppProps>> = {
   boulderdash: BoulderDashApp,
   pipemania: PipeManiaApp,
   hashi: HashiApp,
+  slitherlink: SlitherlinkApp,
   billiard3d: Billiards3dView,
 };
 
@@ -186,6 +189,8 @@ export function AppGlyph({ appId, size = 48 }: { appId: string; size?: number })
       return <PipeManiaIcon size={size} />;
     case 'hashi':
       return <HashiIcon size={size} />;
+    case 'slitherlink':
+      return <SlitherlinkIcon size={size} />;
     case 'billiard2d':
       return <Billiard2dIcon size={size} />;
     case 'billiard3d':

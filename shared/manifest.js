@@ -113,6 +113,11 @@ export const GAMES = [
   // pasek guzików na dole. Plik sam skaluje siatkę i sam ogarnia szczypnięcie,
   // więc okno daje mu pionowy prostokąt — taki sam jak dwóm poprzednim grach.
   { id: 'hashi', title: 'Hashi', width: 620, height: 860 },
+  // Slitherlink z osobnego pliku HTML: kwadratowa plansza od 5×5 do 10×10,
+  // pasek guzików na dole. Okno jest pionowe jak przy dwóch poprzednich
+  // grach, a plansza i tak bierze tyle szerokości, ile może — kwadrat w
+  // pionowym prostokącie po prostu zostawia pas góry i dołu.
+  { id: 'slitherlink', title: 'Slitherlink', width: 620, height: 860 },
 ];
 
 /** @param {string} id */

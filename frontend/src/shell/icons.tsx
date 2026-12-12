@@ -286,6 +286,27 @@ export function HashiIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function SlitherlinkIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      {plate()}
+      {/* Siatka 2×2 i pętla, która po niej biegnie, plus liczba w polu. */}
+      <path d="M13 24h22M24 13v22" stroke="#43566a" strokeWidth="1.6" />
+      <path
+        d="M13 13h22v22h-11"
+        fill="none"
+        stroke="#5b8cff"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <text x="18.5" y="32" textAnchor="middle" fontSize="8" fontWeight="700" fill="#c9d2e3">
+        2
+      </text>
+    </svg>
+  );
+}
+
 export function PipeManiaIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>
