@@ -1625,3 +1625,57 @@ Czego **nie** sprawdzalem: znowu nie robilem proby w headless Chromium na produk
 tez nie). Sprawdzone: testy jsdom (w tym panel czatu i okno dokumentu) oraz powyzsze markery
 w plikach serwowanych przez `nginx`. Widok ramki okiem czlowieka — do potwierdzenia przy
 nastepnym kliencie.
+
+## Wdrożone 2026-12-12, trzynasty raz: Hashi — mosty między wyspami (`5835932`)
+
+**Nowa gierka w jednym pliku HTML** (`hashi.html`, 107 kB, zero zależności) plus jej wpięcie w
+pulpit: manifest, ikona, okno z ramką na `srcDoc`, `deploy/copy-standalone.js`, migracja
+`023_hashi.sql`. Application code poza tym nietknięty — backend nie wie, że Hashi istnieje.
+
+**Logika jest jedna i ta sama w przeglądarce oraz w testach.** W pliku gry oznaczyłem blok
+`/* ===LOGIKA_START=== */ … /* ===LOGIKA_KONIEC=== */`: czyste funkcje, ani jednego odwołania do
+dokumentu. Test frontendowy bierze plik przez `?raw`, wycina blok i wykonuje — dlatego plansza,
+solver i generator są badane dokładnie tym kodem, który widzi gracz, a nie jego kopią. Pierwszy
+test pilnuje, żeby granice bloku nie zniknęły przy redakcji pliku.
+
+- **Generator w dobrą stronę.** Najpierw sieć mostów (wyspy rosną z siebie → graf widzialności
+  spójny z konstrukcji, drzewo rozpinające z kontrolą krzyży, potem dokładki drugich mostów),
+  potem z niej odczytane liczby. Zagadka ma rozwiązanie z definicji, nie po fakcie.
+- **Solver dowodzi jednoznaczności, nie zgaduje.** Propagacja ograniczeń (wyspa pełna → zeruje
+  wolne pary; braki = suma sufitów → wszystkie mosty przesądzone; stojący most kasuje krzyżujące;
+  składowe, których już nie da się połączyć → sprzeczność) + DFS z **budżetem węzłów, nie zegarem**
+  — ten sam wynik na telefonie i w teście, a napęd `wykonajAsync` dzieli pracę na plastry po 12 ms,
+  więc ekran „liczę mosty" nie wisi. Dwa znalezione rozwiązania = kandydat wyrzucony.
+- **Kontrprzykład liczony inaczej.** Test porównuje solver z brutalną enumeracją wszystkich
+  ustawień mostów (osobna implementacja w teście, 3ⁿ z cięciami). To jedyne, co naprawdę dowodzi,
+  że propagacja nie ucięła rozwiązań i że „jednoznaczna" znaczy jednoznaczna.
+- **Pomiar przed strojeniem.** 150 zagadek na poziom: wyspy 5–10 / 10–18 / 18–30 / 30–50 zgodne
+  z tabelą trudności, 600/600 z udowodnioną jednoznacznością, ≤18 prób, max 2,9 ms na zagadkę.
+  Gęstość (szansa na drugi most) jest wyznaczona z tej tabeli, nie z guza: przy 0,12 ekspert był
+  jednoznaczny w 10% przypadków, przy 0,4–0,55 prawie zawsze — stąd obecne wartości.
+- **Siatka przycinana do zajętego obszaru.** Wcześniejsza wersja rysowała pełną siatkę generatora
+  (6×8 dla pięciu wysp) i połowa ekranu telefonu była pusta, a wyspy dwa razy mniejsze.
+
+**Sprawdzone nie tylko testami (Chromium 390×844, dotyk, DPR 2):** tap w wyspę i w drugą buduje
+most, tap w linie dokłada drugi, trzeci zeruje; most na wyspie z kompletem jest odrzucany z
+komunikatem i nie wchodzi do historii, więc COFIJ cofa tylko ruchy gracza; RESET, PONÓW, PODP.,
+SPRAWDŹ, pauza z zasłoniętą planszą, „Pokaż rozwiązanie" (oznacza partię jako poddaną i nie rusza
+statystyk), kółko/FIT jako zoom; wygrana daje ekran z gwiazdkami, a `localStorage` przeżywa
+`reload` — „Kontynuuj" wraca do tej samej sieci. Ten sam scenariusz przeszedł **w oknie pulpitu**:
+rejestracja → folder „Gry" → ikona Hashi → ramka z `srcDoc` → partia do trzech gwiazdek. Zrobione
+lokalnie (backend na porcie 8199, temp DB) i na produkcji (konto tymczasowe usunięte po próbie).
+
+Bramka `HOST_SSH=ubuntu@57.129.68.45 ./deploy/push.sh`: testy (backend 308, frontend 1181 = 1489),
+`tsc --noEmit`, `vite build`, `rsync`, etap 1 instalacji staje na sprawdzaniu portu 8120 i o to
+chodzi → kopia bazy `VACUUM INTO` + `integrity_check: ok` → `sudo systemctl restart
+note.wincyj.pl.service` → `active`.
+
+Po restarcie: `023_hashi.sql` w `schema_migrations`, **8 ikon Hashi dla 8 folderów „Gry"**,
+`PRAGMA integrity_check → ok`, `/hashi.html` → HTTP 200 i 107 379 B (co do bajta tyle ile w
+repozytorium, dwa trafienia na `LOGIKA_START`/`Hashiwokakero`), `/api/health` → `{"status":"ok"}`,
+`/api/notes` bez ciasteczka → 401, a `index.html` z serwera wskazuje te same co lokalnie
+`assets/index-jwTseHfy.js` i `assets/index-DOkACpMX.css`.
+
+Czego **nie** sprawdzalem: nie grałem na prawdziwym Androidzie — dotyk, wibracje i szczypnięcie
+były robione w Chromium z `hasTouch`/`isMobile`, więc gest dwoma palcami sprawdziłem tylko przez
+przeliczenie skali i guzik FIT, nie przez kciuk.
