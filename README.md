@@ -509,8 +509,9 @@ frontend/src/apps/games/<gra>/
   jeśli trafi na otwarty koniec albo ślepe zakończenie — koniec. Cztery rodzaje rur (prosta, zakręt,
   trójnik, krzyżak) we wszystkich obrotach, kolejka z podglądem, przeciąganie palcem, a obrót widać
   od razu na rurze w tacce — jeszcze zanim trafi na planszę (tap w postawioną rurę obraca ją w
-  miejscu, a dźwignięta i upuszczona poza planszą wraca do kolejki). Zielone i czerwone kropki
-  pokazują poprawne i złe połączenia. Wygląd nawiązuje do klasyki: lawendowe kafle-poduszki na
+  miejscu, a dźwignięta i upuszczona poza planszą wraca do kolejki. Rurę usuwa się z powrotem do
+  tacki <b>długim przytrzymaniem palca</b> (rośnie wtedy czerwony pierścień wokół pola) albo
+  <b>prawym przyciskiem myszy</b>. Zielone i czerwone kropki pokazują poprawne i złe połączenia. Wygląd nawiązuje do klasyki: lawendowe kafle-poduszki na
   szachownicy, miedziane rury z kołnierzami, jaskrawa ciecz z bąbelkami, mosiężny kran jako źródło i
   złoty odpływ jako cel. Trzydzieści dwa poziomy kampanii z gwiazdkami, tryb klasyczny, relaksacyjny
   i wyzwanie; wynik, rekordy i gwiazdki zostają w `localStorage`. Ten sam schemat co Graveyard i

@@ -41,7 +41,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Notatnik na telefonie (osobny ekran listy i osobny ekran notatki) | gotowy, działa |
 | Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard, Hexagon (folder „Gry") | gotowy, działa |
 | Boulder Dash — jaskinia 16×16 w jednym pliku HTML w ramce (jak Graveyard): 100 poziomów o narastającym trudzie, głazy spadają wyłącznie w dół, potwory biegają tunelami przy diamentach, krzyżyk dotykowy | gotowy, **wdrożony 2026-12-11**, migracja 021 na ośmiu pulpitach |
-| Pipe Mania — układanie rur w jednym pliku HTML w ramce (jak Boulder Dash): ciecz płynie grafem połączeń, 4 rodzaje rur, obrót widoczny na rurze w tacce przed postawieniem, kafelki i miedziane rury rysowane proceduralnie, 32 poziomy z gwiazdkami, tryby kampania/klasyczny/relaks/wyzwanie | gotowy, **wdrożony**, migracja 022 |
+| Pipe Mania — układanie rur w jednym pliku HTML w ramce (jak Boulder Dash): ciecz płynie grafem połączeń, 4 rodzaje rur, obrót widoczny na rurze w tacce przed postawieniem, usuwanie długim przytrzymaniem lub prawym przyciskiem, kafelki i miedziane rury rysowane proceduralnie, 32 poziomy z gwiazdkami, tryby kampania/klasyczny/relaks/wyzwanie | gotowy, **wdrożony**, migracja 022 |
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
