@@ -42,11 +42,12 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Gry: Wężyk, Tetris, Bąbelki, 2048, Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard, Hexagon (folder „Gry") | gotowy, działa |
 | Boulder Dash — jaskinia 16×16 w jednym pliku HTML w ramce (jak Graveyard): 100 poziomów o narastającym trudzie, głazy spadają wyłącznie w dół, potwory biegają tunelami przy diamentach, krzyżyk dotykowy | gotowy, **wdrożony 2026-12-11**, migracja 021 na ośmiu pulpitach |
 | Pipe Mania — układanie rur w jednym pliku HTML w ramce (jak Boulder Dash): ciecz płynie grafem połączeń, 4 rodzaje rur, obrót widoczny na rurze w tacce przed postawieniem, usuwanie długim przytrzymaniem lub prawym przyciskiem, kafelki i miedziane rury rysowane proceduralnie, 32 poziomy z gwiazdkami, tryby kampania/klasyczny/relaks/wyzwanie | gotowy, **wdrożony**, migracja 022 |
+| Slitherlink (Fences, Loopy) — jedna zamknięta pętla w jednym pliku HTML w ramce (jak Hashi): generator składa pętlę z rosnącego zbioru pól, czyta z niej liczby, wycina wskazówki dowodząc solverem jednoznaczności (budżet węzłów i łącznej pracy, nie zegar), 4 poziomy 5×5–10×10, trzy stany krawędzi, podpowiedzi z rozwiązania, gwiazdki/rekordy/zagadka dnia w `localStorage`, testy diagnostyczne w przeglądarce | gotowy, testy logiki + próba w Chromium 390×844 i w oknie pulpitu, migracja 024 |
 | Hashi (Hashiwokakero) — gra o mostach w jednym pliku HTML w ramce (jak Pipe Mania): generator najpierw układa sieć mostów, potem czyta z niej liczby, solver dowodzi jednoznaczności (backtracking + propagacja, budżet węzłów zamiast zegara), 4 poziomy 5–50 wysp, zagadka dnia z ziarna daty, podpowiedzi liczone solverem, gwiazdki/rekordy/seria dni w `localStorage` | gotowy, testy logiki + próba w Chromium 390×844, migracja 023 |
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1489 przechodzi (backend 308, frontend 1181). `npm run lint` → czysto.
+Testy: `npm test` → 1541 przechodzi (backend 312, frontend 1229). `npm run lint` → czysto.
 
 Migracja `021_boulder_dash.sql` (ikona „Boulder Dash" na istniejące pulpity) przećwiczona w
 `db.test.js` (pętla `DOKŁADANE_GRY`), a przed restartem na serwerze zrobiona kopia `VACUUM INTO`
@@ -60,6 +61,11 @@ z `integrity_check: ok`. `/pipe-mania.html` oddaje się z HTTP 200.
 Migracja `023_hashi.sql` (ikona „Hashi" na istniejące pulpity) przećwiczona w `db.test.js`
 (pętla `DOKŁADANE_GRY`). Plik `hashi.html` dokłada się do frontu w `deploy/copy-standalone.js`
 i serwowany jest pod `/hashi.html`.
+
+Migracja `024_slitherlink.sql` (ikona „Slitherlink" na istniejące pulpity) przećwiczona w
+`db.test.js` (ta sama pętla `DOKŁADANE_GRY` plus wykreślenie ikon i migracji w `pretendNo*`,
+żeby test porównywał folder do stanu z dnia migracji). Plik `slitherlink.html` dokłada się do
+frontu w `deploy/copy-standalone.js` i serwowany jest pod `/slitherlink.html`.
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na
@@ -1679,3 +1685,60 @@ repozytorium, dwa trafienia na `LOGIKA_START`/`Hashiwokakero`), `/api/health` �
 Czego **nie** sprawdzalem: nie grałem na prawdziwym Androidzie — dotyk, wibracje i szczypnięcie
 były robione w Chromium z `hasTouch`/`isMobile`, więc gest dwoma palcami sprawdziłem tylko przez
 przeliczenie skali i guzik FIT, nie przez kciuk.
+
+## Decyzje (Slitherlink — pętla z rosnącego zbioru pól i dowód jednoznaczności)
+
+Zgłoszenie: „zrób kolejną grę wg opisu [kompletna specyfikacja Slitherlinka], dostosuj, żeby
+uruchamiała się jak inne gry". Specyfikacja była szczegółowa (trzy stany krawędzi, generator z
+dowodem jednoznaczności, solver, podpowiedzi z rozwiązania, statystyki, testy diagnostyczne),
+więc port zrobiłem jak przy Hashim: jeden plik HTML w korzeniu, okno pulpitu jako ramka z
+`srcDoc`, logika wycięta z pliku do testów.
+
+- **Pętla rodzi się z zbioru pól, nie z losowych linii.** Każda pojedyncza pętla na siatce dzieli
+  płaszczyznę na środek i zewnątrz, a żadna jej krawędź nie leży w środku (inaczej krzyżowałaby
+  się z samą sobą) — czyli pętla to *granica zbioru pól*. Warunki jedyności są znane i tanie:
+  zbiór 4-spójny (rośnie od ziarna, dokleja się do sąsiada), dopełnienie z ramką zewnątrz też
+  4-spójne (bez dziury, bo dziura to druga pętla) i brak „szczypania" (dwa pola na ukos w
+  czwórce pól wokół węzła = węzeł stopnia 4). Rosnięcie z wagą na wąsy (kandydat z jednym
+  sąsiadem waży cztery razy) daje wydłużone pętle zamiast plam: środek plamy ma cztery krawędzie
+  w pętli, a takiego pola nie da się ogłosić liczbą.
+- **Wycinanie liczb działa tylko od pełnego zestawu.** Podzbiór jest *słabszy* niż zbiór pełny,
+  więc jeśli pełny zestaw ma dwa rozwiązania, to żaden podzbiór ich nie ma. Dlatego
+  generator najpierw sprawdza pełny zestaw (praktycznie zawsze jednoznaczny), a potem wycina
+  po jednej i za każdą dowodzi, że dalej jest jedno. Dwie znalezione odpowiedzi = krawędź
+  zostaje.
+- **Solver ma budżet w wędrzewach, nie w zegarach** — tak jak w Hashim: ten sam wynik na telefonie
+  i w teście. Doszedł sufit łącznej pracy na wycinanie (`sufitPracy`), bo bez niego dowody przy
+  rzadkich liczbach potrafiły zjeść kilka sekund na jedną planszę. Propagacja to reguły pól
+  (licznik vs wskazówka) i węzłów (stopień 0 albo 2) plus domknięcie: gdy każdy aktywny węzeł ma
+  stopień 2, krawędzie LINIA są sumą zamkniętych cykli — jeden to gotowa pętla, dwa więcej to
+  sprzeczność, bo nigdy nie zrosną w jedną. To najsilniejszy pojedynczy skrót w całym solverze.
+- **Błąd, który złapał test krzyżowy, nie test funkcjonalny.** `polaKrawedzi` (które pole danej
+  krawędzi dotyczą) liczyło się z pól, a nie z krawędzi — gubiło ostatni rząd i ostatnią kolumnę
+  siatki. Objaw: solver twierdził, że rozwiązanie generatora ma za mało krawędzi przy wskazówkach
+  *policzonych z tej samej pętli*. Test „pola krawędzi zgadzają się z krawędziami pól — obie
+  strony liczby\" porównuje dwie niezależne drogi policzenia i to jest jedyny test, który tu
+  pomógł; w Hashim nie było czego takiego złapać.
+- **Pomiar przed strojeniem.** 80 zagadek (po 20 na poziom): 80/80 z udowodnioną jednoznacznością
+  i 80/80, w których zapisane rozwiązanie przechodzi sędziego. Czas: łatwy 1–4 ms, normalny 3–11 ms,
+  trudny ~0,3 s, ekspert ~0,4 s na planszę (korutyna oddaje klatkę co 12 ms, więc ekran
+  „składam pętlę" żyje). Liczby po wycięciu: 17 / 26 / 32–44 / 34–56. `bezZgadywania` (czy sama
+  propagacja dowiezie) wychodzi 0/80 — przy regułach pól i węzłów to normalne i nie jest to
+  nigdzie obiecane graczowi.
+- **Trzy stany krawędzi, dwa sposoby ich zmieniania.** Mysz: lewy przełącza niezdecydowana↔linia,
+  prawy niezdecydowana↔krzyżyk, menu kontekstowe zablokowane. Palec: tap kręci stanami po kolei,
+  a przeciągnięcie maluje dalej (każda krawędź raz na gest). Trafienie w krawędź liczy się z
+  najbliższej w zasięgu 0,44 pola, więc palec nie musi trafiać w linię, a środek pola pozostaje
+  martwy — przypadkowe dotknięcie nie zmienia stanu. `touch-action: none` na planszy, bo inaczej
+  przeglądarka zabiera pierwszy pionowy gest jako przewijanie i gest kończy się `pointercancel`.
+- **„Sprawdź" liczy zasady, nie podgląda rozwiązania.** Koloruje nadmiary (czerwono), komplety
+  (zielono) i sygnalizuje otwarte końce, rozgałęzienia i osobne pętle. Podpowiedź bierze rozwiązanie
+  z generatora i mówi jedną krawędź; drugie naciśnięcie bez ruchu podświetla pole, żeby nie
+  wydawać rozwiązania za jednym razem.
+
+Czego **nie** sprawdzałem: nie grałem na prawdziwym Androidzie (dotyk, wibracje i
+przeciąganie były w Chromium z `hasTouch`/`isMobile`, DPR 3) i nie wdrażałem na serwer —
+migracja `024_slitherlink.sql` jest przećwiczona w `db.test.js`, a plik serwuje się lokalnie
+pod `/slitherlink.html` (HTTP 200, 116 kB). Pełny scenariusz przeszedł lokalnie w oknie pulpitu:
+rejestracja → folder „Gry" → ikona Slitherlink → ramka z `srcDoc` → partia do ekranu wygranej,
+rekord w `localStorage` i zero błędów w konsoli.

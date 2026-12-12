@@ -452,10 +452,10 @@ buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RA
 
 ## Gry
 
-Szesnaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
+Siedemnaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
 Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard,
-Boulder Dash, Pipe Mania, Hashi — plus Hexagon, który grą nie jest: to piaskownica fizyczna
-(dwadzieścia numerowanych kół w obracającym się sześciokącie), bez wyniku i bez końca.
+Boulder Dash, Pipe Mania, Hashi, Slitherlink — plus Hexagon, który grą nie jest: to piaskownica
+fizyczna (dwadzieścia numerowanych kół w obracającym się sześciokącie), bez wyniku i bez końca.
 
 ```
 frontend/src/apps/games/<gra>/
@@ -531,6 +531,29 @@ frontend/src/apps/games/<gra>/
   przeciągnięcie z wyspy na wyspę, długie przytrzymanie burzy most, szczypnięcie powiększa. Ten sam
   schemat co Graveyard, Boulder Dash i Pipe Mania: plik w `deploy/copy-standalone.js`, okno renderuje
   ramkę z `srcDoc`, logika gry jest wyciągana z pliku do testów (`hashiLogika.test.ts`).
+- **Slitherlink rysuje jedną pętlę i dowodzi, że jest jedyna.** `slitherlink.html` (zero
+  zależności) to klasyczna gra logiczna: liczba w polu mówi, ile z jego czterech krawędzi ma
+  należeć do pętli, a wszystkie zaznaczone krawędzie muszą tworzyć **jeden** zamknięty cykl —
+  bez otwartych końców, rozgałęzień i osobnych kółek. Każda krawędź ma trzy stany (niezdecydowana,
+  linia, krzyżyk), więc krzyżyk jest notatką dla siebie, a nie warunkiem zwycięstwa.
+  **Generator idzie w dobrą stronę**: zamiast sypać liczbami najpierw składa zamkniętą pętlę
+  (zbiór pól rośnie od ziarna, z kontrolą spójności dopełnienia i „szczypania" w węzłach — bez
+  tego pętla przechodziłaby przez węzeł dwa razy), a liczby są z niej dopiero odczytane. Potem
+  wycina wskazówki po jednej i za każdą dowodzi solverem, że zagadka wciąż ma dokładnie jedno
+  rozwiązanie; dwie znalezione odpowiedzi oznaczają, że krawędź zostaje. Budżet jest w wędrzewach
+  i w łącznej pracy, nie w zegarach, więc telefon i laptop liczą tak samo, a korutyna oddaje klatkę
+  co 12 ms — ekran „składam pętlę" nie wisi. Cztery poziomy (5×5 / 7×7 / 9×9 / 10×10) różnią się
+  rozmiarem i zapasem liczb; 80 wygenerowanych zagadek miało udowodnioną jednoznaczność
+  (łatwy 1–4 ms, normalny 3–11 ms, trudny ~0,3 s, ekspert ~0,4 s na planszę).
+  **Podpowiedź nie losuje**: bierze rozwiązanie z generatora i pokazuje jedną krawędź (albo krzyczy,
+  że postawiona krawędź nie mieści się w rozwiązaniu). „Sprawdź" koloruje nadmiary na czerwono,
+  komplety na zielono i sygnalizuje otwarte końce, rozgałęzienia i dwie pętle — liczy zasady, nie
+  podgląda rozwiązania. Sterowanie: tapnięcie kręci stanami po kolei, przeciągnięcie palcem maluje
+  dalej, mysz ma lewy/prawy przycisk, a strzałki prowadzą kursor. Gwiazdki, rekordy poziomów,
+  zagadka dnia z ziarna daty i wznawianie partii po odświeżeniu siedzą w `localStorage`;
+  `#testy` w adresie (albo guzik w menu) odpala wewnętrzne testy diagnostyczne. Ten sam schemat co
+  przy Hashim: plik w `deploy/copy-standalone.js`, okno renderuje ramkę z `srcDoc`, a logika gry
+  jest wyciągana z pliku do testów (`slitherlinkLogika.test.ts`).
 - **Stół wygląda jak grafik, nie jak diagram.** Szare korytarze po bokach, czerwone koło zębate
   pośrodku, zielone gumowe bandy, krwiste bryzgi, pierścień rzymskich cyfr wokół koła i wioska
   z kościółkiem pod księżycem. Koło nie jest dekoracją: kręci się, a uderzenie dostaje od niego
