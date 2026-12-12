@@ -452,10 +452,10 @@ buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RA
 
 ## Gry
 
-Piętnaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
+Szesnaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
 Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard,
-Boulder Dash, Pipe Mania — plus Hexagon, który grą nie jest: to piaskownica fizyczna (dwadzieścia numerowanych
-kół w obracającym się sześciokącie), bez wyniku i bez końca.
+Boulder Dash, Pipe Mania, Hashi — plus Hexagon, który grą nie jest: to piaskownica fizyczna
+(dwadzieścia numerowanych kół w obracającym się sześciokącie), bez wyniku i bez końca.
 
 ```
 frontend/src/apps/games/<gra>/
@@ -516,6 +516,21 @@ frontend/src/apps/games/<gra>/
   złoty odpływ jako cel. Trzydzieści dwa poziomy kampanii z gwiazdkami, tryb klasyczny, relaksacyjny
   i wyzwanie; wynik, rekordy i gwiazdki zostają w `localStorage`. Ten sam schemat co Graveyard i
   Boulder Dash: `srcDoc`, a grafika i dźwięk rodzą się na canvasie i z oscylatorów.
+- **Hashi spina wyspy mostami i nie zgaduje.** `hashi.html` (zero zależności) to Hashiwokakero:
+  każdą wyspę trzeba obdzielić dokładnie tyloma mostami, ile ma na sobie liczby, mosty biegają tylko w
+  poziomie i w pionie, najwyżej dwa między tą samą parą, bez krzyży, a całość musi trzymać się w jednym
+  kawałku. Generator robi to w tę stronę, w którą trzeba: najpierw losuje sieć mostów (wyspy rosną z
+  siebie, drzewo rozpinające z kontrolą krzyży, potem dokładki), a liczby na wyspach są dopiero z niej
+  odczytane — więc zagadka z definicji ma rozwiązanie. Solver (propagacja ograniczeń + backtracking z
+  budżetem węzłów, nie z zegarem) dowodzi jednoznaczności; dwie znalezione odpowiedzi oznaczają, że
+  kandydat wylatuje, a generator rzuca jeszcze raz. Zagadka dnia ma ziarno z daty, więc jest identyczna
+  dla wszystkich, a niedzielna należy do eksperta. Podpowiedź nie losuje ruchu — solver liczy rozwiązanie
+  zgodne z tym, co już stoi, i wskazuje most, który wynika wprost (albo mówi wprost, że wybrana droga
+  prowadzi donikąd). Cztery poziomy trudności (5–10 / 10–18 / 18–30 / 30–50 wysp), gwiazdki, rekordy, seria
+  dni i zapis partii w `localStorage`; dźwięk z oscylatorów, sterowanie palcem: tap–tap, tap w linie,
+  przeciągnięcie z wyspy na wyspę, długie przytrzymanie burzy most, szczypnięcie powiększa. Ten sam
+  schemat co Graveyard, Boulder Dash i Pipe Mania: plik w `deploy/copy-standalone.js`, okno renderuje
+  ramkę z `srcDoc`, logika gry jest wyciągana z pliku do testów (`hashiLogika.test.ts`).
 - **Stół wygląda jak grafik, nie jak diagram.** Szare korytarze po bokach, czerwone koło zębate
   pośrodku, zielone gumowe bandy, krwiste bryzgi, pierścień rzymskich cyfr wokół koła i wioska
   z kościółkiem pod księżycem. Koło nie jest dekoracją: kręci się, a uderzenie dostaje od niego

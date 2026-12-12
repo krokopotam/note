@@ -9,6 +9,7 @@ import {
   CalculatorIcon,
   GalagaIcon,
   GraveyardIcon,
+  HashiIcon,
   HexagonIcon,
   ChatIcon,
   FilesIcon,
@@ -49,6 +50,7 @@ import { GalagaApp } from '../apps/games/galaga/GalagaApp';
 import { GraveyardApp } from '../apps/games/graveyard/GraveyardApp';
 import { BoulderDashApp } from '../apps/games/boulderdash/BoulderDashApp';
 import { PipeManiaApp } from '../apps/games/pipemania/PipeManiaApp';
+import { HashiApp } from '../apps/games/hashi/HashiApp';
 import { HexagonApp } from '../apps/games/hexagon/HexagonApp';
 import { FolderView } from './FolderView';
 
@@ -116,6 +118,7 @@ const APP_VIEWS: Record<string, ComponentType<AppProps>> = {
   graveyard: GraveyardApp,
   boulderdash: BoulderDashApp,
   pipemania: PipeManiaApp,
+  hashi: HashiApp,
   billiard3d: Billiards3dView,
 };
 
@@ -181,6 +184,8 @@ export function AppGlyph({ appId, size = 48 }: { appId: string; size?: number })
       return <BoulderDashIcon size={size} />;
     case 'pipemania':
       return <PipeManiaIcon size={size} />;
+    case 'hashi':
+      return <HashiIcon size={size} />;
     case 'billiard2d':
       return <Billiard2dIcon size={size} />;
     case 'billiard3d':

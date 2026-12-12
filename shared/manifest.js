@@ -109,6 +109,10 @@ export const GAMES = [
   // Pipe Mania z osobnego pliku HTML: plansza rur z kolejką i przyciskami na dole,
   // więc okno jest wysokie jak Boulder Dash.
   { id: 'pipemania', title: 'Pipe Mania', width: 620, height: 860 },
+  // Hashi z osobnego pliku HTML: wyspy i mosty na calej ramce, HUD na górze,
+  // pasek guzików na dole. Plik sam skaluje siatkę i sam ogarnia szczypnięcie,
+  // więc okno daje mu pionowy prostokąt — taki sam jak dwóm poprzednim grach.
+  { id: 'hashi', title: 'Hashi', width: 620, height: 860 },
 ];
 
 /** @param {string} id */

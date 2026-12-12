@@ -1,0 +1,3176 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#08131d" />
+<meta name="description" content="Hashi (Hashiwokakero / Bridges) — gra logiczna o mostach. Jeden plik, zero zależności, działa offline." />
+<title>Hashi — mosty</title>
+<style>
+  :root {
+    --tlo: #08131d;
+    --tlo-glb: #0d2233;
+    --linia: #153450;
+    --tekst: #e6f2fb;
+    --muted: #8fb2ca;
+    --akcent: #ffc861;
+    --dobrze: #4fd28a;
+    --zle: #ff6b74;
+    --pil: #12314a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--tlo);
+    touch-action: none;
+    overscroll-behavior: none;
+  }
+  body {
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color: var(--tekst);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #pojemnik { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+  /* --- pasek nad planszą --- */
+  #gora {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px;
+    padding-top: calc(6px + env(safe-area-inset-top));
+    background: #07131d; border-bottom: 1px solid var(--linia);
+  }
+  #hudMeta { display: flex; flex-direction: column; line-height: 1.1; min-width: 78px; }
+  #hudPoziom { font-size: 13px; font-weight: 700; letter-spacing: 0.6px; color: var(--akcent); }
+  #hudNumer { font-size: 10.5px; color: var(--muted); letter-spacing: 0.4px; }
+  #hudPola { display: flex; gap: 10px; margin-left: auto; }
+  .pole { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+  .pole i { font-style: normal; font-size: 9px; letter-spacing: 1px; color: #6f93ad; }
+  .pole b { font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 700; }
+  #stan {
+    display: flex; gap: 10px; align-items: center;
+    padding: 3px 10px; font-size: 10.5px; letter-spacing: 0.3px;
+    color: var(--muted); background: #061019; border-bottom: 1px solid #102a40;
+  }
+  #stan b { color: #cfe6f5; font-weight: 600; }
+  #stan .dobrze { color: var(--dobrze); }
+  #stan .zle { color: var(--zle); }
+
+  /* --- plansza --- */
+  #obszar { position: relative; flex: 1; min-height: 0; }
+  #grafika { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+  #komunikat {
+    position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    max-width: 92%; padding: 8px 14px; border-radius: 10px;
+    background: rgba(6, 16, 25, 0.94); border: 1px solid var(--linia);
+    font-size: 13px; line-height: 1.35; text-align: center; color: #dceaf6;
+    opacity: 0; transition: opacity 0.18s ease; pointer-events: none;
+  }
+  #komunikat.widoczny { opacity: 1; }
+  #komunikat.blad { border-color: #7a2a31; color: #ffd7da; background: rgba(48, 12, 18, 0.95); }
+  #komunikat.dobrze { border-color: #22734c; color: #d6ffe9; background: rgba(9, 40, 26, 0.95); }
+
+  /* --- pasek pod planszą --- */
+  #dol {
+    display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; align-items: center;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: #07131d; border-top: 1px solid var(--linia);
+  }
+  .pil {
+    border: 1px solid #2c4a66; background: var(--pil); color: #cfe9ff;
+    border-radius: 10px; padding: 10px 10px; font-size: 12.5px; font-weight: 700;
+    letter-spacing: 0.4px; min-width: 52px; cursor: pointer; font-family: inherit;
+  }
+  .pil:active { background: #1b4a70; }
+  .pil[disabled] { opacity: 0.38; cursor: default; }
+  .pil.akcent { border-color: #7a5c1e; background: #2b2410; color: var(--akcent); }
+
+  /* --- nakładki --- */
+  .nakladka {
+    position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px; padding: 20px;
+    background: rgba(5, 12, 20, 0.95); text-align: center; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nakladka.ukryty { display: none; }
+  .nakladka h1 { font-size: 30px; letter-spacing: 3px; color: #fff; text-shadow: 0 0 20px rgba(255, 200, 97, 0.45); }
+  .nakladka h2 { font-size: 20px; color: #fff; letter-spacing: 1px; }
+  .nakladka p { font-size: 14px; color: var(--muted); max-width: 430px; line-height: 1.55; }
+  .menu { display: flex; flex-direction: column; gap: 9px; width: min(320px, 88vw); }
+  .menu .pil { width: 100%; padding: 13px; font-size: 16px; border-radius: 12px; }
+  .rzed { display: flex; gap: 8px; width: min(320px, 88vw); }
+  .rzed .pil { flex: 1; }
+  .ukryty { display: none !important; }
+  .gwiazdki { font-size: 30px; letter-spacing: 8px; color: var(--akcent); }
+  .wynik { font-size: 19px; color: var(--akcent); font-weight: 700; }
+  .instrukcja { text-align: left; max-width: 440px; font-size: 13.5px; color: #cfe6f5; line-height: 1.6; }
+  .instrukcja b { color: var(--akcent); }
+  .instrukcja li { margin: 0 0 7px 18px; }
+
+  table.staty { border-collapse: collapse; font-size: 12.5px; width: min(400px, 92vw); }
+  table.staty th, table.staty td { padding: 5px 6px; border-bottom: 1px solid #14304a; text-align: right; }
+  table.staty th:first-child, table.staty td:first-child { text-align: left; }
+  table.staty th { color: #6f93ad; font-weight: 600; font-size: 10px; letter-spacing: 0.8px; }
+  table.staty td b { color: var(--akcent); }
+
+  .karta {
+    width: min(340px, 92vw); padding: 12px; border: 1px solid var(--linia); border-radius: 12px;
+    background: #0a1927; text-align: left; font-size: 13px; color: #cfe6f5; line-height: 1.5;
+  }
+  .karta h3 { font-size: 12px; letter-spacing: 1px; color: #6f93ad; margin-bottom: 6px; }
+  .pole-ust { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
+  .pole-ust + .pole-ust { border-top: 1px solid #12293d; }
+  .drobny { font-size: 11px; color: #6f93ad; }
+  .laduje { font-size: 15px; color: var(--akcent); letter-spacing: 1px; }
+  .kropki::after { content: ''; animation: kropki 1.2s steps(4, end) infinite; }
+  @keyframes kropki { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+</style>
+</head>
+<body>
+<div id="pojemnik">
+  <header id="gora">
+    <button class="pil" id="btnMenu" aria-label="menu">MENU</button>
+    <div id="hudMeta">
+      <span id="hudPoziom">HASHI</span>
+      <span id="hudNumer">#0</span>
+    </div>
+    <div id="hudPola">
+      <span class="pole"><i>CZAS</i><b id="hudCzas">0:00</b></span>
+      <span class="pole"><i>RUCHY</i><b id="hudRuchy">0</b></span>
+      <span class="pole"><i>PODP</i><b id="hudPodp">5</b></span>
+    </div>
+  </header>
+
+  <div id="stan">
+    <span>wyspy <b id="stanWyspy">0/0</b></span>
+    <span>mosty <b id="stanMosty">0/0</b></span>
+    <span>sieci <b id="stanSieci">–</b></span>
+  </div>
+
+  <div id="obszar">
+    <canvas id="grafika" aria-label="plansza Hashi"></canvas>
+    <div id="komunikat" role="status" aria-live="polite"></div>
+  </div>
+
+  <footer id="dol">
+    <button class="pil" id="btnCofnij" aria-label="cofnij">COFIJ</button>
+    <button class="pil" id="btnPonow" aria-label="ponów">PONÓW</button>
+    <button class="pil" id="btnReset" aria-label="resetuj planszę">RESET</button>
+    <button class="pil" id="btnSprawdz" aria-label="sprawdź">SPRAWDŹ</button>
+    <button class="pil akcent" id="btnPodpowiedz" aria-label="podpowiedź">PODP.</button>
+    <button class="pil" id="btnZoom" aria-label="dopasuj widok">FIT</button>
+    <button class="pil" id="btnPauza" aria-label="pauza">PAUZA</button>
+  </footer>
+</div>
+
+<!-- MENU GŁÓWNE -->
+<div class="nakladka" id="ekranMenu">
+  <h1>HASHI</h1>
+  <p>Łącz wyspy mostami tak, by każda miała dokładnie tyle mostów, ile wskazuje jej liczba, a cała sieć trzymała się w jednym kawałku.</p>
+  <div class="menu">
+    <button class="pil" id="mNowa">Nowa gra</button>
+    <button class="pil" id="mCodzienna">Codzienna zagadka</button>
+    <button class="pil" id="mTrudnosc">Wybór poziomu</button>
+    <button class="pil" id="mKontynuuj">Kontynuuj</button>
+    <button class="pil" id="mStatystyki">Statystyki</button>
+  </div>
+  <div class="rzed">
+    <button class="pil" id="mInstrukcja">Instrukcja</button>
+    <button class="pil" id="mUstawienia">Ustawienia</button>
+  </div>
+  <p id="mStopka" class="drobny"></p>
+</div>
+
+<!-- WYBÓR POZIOMU -->
+<div class="nakladka ukryty" id="ekranTrudnosc">
+  <h2>Poziom trudności</h2>
+  <p>Im wyższy poziom, tym więcej wysp i tym więcej podpowiedzi na wyciągnięcie palca.</p>
+  <div class="menu" id="listaTrudnosci"></div>
+  <div class="rzed">
+    <button class="pil" id="tWroc">WROC</button>
+  </div>
+</div>
+
+<!-- INSTRUKCJA -->
+<div class="nakladka ukryty" id="ekranInstrukcja">
+  <h2>Jak grać</h2>
+  <div class="instrukcja">
+    <p><b>Cel.</b> Każda wyspa musi mieć dokładnie tyle mostów, ile ma na sobie liczby. Wszystkie wyspy muszą tworzyć jedną spójną sieć.</p>
+    <ul>
+      <li>Mosty biegną wyłącznie <b>poziomo</b> lub <b>pionowo</b>.</li>
+      <li>Most łączy dwie najbliższe wyspy — nic nie może stać pomiędzy nimi.</li>
+      <li>Między dwiema wyspami stoją <b>najwyżej dwa</b> mosty.</li>
+      <li>Mosty <b>nie mogą się krzyżować</b>.</li>
+    </ul>
+    <p><b>Dotyk.</b> Dotknij wyspy, potem drugiej w tej samej linii — dobudujesz most. Kolejne tapnięcie w to samo połączenie dokłada drugi most, trzecie zabiera oba. Możesz też tapnąć bezpośrednio w linie między wyspami albo przeciągnąć palcem z jednej wyspy na drugą.</p>
+    <p><b>Długie przytrzymanie</b> zabiera cały most z połączenia. Na klawiaturze: <b>Z</b> cofnij, <b>Y</b> ponów, <b>R</b> reset, <b>H</b> podpowiedź, <b>C</b> sprawdź, <b>P</b> pauza, <b>M</b> dźwięk, <b>0</b> dopasuj widok.</p>
+    <p><b>Kolory wysp.</b> Szara — brakuje mostów, zielona — komplet, czerwona — za dużo mostów. Oprócz koloru wyspa pokazuje <b>liczbowy stan</b>: zbudowane/wymagane.</p>
+    <p><b>Podpowiedź</b> działa na rozwiązaniu liczonym solverem, nie na zgadywance. Jest ich ograniczona liczba na planszę.</p>
+  </div>
+  <div class="rzed">
+    <button class="pil" id="iWroc">WROC</button>
+  </div>
+</div>
+
+<!-- USTAWIENIA -->
+<div class="nakladka ukryty" id="ekranUstawienia">
+  <h2>Ustawienia</h2>
+  <div class="karta">
+    <h3>Preferencje</h3>
+    <div class="pole-ust">
+      <span>Dźwięk</span>
+      <button class="pil" id="uDzwiek">WŁ.</button>
+    </div>
+    <div class="pole-ust">
+      <span>Wibracje</span>
+      <button class="pil" id="uWibracje">WŁ.</button>
+    </div>
+    <div class="pole-ust">
+      <span>Liczby „zbudowane/wymagane" na wyspach</span>
+      <button class="pil" id="uLiczby">WŁ.</button>
+    </div>
+    <p class="drobny">Wyspy zawsze pokazują wymaganą liczbę. Kropki wokół wyspy albo zapis 3/5 mówią, ile mostów już stoi — kolor nie jest jedyną informacją.</p>
+  </div>
+  <div class="karta">
+    <h3>Dane</h3>
+    <div class="pole-ust">
+      <span>Postępy trzymane w tej przeglądarce</span>
+      <button class="pil" id="uWyzeruj">WYZERUJ</button>
+    </div>
+    <p class="drobny" id="uStanDanych"></p>
+  </div>
+  <div class="rzed">
+    <button class="pil" id="uWroc">WROC</button>
+  </div>
+</div>
+
+<!-- STATYSTYKI -->
+<div class="nakladka ukryty" id="ekranStatystyki">
+  <h2>Statystyki</h2>
+  <div id="statyCialo"></div>
+  <div class="rzed">
+    <button class="pil" id="sWroc">WROC</button>
+  </div>
+</div>
+
+<!-- PAUZA -->
+<div class="nakladka ukryty" id="ekranPauza">
+  <h2>Pauza</h2>
+  <p id="pauzaInfo">Czas stopped.</p>
+  <div class="menu">
+    <button class="pil" id="pWznów">Wznów</button>
+    <button class="pil" id="pRozwiazanie">Pokaż rozwiązanie</button>
+    <button class="pil" id="pReset">Reset planszy</button>
+    <button class="pil" id="pMenu">Menu główne</button>
+  </div>
+</div>
+
+<!-- ZWYCIĘSTWO -->
+<div class="nakladka ukryty" id="ekranWygrana">
+  <h2 id="wTytul">Ukończone!</h2>
+  <div class="gwiazdki" id="wGwiazdki"></div>
+  <p class="wynik" id="wWynik"></p>
+  <p id="wDetal"></p>
+  <div class="menu">
+    <button class="pil" id="wNastepna">Następna zagadka</button>
+    <button class="pil" id="wMenu">Menu główne</button>
+  </div>
+</div>
+
+<!-- GENEROWANIE -->
+<div class="nakladka ukryty" id="ekranLadowanie">
+  <div class="laduje"><span class="kropki">Liczę mosty</span></div>
+  <p id="ladowanieInfo">Generator układa wyspy i sprawdza, czy zagadka ma jedno rozwiązanie.</p>
+</div>
+
+<script>
+'use strict';
+
+/* ===========================================================================
+   CZĘŚĆ 1 — LOGIKA GRY (czyste funkcje, zero dostępu do dokumentu)
+
+   Ten blok celowo nie zna płótna ani DOM-u: dzięki temu te same funkcje
+   badają testy w Node (patrz frontend/src/apps/games/hashi/hashik.test.ts),
+   a przeglądarka tylko je woła. Granica bloku jest oznaczona komentarzami,
+   których trzyma się wyciąganie kodu w teście.
+   =========================================================================== */
+/* ===LOGIKA_START=== */
+const LOGIKA = (function () {
+  'use strict';
+
+  /* ---------------- deterministyczny generator liczb ---------------- */
+
+  /** xmur3: tekst ziarna → 32-bitowa liczba startowa. */
+  function hashujTekst(tekst) {
+    let h = 1779033703 ^ tekst.length;
+    for (let i = 0; i < tekst.length; i++) {
+      h = Math.imul(h ^ tekst.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    h ^= h >>> 16;
+    return h >>> 0;
+  }
+
+  /** mulberry32: szybki, deterministyczny RNG — ta sama seed, ta sama zagadka. */
+  function mulberry32(seed) {
+    let s = seed >>> 0;
+    return function () {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /** losowa(rng, a, b) — liczba całkowita z domkniętego przedziału */
+  function losowa(rng, a, b) {
+    return a + Math.floor(rng() * (b - a + 1));
+  }
+
+  /** tasuj(rng, tablica) — Fisher–Yates in place */
+  function tasuj(rng, tablica) {
+    for (let i = tablica.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const t = tablica[i];
+      tablica[i] = tablica[j];
+      tablica[j] = t;
+    }
+    return tablica;
+  }
+
+  /* ---------------- plansza ---------------- */
+
+  /**
+   * Plansza z wysp na siatce cols × rows.
+   *
+   * „Para" to jedyne dozwolone połączenie: dwie najbliższe wyspy w jednym
+   * wierszu albo w jednej kolumnie. Skoro para nigdy nie przeskakuje innej
+   * wyspy, zasada „mosty nie przechodzą przez wyspy" jest spełniona w samej
+   * konstrukcji, a krzyżować mogą się wyłącznie pary horyzontalne z
+   * wertykalnymi — stąd jedna macierz konfliktów liczona raz, przy budowie.
+   *
+   * @param {number} cols
+   * @param {number} rows
+   * @param {Array<{x:number,y:number,n:number}>} pozycje
+   */
+  function zbudujPlansze(cols, rows, pozycje) {
+    const islands = pozycje.map(function (p, i) {
+      return { i: i, x: p.x, y: p.y, n: p.n | 0 };
+    });
+    if (islands.length > 126) throw new Error('za dużo wysp (max 126)');
+
+    const widoczny = new Map(); // "x,y" -> true
+    islands.forEach(function (w) {
+      if (w.x < 0 || w.y < 0 || w.x >= cols || w.y >= rows) throw new Error('wyspa poza siatką');
+      const k = w.x + ',' + w.y;
+      if (widoczny.has(k)) throw new Error('dwie wyspy na tym samym polu');
+      widoczny.set(k, true);
+    });
+
+    const pary = [];
+    const kluczDoPary = new Map();
+    const poWyspie = islands.map(function () {
+      return [];
+    });
+
+    function dodajParen(a, b, dir) {
+      const klucz = a < b ? a + '-' + b : b + '-' + a;
+      const istniejaca = kluczDoPary.get(klucz);
+      if (istniejaca !== undefined) return istniejaca;
+      const A = islands[a];
+      const B = islands[b];
+      const para = {
+        id: pary.length,
+        a: a,
+        b: b,
+        dir: dir,
+        dl: dir === 'h' ? Math.abs(A.x - B.x) : Math.abs(A.y - B.y),
+      };
+      pary.push(para);
+      kluczDoPary.set(klucz, para.id);
+      poWyspie[a].push(para.id);
+      poWyspie[b].push(para.id);
+      return para.id;
+    }
+
+    for (let i = 0; i < islands.length; i++) {
+      const w = islands[i];
+      // najbliższa wyspa w kierunku dodatnim osi — ona i tylko ona jest partnerem
+      let wPrawo = -1;
+      let wDol = -1;
+      for (let j = 0; j < islands.length; j++) {
+        if (i === j) continue;
+        const o = islands[j];
+        if (o.y === w.y && o.x > w.x && (wPrawo < 0 || o.x < islands[wPrawo].x)) wPrawo = j;
+        if (o.x === w.x && o.y > w.y && (wDol < 0 || o.y < islands[wDol].y)) wDol = j;
+      }
+      if (wPrawo >= 0) dodajParen(i, wPrawo, 'h');
+      if (wDol >= 0) dodajParen(i, wDol, 'v');
+    }
+
+    // konflikty: para horyzontalna przecina wertykalną, jeśli ich wnętrza mają wspólny punkt
+    const krzyz = pary.map(function () {
+      return [];
+    });
+    for (let i = 0; i < pary.length; i++) {
+      for (let j = i + 1; j < pary.length; j++) {
+        if (pary[i].dir === pary[j].dir) continue;
+        const H = pary[i].dir === 'h' ? pary[i] : pary[j];
+        const V = pary[i].dir === 'h' ? pary[j] : pary[i];
+        const hx1 = Math.min(islands[H.a].x, islands[H.b].x);
+        const hx2 = Math.max(islands[H.a].x, islands[H.b].x);
+        const hy = islands[H.a].y;
+        const vy1 = Math.min(islands[V.a].y, islands[V.b].y);
+        const vy2 = Math.max(islands[V.a].y, islands[V.b].y);
+        const vx = islands[V.a].x;
+        if (vx > hx1 && vx < hx2 && hy > vy1 && hy < vy2) {
+          krzyz[i].push(j);
+          krzyz[j].push(i);
+        }
+      }
+    }
+
+    // przydatne przy rysowaniu i trafianiach: środki par w jednostkach siatki
+    const srodki = pary.map(function (p) {
+      const A = islands[p.a];
+      const B = islands[p.b];
+      return { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+    });
+
+    return {
+      cols: cols,
+      rows: rows,
+      islands: islands,
+      pary: pary,
+      poWyspie: poWyspie,
+      krzyz: krzyz,
+      srodki: srodki,
+    };
+  }
+
+  /** Pusta tablica mostów: 0 = brak, 1 = pojedynczy, 2 = podwójny. */
+  function pusteStany(plansza) {
+    return new Int8Array(plansza.pary.length);
+  }
+
+  /** Kopia stanów jako zwyczajna tablica (do historii i JSON-a). */
+  function kopiujStany(stany) {
+    return Int8Array.from(stany);
+  }
+
+  /** Ile mostów wychodzi z każdej wyspy. */
+  function mostyWyspy(plansza, stany) {
+    const r = new Int16Array(plansza.islands.length);
+    for (let p = 0; p < plansza.pary.length; p++) {
+      const v = stany[p];
+      if (!v) continue;
+      r[plansza.pary[p].a] += v;
+      r[plansza.pary[p].b] += v;
+    }
+    return r;
+  }
+
+  /** Suma mostów na planszy i suma wymagana. */
+  function sumaMostow(plansza, stany) {
+    let zbudowane = 0;
+    let wymagane = 0;
+    for (let p = 0; p < plansza.pary.length; p++) zbudowane += stany[p];
+    for (const w of plansza.islands) wymagane += w.n;
+    return { zbudowane: zbudowane, wymagane: wymagane };
+  }
+
+  /** Pary mostów, które się krzyżują (lista dwójkowa). */
+  function krzyzujacePary(plansza, stany) {
+    const zle = [];
+    for (let p = 0; p < plansza.pary.length; p++) {
+      if (stany[p] <= 0) continue;
+      for (const q of plansza.krzyz[p]) {
+        if (q > p && stany[q] > 0) zle.push([p, q]);
+      }
+    }
+    return zle;
+  }
+
+  /** Składowe spójności na mostach, które stoją. */
+  function skladowe(plansza, stany) {
+    const k = plansza.islands.length;
+    const przyporzadek = new Int16Array(k).fill(-1);
+    const lista = [];
+    const kolejka = new Int32Array(k);
+    for (let start = 0; start < k; start++) {
+      if (przyporzadek[start] >= 0) continue;
+      const id = lista.length;
+      const skladowa = [];
+      let glowa = 0;
+      let ogon = 0;
+      kolejka[ogon++] = start;
+      przyporzadek[start] = id;
+      while (glowa < ogon) {
+        const w = kolejka[glowa++];
+        skladowa.push(w);
+        for (const p of plansza.poWyspie[w]) {
+          if (stany[p] <= 0) continue;
+          const o = plansza.pary[p].a === w ? plansza.pary[p].b : plansza.pary[p].a;
+          if (przyporzadek[o] >= 0) continue;
+          przyporzadek[o] = id;
+          kolejka[ogon++] = o;
+        }
+      }
+      lista.push(skladowa);
+    }
+    return { liczba: lista.length, skladowe: lista, przyporzadek: przyporzadek };
+  }
+
+  /**
+   * Pełna ocena stanu planszy — jedyny sędzia gry.
+   * Zwycięstwo: każda wyspa ma komplet, żadnego krzyża, jedna sieć.
+   */
+  function ocen(plansza, stany) {
+    const mosty = mostyWyspy(plansza, stany);
+    const nadmiar = [];
+    const pelne = [];
+    const braki = new Int16Array(plansza.islands.length);
+    for (let i = 0; i < plansza.islands.length; i++) {
+      const potrzeba = plansza.islands[i].n - mosty[i];
+      braki[i] = potrzeba;
+      if (potrzeba < 0) nadmiar.push(i);
+      else if (potrzeba === 0) pelne.push(i);
+    }
+    const krzyze = krzyzujacePary(plansza, stany);
+    const spoj = skladowe(plansza, stany);
+    const suma = sumaMostow(plansza, stany);
+    const wygrana =
+      nadmiar.length === 0 &&
+      krzyze.length === 0 &&
+      pelne.length === plansza.islands.length &&
+      (plansza.islands.length < 2 || spoj.liczba === 1);
+    return {
+      mosty: mosty,
+      braki: braki,
+      pelne: pelne,
+      nadmiar: nadmiar,
+      krzyze: krzyze,
+      skladowe: spoj,
+      zbudowane: suma.zbudowane,
+      wymagane: suma.wymagane,
+      wygrana: wygrana,
+    };
+  }
+
+  /** Czy ruch (para → wartość) jest dozwolony zasadami układania. */
+  function czyRuchDozwolony(plansza, stany, para, wartosc) {
+    const P = plansza.pary[para];
+    if (!P) return { ok: false, powod: 'brak takiego połączenia' };
+    if (wartosc < 0 || wartosc > 2) return { ok: false, powod: 'Najwyżej dwa mosty' };
+    if (wartosc === 0) return { ok: true };
+    // krzyż: inny most nie może już stać na skrzyżowaniu
+    for (const q of plansza.krzyz[para]) {
+      if (stany[q] > 0) return { ok: false, powod: 'Mosty nie mogą się krzyżować', wadliwa: q };
+    }
+    // nadmiar: żadna z wysp nie może przyjąć więcej mostów, niż potrzebuje
+    const mosty = mostyWyspy(plansza, stany);
+    for (const id of [P.a, P.b]) {
+      if (mosty[id] >= plansza.islands[id].n) {
+        return {
+          ok: false,
+          powod: 'Wyspa ' + plansza.islands[id].n + ' ma już komplet mostów',
+          wadliwaWyspa: id,
+        };
+      }
+    }
+    return { ok: true };
+  }
+
+  /* ---------------- poziom trudności ---------------- */
+
+  const POZIOMY = {
+    latwy: {
+      id: 'latwy', nazwa: 'Łatwy', minW: 5, maxW: 10, cols: 6, rows: 8,
+      dwojki: 0.22, rundaDwukrotna: 2, minGestosc: 1.0, podpowiedzi: 5, limit: 60000, proby: 600,
+    },
+    sredni: {
+      id: 'sredni', nazwa: 'Średni', minW: 10, maxW: 18, cols: 7, rows: 10,
+      dwojki: 0.3, rundaDwukrotna: 2, minGestosc: 1.03, podpowiedzi: 4, limit: 160000, proby: 500,
+    },
+    trudny: {
+      id: 'trudny', nazwa: 'Trudny', minW: 18, maxW: 30, cols: 9, rows: 12,
+      dwojki: 0.4, rundaDwukrotna: 2, minGestosc: 1.05, podpowiedzi: 3, limit: 320000, proby: 500,
+    },
+    ekspert: {
+      id: 'ekspert', nazwa: 'Ekspert', minW: 30, maxW: 50, cols: 11, rows: 15,
+      dwojki: 0.4, rundaDwukrotna: 3, minGestosc: 1.08, podpowiedzi: 2, limit: 600000, proby: 400,
+    },
+  };
+  const KOLEJNOSC_POZIOMOW = ['latwy', 'sredni', 'trudny', 'ekspert'];
+
+  /** ile wysp wypada na tym poziomie (do opisu w menu) */
+  function opisPoziomu(id) {
+    const p = POZIOMY[id];
+    return p.minW + '–' + p.maxW + ' wysp · ' + p.podpowiedzi + ' podpowiedzi';
+  }
+
+  /** Czas wzorcowy (sekundy) — od niego zależą gwiazdki. */
+  function czasWzorcowy(plansza) {
+    return Math.round(30 + plansza.islands.length * 11);
+  }
+
+  /** Gwiazdki: 3 = bez podpowiedzi i w tempie, 2 = co najwyżej jedna, 1 = ukończone. */
+  function gwiazdki(zakonczenie) {
+    if (!zakonczenie.wygrana) return 0;
+    if (zakonczenie.podpowiedzi > 1) return 1;
+    if (zakonczenie.podpowiedzi === 1) return 2;
+    if (zakonczenie.czas > zakonczenie.par) return 2;
+    return 3;
+  }
+
+  /* ---------------- solver: propagacja ograniczeń + backtracking ---------------- */
+
+  /**
+   * Solver Hashi.
+   *
+   * Zmienne: liczba mostów każdej pary (0, 1, 2). Wartość -1 = jeszcze nieustalona.
+   * Start: ewentualne zakotwiczenia gracza (jego aktualne mosty).
+   *
+   * Propagacja liczy w kółko, aż przestanie:
+   *   • wyspa pełna  → wszystkie jej wolne pary idą w zero,
+   *   • wyspa potrzebuje dokładnie tyle, ile dają maxima → wszystkie wolne pary dostają maxima,
+   *   • most stoi    → wszystkie pary, które by go przecięły, idą w zero,
+   *   • wyspa nie ma skąd wziąć brakujących mostów → sprzeczność,
+   *   • składowe nie dają się już połączyć → sprzeczność.
+   *
+   * Następnie DFS po jednej parze naraz, z kopiowaniem stanu w gałęziach.
+   * Budżet węzłów jest licznikowy, nie czasowy — dzięki temu wynik jest ten sam
+   * na telefonie i w teście, a asynchroniczny napęd w przeglądarce tylko
+   * podziela tę samą pracę na kawałki.
+   *
+   * Iterator (generator) zwraca `{ status, rozwiazania, wezly }`, gdzie status to
+   * 'ok' (znaleziono tyle, ile trzeba), 'wyczerpany' (przeszukane do końca:
+   * solutions.length < maxRozwiazan, czyli rozwiązane jest jednoznacznie albo
+   * wcale) oraz 'sprzecznosc' (sam start jest niemożliwy).
+   */
+  function solverIterator(plansza, start, opcje) {
+    const m = plansza.pary.length;
+    const k = plansza.islands.length;
+    const opc = opcje || {};
+    const maxRozwiazan = opc.maxRozwiazan || 1;
+    const limit = opc.limit || 200000;
+    const coIleWeklow = opc.coIleWeklow || 96;
+
+    const pary = plansza.pary;
+    const poWyspie = plansza.poWyspie;
+    const krzyz = plansza.krzyz;
+    const potrzeby = new Int16Array(k);
+    for (let i = 0; i < k; i++) potrzeby[i] = plansza.islands[i].n;
+
+    function kopiuj(w) {
+      return Int8Array.from(w);
+    }
+
+    /** Ile mostów wyspa już ma na parach o ustalonej wartości. */
+    function znaneDla(w, i) {
+      let suma = 0;
+      for (const p of poWyspie[i]) {
+        const v = w[p];
+        if (v > 0) suma += v;
+      }
+      return suma;
+    }
+
+    /** Jedno pełne koło propagacji. Zwraca false, gdy stan już się nie obroni. */
+    function propaguj(w) {
+      let petle = 0;
+      for (;;) {
+        if (++petle > 400) return false;
+        let zmieniona = false;
+
+        // (1) i (2) wyspa po wyspie, zawsze na ŚWIEŻYCH liczbach: ta sama pętla
+        // zapisuje mosty po drodze, a rozrachunek oparty na starym stanie
+        // doniósłby o sprzeczności tam, gdzie jej nie ma
+        for (let i = 0; i < k; i++) {
+          const znane = znaneDla(w, i);
+          if (znane > potrzeby[i]) return false;
+          const brak = potrzeby[i] - znane;
+          if (brak === 0) {
+            for (const p of poWyspie[i]) {
+              if (w[p] === -1) {
+                w[p] = 0;
+                zmieniona = true;
+              }
+            }
+            continue;
+          }
+          let sufitSuma = 0;
+          const wolne = [];
+          for (const p of poWyspie[i]) {
+            if (w[p] !== -1) continue;
+            const para = pary[p];
+            const inny = para.a === i ? para.b : para.a;
+            // sufit wolnego mostu: dwa oraz braki obu wysp na jego końcach
+            const cap = Math.min(2, brak, potrzeby[inny] - znaneDla(w, inny));
+            sufitSuma += cap;
+            wolne.push({ para: p, cap: cap });
+          }
+          if (sufitSuma < brak) return false;
+          if (sufitSuma === brak) {
+            // cała suma musi iść na maksima — każdy z tych mostów jest przesądzony
+            for (const wpis of wolne) {
+              if (w[wpis.para] === -1) {
+                // sufit bywa zerowy (sąsiad ma komplet) — taki most znika, to nie sprzeczność
+                w[wpis.para] = wpis.cap;
+                zmieniona = true;
+              }
+            }
+          }
+        }
+
+        // (3) krzyże: stojący most kasuje pary, które by go przecięły
+        for (let p = 0; p < m; p++) {
+          if (w[p] > 0) {
+            for (const q of krzyz[p]) {
+              if (w[q] !== 0) {
+                w[q] = 0;
+                zmieniona = true;
+              }
+            }
+          }
+        }
+
+        // (4) składowe: to, co stoi, musi dać się domknąć w jedną sieć
+        if (k > 1) {
+          const grupa = new Int16Array(k).fill(-1);
+          let liczbaGrup = 0;
+          const kolejka = new Int32Array(k);
+          for (let start = 0; start < k; start++) {
+            if (grupa[start] >= 0) continue;
+            let glowa = 0;
+            let ogon = 0;
+            kolejka[ogon++] = start;
+            grupa[start] = liczbaGrup;
+            while (glowa < ogon) {
+              const wyspa = kolejka[glowa++];
+              for (const p of poWyspie[wyspa]) {
+                const v = w[p];
+                if (v === 0) continue; // most zburzony — tędy nikt nie przejdzie
+                const o = pary[p].a === wyspa ? pary[p].b : pary[p].a;
+                if (grupa[o] >= 0) continue;
+                grupa[o] = liczbaGrup;
+                kolejka[ogon++] = o;
+              }
+            }
+            liczbaGrup++;
+          }
+          if (liczbaGrup > 1) return false;
+        }
+
+        if (!zmieniona) return true;
+      }
+    }
+
+    /** Wybór następnej pary do rozgałęzienia + kolejność wartości. */
+    function decyzja(w) {
+      let najlepsza = -1;
+      let najlepszyWynik = Infinity;
+      for (let p = 0; p < m; p++) {
+        if (w[p] !== -1) continue;
+        const para = pary[p];
+        let wolneA = 0;
+        let wolneB = 0;
+        for (const q of poWyspie[para.a]) if (w[q] === -1) wolneA++;
+        for (const q of poWyspie[para.b]) if (w[q] === -1) wolneB++;
+        const wynik = Math.min(wolneA, wolneB) * 8 + Math.max(wolneA, wolneB);
+        if (wynik < najlepszyWynik) {
+          najlepszyWynik = wynik;
+          najlepsza = p;
+        }
+      }
+      if (najlepsza < 0) return null;
+      const para = pary[najlepsza];
+      // sufit wartości z aktualnych braków (po propagacji są już ciasne)
+      let goraA = 0;
+      let goraB = 0;
+      for (const q of poWyspie[para.a]) if (w[q] > 0) goraA += w[q];
+      for (const q of poWyspie[para.b]) if (w[q] > 0) goraB += w[q];
+      const sufitA = Math.max(0, Math.min(2, potrzeby[para.a] - goraA));
+      const sufitB = Math.max(0, Math.min(2, potrzeby[para.b] - goraB));
+      const sufit = Math.min(sufitA, sufitB);
+      const wartosci = [];
+      for (let v = sufit; v >= 0; v--) wartosci.push(v);
+      return { para: najlepsza, wartosci: wartosci };
+    }
+
+    function* szukaj() {
+      const rozwiazania = [];
+      let wezly = 0;
+      const korzen = start ? Int8Array.from(start) : new Int8Array(m).fill(-1);
+      if (!propaguj(korzen)) {
+        return { status: 'sprzecznosc', rozwiazania: rozwiazania, wezly: wezly };
+      }
+      const szkic = [];
+      for (let p = 0; p < m; p++) if (korzen[p] === -1) szkic.push(p);
+
+      const ramka = { w: korzen, decyzja: null, kolejny: 0 };
+      const stos = [ramka];
+      while (stos.length > 0) {
+        const r = stos[stos.length - 1];
+        if (r.decyzja === null) {
+          if (++wezly > limit) {
+            return { status: 'limit', rozwiazania: rozwiazania, wezly: wezly };
+          }
+          if (wezly % coIleWeklow === 0) yield;
+          const d = decyzja(r.w);
+          if (d === null) {
+            rozwiazania.push(kopiuj(r.w));
+            stos.pop();
+            if (rozwiazania.length >= maxRozwiazan) {
+              return { status: 'ok', rozwiazania: rozwiazania, wezly: wezly };
+            }
+            continue;
+          }
+          r.decyzja = d;
+          r.kolejny = 0;
+        }
+        if (r.kolejny >= r.decyzja.wartosci.length) {
+          stos.pop();
+          continue;
+        }
+        const wartosc = r.decyzja.wartosci[r.kolejny++];
+        const nastepne = kopiuj(r.w);
+        nastepne[r.decyzja.para] = wartosc;
+        if (propaguj(nastepne)) {
+          stos.push({ w: nastepne, decyzja: null, kolejny: 0 });
+        }
+      }
+      return {
+        status: rozwiazania.length > 0 ? 'ok' : 'wyczerpany',
+        rozwiazania: rozwiazania,
+        wezly: wezly,
+      };
+    }
+
+    return szukaj();
+  }
+
+  /** Wersja synchroniczna (dla testów i dla krótkich obliczeń). */
+  function solver(plansza, start, opcje) {
+    const it = solverIterator(plansza, start, opcje);
+    let krok = it.next();
+    while (!krok.done) krok = it.next();
+    return krok.value;
+  }
+
+  /** Jedno rozwiązanie (lub null / 'limit'). */
+  function znajdzRozwiazanie(plansza, start, opcje) {
+    const wynik = solver(plansza, start, opcje);
+    if (wynik.rozwiazania.length > 0) return wynik.rozwiazania[0];
+    if (wynik.status === 'limit') return null;
+    return null;
+  }
+
+  /** Ile jest rozwiązań: 0, 1, 2 (=„co najmniej dwa") albo 'limit'. */
+  function liczbaRozwiazan(plansza, start, opcje) {
+    const wynik = solver(plansza, start, Object.assign({ maxRozwiazan: 2 }, opcje || {}));
+    if (wynik.status === 'limit' && wynik.rozwiazania.length < 2) return 'limit';
+    return wynik.rozwiazania.length;
+  }
+
+  /* ---------------- generator zagadek ---------------- */
+
+  /**
+   * Generator działa zawsze w tę samą stronę: NAJPIERW powstaje poprawne
+   * rozstawienie mostów, dopiero z niego czytamy liczby na wyspach. Dzięki temu
+   * zagadka z definicji ma rozwiązanie, a solver tylko sprawdza, czy ma jedno.
+   *
+   * Kolejno:
+   *   1. wyspy rosną z siebie — każda nowa leży w linii już zajętej, więc graf
+   *      widzialności jest spójny z konstrukcji (bez tego kroku większość
+   *      losowych układów odpadłaby jako wyspy, których nie ma czym połączyć);
+   *   2. losowe drzewo rozpinające na parach-widzialności daje sieć bez cykli,
+   *      z sprawdzeniem krzyży przy każdym dodanym moście;
+   *   3. runda „dokładek" dokłada drugie mosty tam, gdzie nie ma krzyża —
+   *         gęstsza sieć oznacza więcej ograniczeń, a więc większą szansę na
+   *      jedno rozwiązanie;
+   *   4. liczby wysp = zliczone mosty;
+   *   5. solver liczy rozwiązania: dwa znalezione = zagadka odrzucona,
+   *      jedno = przyjęta, budżet węzłów wyczerpany = przyjęta z zastrzeżeniem.
+   */
+  function umiescWyspy(poziom, rng) {
+    const cel = losowa(rng, poziom.minW, poziom.maxW);
+    const zajete = new Set();
+    const pozycje = [];
+
+    function poloż(x, y) {
+      const klucz = x + ',' + y;
+      if (zajete.has(klucz)) return false;
+      zajete.add(klucz);
+      pozycje.push({ x: x, y: y });
+      return true;
+    }
+
+    poloż(losowa(rng, 0, poziom.cols - 1), losowa(rng, 0, poziom.rows - 1));
+
+    const KIERUNKI = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    let bezradnych = 0;
+    while (pozycje.length < cel && bezradnych < 120) {
+      // 12% wysp spada gdzie popadnie — rozsadza to zbitą plamę
+      if (rng() < 0.12) {
+        poloż(losowa(rng, 0, poziom.cols - 1), losowa(rng, 0, poziom.rows - 1));
+        bezradnych++;
+        continue;
+      }
+      const baza = pozycje[losowa(rng, 0, pozycje.length - 1)];
+      const kier = KIERUNKI[losowa(rng, 0, 3)];
+      const krok = losowa(rng, 1, 3);
+      const x = baza.x + kier[0] * krok;
+      const y = baza.y + kier[1] * krok;
+      if (x < 0 || y < 0 || x >= poziom.cols || y >= poziom.rows) {
+        bezradnych++;
+        continue;
+      }
+      if (poloż(x, y)) bezradnych = 0;
+      else bezradnych++;
+    }
+    if (pozycje.length < Math.max(3, poziom.minW)) return null;
+    return pozycje;
+  }
+
+  /** Czy dodanie mostu na parze kłóci się z już stojącymi na skrzyżowaniu. */
+  function wKolizji(plansza, stany, para) {
+    for (const q of plansza.krzyz[para]) {
+      if (stany[q] > 0) return true;
+    }
+    return false;
+  }
+
+  /** Losowa sieć mostów: drzewo rozpinające + dokładki. */
+  function losowaSiec(plansza, rng, poziom) {
+    const k = plansza.islands.length;
+    const stany = new Int8Array(plansza.pary.length);
+    if (k < 2) return stany;
+
+    // 1) drzewo rozpinające (prim z losową kolejką kandydatów)
+    const wSiecie = new Uint8Array(k);
+    wSiecie[0] = 1;
+    let licznik = 1;
+    while (licznik < k) {
+      const kandydaci = [];
+      for (const P of plansza.pary) {
+        if (wSiecie[P.a] !== wSiecie[P.b]) kandydaci.push(P.id);
+      }
+      tasuj(rng, kandydaci);
+      let dodano = false;
+      for (const id of kandydaci) {
+        if (wKolizji(plansza, stany, id)) continue;
+        stany[id] = 1;
+        wSiecie[plansza.pary[id].a] = 1;
+        wSiecie[plansza.pary[id].b] = 1;
+        licznik++;
+        dodano = true;
+        break;
+      }
+      if (!dodano) return null; // układ nie do połączenia bez krzyża — rzut ponawiony
+    }
+
+    // 2) dokładki: drugie mosty tam, gdzie zasady na to pozwalają
+    for (let runda = 0; runda < poziom.rundaDwukrotna; runda++) {
+      const kolejka = [];
+      for (let p = 0; p < plansza.pary.length; p++) kolejka.push(p);
+      tasuj(rng, kolejka);
+      for (const id of kolejka) {
+        if (stany[id] >= 2) continue;
+        if (wKolizji(plansza, stany, id)) continue;
+        if (rng() < poziom.dwojki + runda * 0.12) stany[id] += 1;
+      }
+    }
+    return stany;
+  }
+
+  /**
+   * Jeden wykładany kandydat: plansza z liczbami + jej rozwiązanie.
+   *
+   * Siatka jest przycinana do zajmowanego obszaru: plansza ma tyle wierszy i
+   * kolumn, ile wynosi rozstęp między skrajnymi wyspami, a nie tyle, ile
+   * wylosował generator. Bez tego połowa ekranu telefonu pokazywałaby puste
+   * kratki, a wyspy byłyby dvakrotnie mniejsze, niż mogą być.
+   */
+  function generujKandydata(poziom, rng) {
+    const pozycje = umiescWyspy(poziom, rng);
+    if (!pozycje) return null;
+    let minx = Infinity;
+    let miny = Infinity;
+    let maxx = -Infinity;
+    let maxy = -Infinity;
+    for (const p of pozycje) {
+      if (p.x < minx) minx = p.x;
+      if (p.y < miny) miny = p.y;
+      if (p.x > maxx) maxx = p.x;
+      if (p.y > maxy) maxy = p.y;
+    }
+    const cols = maxx - minx + 1;
+    const rows = maxy - miny + 1;
+    // proporcje ekranu telefonu: bardzo wąska albo bardzo płytka plansza
+    // i tak skończyłaby się mikroskopijnymi wyspami
+    const proporcja = cols / rows;
+    if (proporcja > 1.9 || proporcja < 0.32) return null;
+    const plansza = zbudujPlansze(
+      cols,
+      rows,
+      pozycje.map(function (p) {
+        return { x: p.x - minx, y: p.y - miny, n: 0 };
+      }),
+    );
+    const sieci = losowaSiec(plansza, rng, poziom);
+    if (!sieci) return null;
+
+    let mosty = 0;
+    let dwojki = 0;
+    for (let p = 0; p < plansza.pary.length; p++) {
+      mosty += sieci[p];
+      if (sieci[p] === 2) dwojki++;
+    }
+    // za rzadka sieć = zagadka bez dyscypliny: na drzewie mostów jest k-1,
+    // więc poziom żąda co najmniej swojej gęstości i kilku podwójnych przęseł
+    if (mosty < Math.round(plansza.islands.length * poziom.minGestosc)) return null;
+    if (poziom.minW >= 18 && dwojki < Math.max(2, Math.round(plansza.islands.length * 0.06))) return null;
+
+    const mostyWysp = mostyWyspy(plansza, sieci);
+    for (let i = 0; i < plansza.islands.length; i++) {
+      if (mostyWysp[i] < 1) return null;
+      plansza.islands[i].n = mostyWysp[i];
+    }
+    if (krzyzujacePary(plansza, sieci).length > 0) return null;
+    if (skladowe(plansza, sieci).liczba !== 1) return null;
+    return { plansza: plansza, rozwiazanie: sieci };
+  }
+
+  function teSameStany(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  /**
+   * Generator jako iterator: kawałek pracy, `yield`, kawałek dalej.
+   * Napęd `wykonajAsync` w przeglądarce dzieli to na plasterki po kilkanaście
+   * milisekund, więc ekran „liczę mosty" nigdy nie wisi zamarznięty.
+   */
+  function* generatorIterator(poziomId, ziarno, opcje) {
+    const poziom = POZIOMY[poziomId] || POZIOMY.latwy;
+    const opc = opcje || {};
+    const limit = opc.limit || poziom.limit;
+    const proby = opc.proby || poziom.proby;
+    const rng = mulberry32(hashujTekst(String(ziarno)));
+    let zapas = null;
+
+    for (let proba = 1; proba <= proby; proba++) {
+      const kandydat = generujKandydata(poziom, rng);
+      if (kandydat) {
+        const it = solverIterator(kandydat.plansza, null, { maxRozwiazan: 2, limit: limit });
+        let krok = it.next();
+        while (!krok.done) {
+          yield;
+          krok = it.next();
+        }
+        const wynik = krok.value;
+        if (wynik.rozwiazania.length === 1) {
+          // zdrowy rozsądek: jedyne rozwiązanie musi być tym, które ułożyliśmy
+          if (teSameStany(wynik.rozwiazania[0], kandydat.rozwiazanie)) {
+            return {
+              plansza: kandydat.plansza,
+              rozwiazanie: kandydat.rozwiazanie,
+              unikalna: true,
+              proby: proba,
+              wezly: wynik.wezly,
+            };
+          }
+          continue;
+        }
+        if (wynik.rozwiazania.length >= 2) continue; // wiele rozwiązań — wyrzucamy
+        if (!zapas && wynik.status === 'limit') zapas = { plansza: kandydat.plansza, rozwiazanie: kandydat.rozwiazanie, proby: proba };
+      }
+      yield;
+    }
+    if (zapas) {
+      return {
+        plansza: zapas.plansza,
+        rozwiazanie: zapas.rozwiazanie,
+        unikalna: false,
+        proby: zapas.proby,
+        wezly: 0,
+      };
+    }
+    return null;
+  }
+
+  /** Wersja synchroniczna — dla testów. */
+  function generuj(poziomId, ziarno, opcje) {
+    const it = generatorIterator(poziomId, ziarno, opcje);
+    let krok = it.next();
+    while (!krok.done) krok = it.next();
+    return krok.value;
+  }
+
+  /** Rozwiązanie istniejącej planszy (podpowiedzi, „pokaż rozwiązanie"). */
+  function rozwiazPlansze(plansza, start, opcje) {
+    return znajdzRozwiazanie(plansza, start, opcje);
+  }
+
+  /* ---------------- podpowiedzi ---------------- */
+
+  /**
+   * Mosty gracza jako zakotwiczenia solvera: to, co stoi, musi zostać,
+   * puste pary zostają wolne (gracz jeszcze nic na nich nie zdecydował).
+   */
+  function kotwice(stany) {
+    const w = new Int8Array(stany.length).fill(-1);
+    for (let p = 0; p < stany.length; p++) if (stany[p] > 0) w[p] = stany[p];
+    return w;
+  }
+
+  /**
+   * Jedna mądra podpowiedź: solver liczy rozwiązanie zgodne z tym, co gracz
+   * już postawił, a my wskazujemy jeden krok w jego stronę.
+   *
+   * { typ: 'blad' | 'dzadka' | 'namysl' | 'gotowe' | 'most' | 'spojnosc',
+   *   para?, wyspa?, ilosc?, brakuje?, wiadomosc }
+   */
+  function podpowiedzZRozwiazania(plansza, stany, cel, statusSolvera) {
+    const oc = ocen(plansza, stany);
+    if (oc.krzyze.length > 0) {
+      const para = oc.krzyze[0][0];
+      return {
+        typ: 'blad',
+        para: para,
+        para2: oc.krzyze[0][1],
+        wyspa: plansza.pary[para].a,
+        wiadomosc: 'Te dwa mosty przecinają się w połowie drogi — jeden musi zniknąć.',
+      };
+    }
+    if (oc.nadmiar.length > 0) {
+      const w = oc.nadmiar[0];
+      return {
+        typ: 'blad',
+        wyspa: w,
+        brakuje: oc.braki[w],
+        wiadomosc:
+          'Wyspa ' + plansza.islands[w].n + ' ma ' + oc.mosty[w] + ' mosty — o ' + (-oc.braki[w]) + ' za dużo.',
+      };
+    }
+    if (oc.wygrana) {
+      return { typ: 'gotowe', wiadomosc: 'Wszystkie wyspy zgadzają się i trzymają razem.' };
+    }
+    if (!cel) {
+      if (statusSolvera === 'limit') {
+        return { typ: 'namysl', wiadomosc: 'Sieć jest tak duża, że nie zdążyłem jej całej przejrzeć — rusz jeden most i zapytaj ponownie.' };
+      }
+      return {
+        typ: 'dzadka',
+        wiadomosc: 'Nic z tego już nie wyniknie: te mosty odcinają komuś drogę. Cofnij ruch.',
+      };
+    }
+
+    // (a) pewny most: wyspa, której braki równają się sumie maksimów — te mosty wynikają wprost
+    for (let i = 0; i < plansza.islands.length; i++) {
+      const brak = oc.braki[i];
+      if (brak <= 0) continue;
+      let sufitSuma = 0;
+      for (const p of plansza.poWyspie[i]) {
+        const inny = plansza.pary[p].a === i ? plansza.pary[p].b : plansza.pary[p].a;
+        sufitSuma += Math.min(2 - stany[p], Math.max(0, oc.braki[inny]));
+      }
+      if (sufitSuma === brak) {
+        for (const p of plansza.poWyspie[i]) {
+          if (cel[p] <= stany[p]) continue;
+          return {
+            typ: 'most',
+            para: p,
+            wyspa: i,
+            ilosc: cel[p],
+            brakuje: brak,
+            wiadomosc:
+              'Wyspa ' + plansza.islands[i].n + ' potrzebuje jeszcze ' + brak +
+              ' — ta droga jest jedyna możliwa.',
+          };
+        }
+      }
+    }
+
+    // (b) cokolwiek z rozwiązania, czego jeszcze nie ma
+    let brakujacy = -1;
+    for (let p = 0; p < plansza.pary.length; p++) {
+      if (cel[p] > stany[p]) {
+        if (brakujacy < 0 || cel[p] - stany[p] > cel[brakujacy] - stany[brakujacy]) brakujacy = p;
+      }
+    }
+    if (brakujacy >= 0) {
+      const para = plansza.pary[brakujacy];
+      const celWyspa = oc.braki[para.a] >= oc.braki[para.b] ? para.a : para.b;
+      return {
+        typ: 'most',
+        para: brakujacy,
+        wyspa: celWyspa,
+        ilosc: cel[brakujacy],
+        brakuje: Math.max(0, oc.braki[celWyspa]),
+        wiadomosc:
+          (stany[brakujacy] === 0 ? 'Dobuduj most' : 'Dokład drugi most') +
+          ' — wyspa ' + plansza.islands[celWyspa].n + ' czeka jeszcze na '
+          + Math.max(1, oc.braki[celWyspa]) + '.',
+      };
+    }
+
+    // (c) liczby się zgadzają, sieć jeszcze nie
+    const spoj = oc.skladowe;
+    if (spoj.liczba > 1) {
+      for (let p = 0; p < plansza.pary.length; p++) {
+        if (cel[p] <= 0) continue;
+        if (spoj.przyporzadek[plansza.pary[p].a] !== spoj.przyporzadek[plansza.pary[p].b]) {
+          return {
+            typ: 'spojnosc',
+            para: p,
+            wyspa: plansza.pary[p].a,
+            wyspa2: plansza.pary[p].b,
+            ilosc: cel[p],
+            wiadomosc:
+              'Sieci są ' + spoj.liczba + '. Te dwie wyspy muszą się spotkać mostem, inaczej całość nie powstanie.',
+          };
+        }
+      }
+      return {
+        typ: 'spojnosc',
+        wyspa: spoj.skladowe[0][0],
+        wiadomosc: 'Sieci są ' + spoj.liczba + ' — przebuduj mosty tak, by wszystko trzymało się razem.',
+      };
+    }
+
+    return { typ: 'gotowe', wiadomosc: 'Plansza wygląda na ukończoną — sprawdź ją przyciskiem SPRAWDŹ.' };
+  }
+
+  /** Podpowiedź z własnym przebiegiem solvera (aplikacja liczy go plasterkami). */
+  function podpowiedz(plansza, stany, opcje) {
+    const oc = ocen(plansza, stany);
+    if (oc.krzyze.length > 0 || oc.nadmiar.length > 0 || oc.wygrana) {
+      return podpowiedzZRozwiazania(plansza, stany, null, 'pominiety');
+    }
+    const wynik = solver(plansza, kotwice(stany), Object.assign({ maxRozwiazan: 1 }, opcje || {}));
+    return podpowiedzZRozwiazania(
+      plansza,
+      stany,
+      wynik.rozwiazania.length > 0 ? wynik.rozwiazania[0] : null,
+      wynik.status,
+    );
+  }
+
+  /* ---------------- zapis planszy ---------------- */
+
+  function serializujPlansze(plansza) {
+    return {
+      cols: plansza.cols,
+      rows: plansza.rows,
+      wyspy: plansza.islands.map(function (w) {
+        return [w.x, w.y, w.n];
+      }),
+    };
+  }
+
+  function odczytajPlansze(dane) {
+    if (!dane || !Array.isArray(dane.wyspy)) return null;
+    return zbudujPlansze(
+      dane.cols | 0,
+      dane.rows | 0,
+      dane.wyspy.map(function (w) {
+        return { x: w[0] | 0, y: w[1] | 0, n: w[2] | 0 };
+      }),
+    );
+  }
+
+  /* ---------------- kalendarz i codzienna zagadka ---------------- */
+
+  /** 'YYYY-MM-DD' dla lokalnej daty — ten sam dla wszystkich graczy tego dnia. */
+  function kluczDnia(data) {
+    const d = data ? new Date(data) : new Date();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const dz = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + dz;
+  }
+
+  /** Numer dnia od epoki — pokazuje się w HUDzie jako numer zagadki. */
+  function numerDnia(data) {
+    const d = data ? new Date(data) : new Date();
+    return Math.floor(
+      Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000,
+    );
+  }
+
+  /** Niedziela zawsze należy do eksperta; reszta tygodnia rozkłada się łagodniej. */
+  const CYKL_DZIENNY = ['ekspert', 'latwy', 'sredni', 'sredni', 'trudny', 'sredni', 'trudny'];
+
+  function poziomDzienny(data) {
+    const d = data ? new Date(data) : new Date();
+    return CYKL_DZIENNY[d.getDay()];
+  }
+
+  function ziarnoDzienne(data) {
+    return 'hashi-dzien-' + kluczDnia(data);
+  }
+
+  /** Sekundy → 'm:ss'. */
+  function formatCzas(sekund) {
+    const s = Math.max(0, Math.round(sekund));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  return {
+    // rng
+    hashujTekst: hashujTekst,
+    mulberry32: mulberry32,
+    losowa: losowa,
+    tasuj: tasuj,
+    // plansza i zasady
+    zbudujPlansze: zbudujPlansze,
+    pusteStany: pusteStany,
+    kopiujStany: kopiujStany,
+    mostyWyspy: mostyWyspy,
+    sumaMostow: sumaMostow,
+    krzyzujacePary: krzyzujacePary,
+    skladowe: skladowe,
+    ocen: ocen,
+    czyRuchDozwolony: czyRuchDozwolony,
+    // poziomy
+    POZIOMY: POZIOMY,
+    KOLEJNOSC_POZIOMOW: KOLEJNOSC_POZIOMOW,
+    opisPoziomu: opisPoziomu,
+    czasWzorcowy: czasWzorcowy,
+    gwiazdki: gwiazdki,
+    // solver
+    solver: solver,
+    solverIterator: solverIterator,
+    znajdzRozwiazanie: znajdzRozwiazanie,
+    liczbaRozwiazan: liczbaRozwiazan,
+    rozwiazPlansze: rozwiazPlansze,
+    // generator
+    umiescWyspy: umiescWyspy,
+    losowaSiec: losowaSiec,
+    generujKandydata: generujKandydata,
+    generatorIterator: generatorIterator,
+    generuj: generuj,
+    teSameStany: teSameStany,
+    // podpowiedzi
+    podpowiedz: podpowiedz,
+    podpowiedzZRozwiazania: podpowiedzZRozwiazania,
+    kotwice: kotwice,
+    // zapis
+    serializujPlansze: serializujPlansze,
+    odczytajPlansze: odczytajPlansze,
+    // kalendarz
+    kluczDnia: kluczDnia,
+    numerDnia: numerDnia,
+    poziomDzienny: poziomDzienny,
+    ziarnoDzienne: ziarnoDzienne,
+    formatCzas: formatCzas,
+  };
+})();
+/* ===LOGIKA_KONIEC=== */
+
+/* ===========================================================================
+   CZĘŚĆ 2 — DŹWIĘK, DANE, RYSOWANIE
+   =========================================================================== */
+
+/* ---------------- dźwięk z oscylatorów, bez plików ---------------- */
+
+const Dzwiek = {
+  kontekst: null,
+  dostepny: typeof window === 'object' && !!(window.AudioContext || window.webkitAudioContext),
+
+  startuj() {
+    if (!Ustawienia.dzwiek || !this.dostepny) return;
+    if (!this.kontekst) {
+      const Klasa = window.AudioContext || window.webkitAudioContext;
+      try {
+        this.kontekst = new Klasa();
+      } catch (e) {
+        this.dostepny = false;
+        return;
+      }
+    }
+    if (this.kontekst.state === 'suspended') this.kontekst.resume();
+  },
+
+  ton(czestotliwosc, czas, typ, glosnosc, opoznienie, doCzestotliwosci) {
+    if (!Ustawienia.dzwiek || !this.dostepny) return;
+    this.startuj();
+    if (!this.kontekst) return;
+    const t0 = this.kontekst.currentTime + (opoznienie || 0);
+    const osc = this.kontekst.createOscillator();
+    const gain = this.kontekst.createGain();
+    osc.type = typ || 'triangle';
+    osc.frequency.setValueAtTime(czestotliwosc, t0);
+    if (doCzestotliwosci) osc.frequency.exponentialRampToValueAtTime(doCzestotliwosci, t0 + czas);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(glosnosc || 0.12, t0 + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + czas);
+    osc.connect(gain).connect(this.kontekst.destination);
+    osc.start(t0);
+    osc.stop(t0 + czas + 0.02);
+  },
+
+  buduj() {
+    this.ton(392, 0.09, 'triangle', 0.13);
+    this.ton(588, 0.07, 'sine', 0.05, 0.02);
+  },
+  dwaMosty() {
+    this.ton(494, 0.1, 'triangle', 0.14);
+    this.ton(740, 0.09, 'sine', 0.06, 0.03);
+  },
+  zbij() {
+    this.ton(240, 0.09, 'sine', 0.1, 0, 150);
+  },
+  wyspa() {
+    this.ton(660, 0.12, 'sine', 0.1);
+    this.ton(880, 0.14, 'sine', 0.08, 0.07);
+  },
+  blad() {
+    this.ton(150, 0.16, 'sawtooth', 0.09, 0, 96);
+  },
+  cofnij() {
+    this.ton(300, 0.07, 'square', 0.05);
+  },
+  ponow() {
+    this.ton(420, 0.07, 'square', 0.05);
+  },
+  triumf() {
+    const nuty = [523, 659, 784, 1047, 1319];
+    for (let i = 0; i < nuty.length; i++) this.ton(nuty[i], 0.3, 'triangle', 0.13, i * 0.11);
+    this.ton(261, 0.8, 'sine', 0.09, 0.05);
+  },
+  pukniecie() {
+    this.ton(700, 0.04, 'square', 0.05);
+  },
+};
+
+const PODRUCH = typeof navigator === 'object' && typeof navigator.vibrate === 'function';
+
+function wibruj(wzorzec) {
+  if (!Ustawienia.wibracje || !PODRUCH) return;
+  try {
+    navigator.vibrate(wzorzec);
+  } catch (e) {
+    /* telefon bez wibracji — nic się nie dzieje i gra dalej działa */
+  }
+}
+
+/* ---------------- dane w localStorage ---------------- */
+
+const KLUCZ_SPISU = 'hashi.spis.v1';
+
+function pustySpis() {
+  const statystyki = {};
+  const licznik = {};
+  for (const id of LOGIKA.KOLEJNOSC_POZIOMOW) {
+    statystyki[id] = { rozwiazane: 0, najlepszyCzas: null, najlepszeRuchy: null, gwiazdki: 0 };
+    licznik[id] = 0;
+  }
+  return {
+    wersja: 1,
+    ustawienia: { dzwiek: true, wibracje: true, liczby: true },
+    statystyki: statystyki,
+    licznik: licznik,
+    suma: { rozwiazane: 0, gwiazdki: 0, podpowiedzi: 0 },
+    seria: { ostatniDzien: null, dni: 0, najdlsza: 0 },
+    dzienne: {},
+    zapis: null,
+  };
+}
+
+function wczytajSpis() {
+  let dane = null;
+  try {
+    const sirowe = window.localStorage.getItem(KLUCZ_SPISU);
+    if (sirowe) dane = JSON.parse(sirowe);
+  } catch (e) {
+    dane = null;
+  }
+  const baza = pustySpis();
+  if (!dane || typeof dane !== 'object') return baza;
+  const wynik = baza;
+  wynik.ustawienia = Object.assign(baza.ustawienia, dane.ustawienia || {});
+  wynik.suma = Object.assign(baza.suma, dane.suma || {});
+  wynik.seria = Object.assign(baza.seria, dane.seria || {});
+  for (const id of LOGIKA.KOLEJNOSC_POZIOMOW) {
+    wynik.statystyki[id] = Object.assign(baza.statystyki[id], (dane.statystyki || {})[id] || {});
+    wynik.licznik[id] = (dane.licznik || {})[id] | 0;
+  }
+  wynik.zapis = dane.zapis && typeof dane.zapis === 'object' ? dane.zapis : null;
+  wynik.dzienne = dane.dzienne && typeof dane.dzienne === 'object' ? dane.dzienne : {};
+  return wynik;
+}
+
+function zapiszSpis() {
+  try {
+    window.localStorage.setItem(KLUCZ_SPISU, JSON.stringify(Spis));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+const Spis = wczytajSpis();
+const Ustawienia = Spis.ustawienia;
+
+/** Poziomy odblokowane: każdy wyższy wymaga jednej rozwiązanej zagadki z niższego. */
+function czyOdblokowany(id) {
+  const kolejnosc = LOGIKA.KOLEJNOSC_POZIOMOW;
+  const i = kolejnosc.indexOf(id);
+  if (i <= 0) return true;
+  return Spis.statystyki[kolejnosc[i - 1]].rozwiazane >= 1;
+}
+
+/** Czego brakuje do odblokowania — tekst przy zaryglowanym guziku. */
+function warunekOdblokowania(id) {
+  const kolejnosc = LOGIKA.KOLEJNOSC_POZIOMOW;
+  const i = kolejnosc.indexOf(id);
+  if (i <= 0) return '';
+  return 'wymaga 1 zagadki: ' + LOGIKA.POZIOMY[kolejnosc[i - 1]].nazwa;
+}
+
+/* ---------------- rysowanie ---------------- */
+
+const platno = document.getElementById('grafika');
+const kontekst = platno.getContext('2d', { alpha: false });
+
+const KOLORY = {
+  tloGora: '#0b1f2e',
+  tloDol: '#06131d',
+  siatka: 'rgba(120,180,220,0.06)',
+  nabrzeze: 'rgba(150,200,235,0.10)',
+  wyspaSzara: '#4b6070',
+  wyspaSzaraKrawedz: '#7d97a9',
+  wyspaDobra: '#1c7a4d',
+  wyspaDobraKrawedz: '#4fd28a',
+  wyspaZla: '#8d2b33',
+  wyspaZlaKrawedz: '#ff6b74',
+  tekst: '#f2fbff',
+  most: '#e6c389',
+  mostCien: 'rgba(40,26,8,0.9)',
+  wskaz: '#ffc861',
+  zaznaczenie: '#ffe9b0',
+  tor: 'rgba(255,200,97,0.30)',
+};
+
+const geometria = {
+  w: 0, h: 0, dpr: 1, baza: 40, kom: 40, ox: 0, oy: 0, skala: 1, px: 0, py: 0, r: 14,
+};
+
+function przeliczSkale() {
+  const prostokat = platno.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  geometria.w = Math.max(120, Math.round(prostokat.width));
+  geometria.h = Math.max(120, Math.round(prostokat.height));
+  geometria.dpr = dpr;
+  platno.width = Math.round(geometria.w * dpr);
+  platno.height = Math.round(geometria.h * dpr);
+  geometria.baza = pasuje();
+  obliczGeometrie();
+  prosba();
+}
+
+/** Skala „na fit": cała plansza mieści się w kadrze. */
+function pasuje() {
+  if (!Gra.plansza) return 40;
+  const marg = 14;
+  return Math.max(
+    12,
+    Math.min(
+      (geometria.w - marg * 2) / Gra.plansza.cols,
+      (geometria.h - marg * 2) / Gra.plansza.rows,
+    ),
+  );
+}
+
+function obliczGeometrie() {
+  const baza = geometria.baza || pasuje();
+  const kom = baza * geometria.skala;
+  geometria.kom = kom;
+  geometria.r = Math.max(6, kom * 0.36);
+  if (!Gra.plansza) return;
+  ograniczPrzesuniecie();
+}
+
+/** Przesunięcie nie może wynieść planszy za krawędź — zawsze zostaje pasek w kadrze. */
+function ograniczPrzesuniecie() {
+  if (!Gra.plansza) {
+    geometria.ox = 0;
+    geometria.oy = 0;
+    return;
+  }
+  const bw = Gra.plansza.cols * geometria.kom;
+  const bh = Gra.plansza.rows * geometria.kom;
+  const maxx = Math.max(0, (bw - geometria.w * 0.4) / 2 + 12);
+  const maxy = Math.max(0, (bh - geometria.h * 0.4) / 2 + 12);
+  geometria.px = Math.max(-maxx, Math.min(maxx, geometria.px));
+  geometria.py = Math.max(-maxy, Math.min(maxy, geometria.py));
+  geometria.ox = (geometria.w - bw) / 2 + geometria.px;
+  geometria.oy = (geometria.h - bh) / 2 + geometria.py;
+}
+
+function naEkran(x, y) {
+  return {
+    x: geometria.ox + (x + 0.5) * geometria.kom,
+    y: geometria.oy + (y + 0.5) * geometria.kom,
+  };
+}
+
+/* --- trafianie palcem --- */
+
+function trafionaWyspa(px, py) {
+  if (!Gra.plansza) return -1;
+  const tolerancja = Math.max(geometria.r * 1.25, 16);
+  let najlepsza = -1;
+  let najblizej = tolerancja * tolerancja;
+  for (const w of Gra.plansza.islands) {
+    const p = naEkran(w.x, w.y);
+    const dx = p.x - px;
+    const dy = p.y - py;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < najblizej) {
+      najblizej = d2;
+      najlepsza = w.i;
+    }
+  }
+  return najlepsza;
+}
+
+/** Para mostów pod palcem — trafiamy w samą linie, nie w wyspy. */
+function trafionaPara(px, py) {
+  if (!Gra.plansza) return -1;
+  const tolerancja = Math.max(10, geometria.kom * 0.18);
+  let najlepsza = -1;
+  let najblizej = tolerancja;
+  for (const P of Gra.plansza.pary) {
+    if (Gra.stany[P.id] <= 0) continue;
+    const A = naEkran(Gra.plansza.islands[P.a].x, Gra.plansza.islands[P.a].y);
+    const B = naEkran(Gra.plansza.islands[P.b].x, Gra.plansza.islands[P.b].y);
+    const d = odlegloscOdOdcinka(px, py, A.x, A.y, B.x, B.y);
+    if (d < najblizej) {
+      najblizej = d;
+      najlepsza = P.id;
+    }
+  }
+  return najlepsza;
+}
+
+function odlegloscOdOdcinka(px, py, ax, ay, bx, by) {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const dd = vx * vx + vy * vy;
+  if (dd === 0) return Math.hypot(px - ax, py - ay);
+  let t = ((px - ax) * vx + (py - ay) * vy) / dd;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+}
+
+/* --- klatki i animacje --- */
+
+const Animacje = {
+  mosty: new Map(), // para → {od, start} — most wchodzi po chwili
+  blyski: [], // {typ, para?, wyspa?, start, do}
+  wskaz: null, // {para?, wyspa?, do}
+  triumf: 0,
+  ruchu: false, // w tej klatce jest coś do animowania
+};
+
+let klatkaZaplanowana = false;
+
+function prosba() {
+  if (klatkaZaplanowana) return;
+  klatkaZaplanowana = true;
+  requestAnimationFrame(function klatka() {
+    klatkaZaplanowana = false;
+    Animacje.ruchu = false;
+    rysuj();
+    if (Animacje.ruchu) {
+      klatkaZaplanowana = true;
+      requestAnimationFrame(klatka);
+    }
+  });
+}
+
+function rysuj() {
+  const sz = geometria.w;
+  const wys = geometria.h;
+  kontekst.setTransform(geometria.dpr, 0, 0, geometria.dpr, 0, 0);
+
+  const gradient = kontekst.createLinearGradient(0, 0, 0, wys);
+  gradient.addColorStop(0, KOLORY.tloGora);
+  gradient.addColorStop(1, KOLORY.tloDol);
+  kontekst.fillStyle = gradient;
+  kontekst.fillRect(0, 0, sz, wys);
+
+  if (!Gra.plansza) return;
+
+  if (Gra.ukryjPlansze) {
+    kontekst.fillStyle = 'rgba(5,12,20,0.96)';
+    kontekst.fillRect(0, 0, sz, wys);
+    kontekst.fillStyle = 'rgba(143,178,202,0.75)';
+    kontekst.font = '700 16px system-ui, sans-serif';
+    kontekst.textAlign = 'center';
+    kontekst.textBaseline = 'middle';
+    kontekst.fillText('PLANSZA ZASŁONIĘTA', sz / 2, wys / 2);
+    return;
+  }
+
+  const teraz = performance.now();
+  const siatkaW = Gra.plansza.cols * geometria.kom;
+  const siatkaH = Gra.plansza.rows * geometria.kom;
+
+  // siatka mapy
+  kontekst.strokeStyle = KOLORY.siatka;
+  kontekst.lineWidth = 1;
+  kontekst.beginPath();
+  for (let i = 0; i <= Gra.plansza.cols; i++) {
+    const x = Math.round(geometria.ox + i * geometria.kom) + 0.5;
+    kontekst.moveTo(x, geometria.oy);
+    kontekst.lineTo(x, geometria.oy + siatkaH);
+  }
+  for (let j = 0; j <= Gra.plansza.rows; j++) {
+    const y = Math.round(geometria.oy + j * geometria.kom) + 0.5;
+    kontekst.moveTo(geometria.ox, y);
+    kontekst.lineTo(geometria.ox + siatkaW, y);
+  }
+  kontekst.stroke();
+
+  kontekst.strokeStyle = KOLORY.nabrzeze;
+  kontekst.lineWidth = 1.5;
+  kontekst.strokeRect(geometria.ox + 0.5, geometria.oy + 0.5, siatkaW, siatkaH);
+
+  const ocena = Gra.ocena;
+
+  // tory wyspy wybranej — widać, dokąd wolno ciągnąć most
+  if (Gra.zaznaczona >= 0) {
+    const A = naEkran(Gra.plansza.islands[Gra.zaznaczona].x, Gra.plansza.islands[Gra.zaznaczona].y);
+    kontekst.save();
+    kontekst.strokeStyle = KOLORY.tor;
+    kontekst.lineWidth = Math.max(1.5, geometria.kom * 0.05);
+    kontekst.setLineDash([5, 6]);
+    kontekst.beginPath();
+    for (const p of Gra.plansza.poWyspie[Gra.zaznaczona]) {
+      const P = Gra.plansza.pary[p];
+      const inny = P.a === Gra.zaznaczona ? P.b : P.a;
+      const B = naEkran(Gra.plansza.islands[inny].x, Gra.plansza.islands[inny].y);
+      kontekst.moveTo(A.x, A.y);
+      kontekst.lineTo(B.x, B.y);
+    }
+    kontekst.stroke();
+    kontekst.restore();
+  }
+
+  for (const P of Gra.plansza.pary) {
+    if (Gra.stany[P.id] <= 0 && !Animacje.mosty.has(P.id)) continue;
+    rysujMost(P, Gra.stany[P.id], Animacje.mosty.get(P.id), teraz, ocena);
+  }
+
+  for (const w of Gra.plansza.islands) rysujWyspe(w, ocena, teraz);
+  rysujWskazania(teraz);
+
+  if (Animacje.triumf > 0) {
+    const od = (teraz - Animacje.triumf) / 1000;
+    if (od > 2.6) {
+      Animacje.triumf = 0;
+    } else {
+      kontekst.save();
+      for (const w of Gra.plansza.islands) {
+        const p = naEkran(w.x, w.y);
+        const faza = (od * 1.4 + (w.x + w.y) * 0.05) % 1;
+        kontekst.globalAlpha = Math.max(0, 0.5 * (1 - faza));
+        kontekst.strokeStyle = KOLORY.wskaz;
+        kontekst.lineWidth = 2;
+        kontekst.beginPath();
+        kontekst.arc(p.x, p.y, geometria.r * (1 + faza * 3.2), 0, Math.PI * 2);
+        kontekst.stroke();
+      }
+      kontekst.restore();
+      Animacje.ruchu = true;
+    }
+  }
+}
+
+function rysujMost(P, ile, anim, teraz, ocena) {
+  const A = naEkran(Gra.plansza.islands[P.a].x, Gra.plansza.islands[P.a].y);
+  const B = naEkran(Gra.plansza.islands[P.b].x, Gra.plansza.islands[P.b].y);
+  const grub = Math.max(2.2, geometria.kom * 0.085);
+  const odstep = Math.max(3, geometria.kom * 0.14);
+  const r = geometria.r;
+
+  const dx = B.x - A.x;
+  const dy = B.y - A.y;
+  const dl = Math.hypot(dx, dy) || 1;
+  const nx = dx / dl;
+  const ny = dy / dl;
+  let ax = A.x + nx * (r - 1);
+  let ay = A.y + ny * (r - 1);
+  let bx = B.x - nx * (r - 1);
+  let by = B.y - ny * (r - 1);
+
+  // nowy most wjeżdża od wyspy, przy której gracz zaczął
+  if (anim) {
+    const postep = Math.min(1, (teraz - anim.start) / 190);
+    if (postep >= 1) {
+      Animacje.mosty.delete(P.id);
+    } else {
+      Animacje.ruchu = true;
+      bx = ax + (bx - ax) * postep;
+      by = ay + (by - ay) * postep;
+    }
+  }
+
+  let kable;
+  if (ile === 2) kable = [-1, 1];
+  else if (ile === 1) kable = [0];
+  else kable = [];
+  if (kable.length === 0) return;
+
+  const krzyzuje = ocena.krzyze.some(function (kabla) {
+    return kabla[0] === P.id || kabla[1] === P.id;
+  });
+  const pion = P.dir === 'h';
+
+  for (const kier of kable) {
+    const px = pion ? 0 : kier * odstep;
+    const py = pion ? kier * odstep : 0;
+    kontekst.lineCap = 'butt';
+    kontekst.strokeStyle = KOLORY.mostCien;
+    kontekst.lineWidth = grub + 2.4;
+    kontekst.beginPath();
+    kontekst.moveTo(ax + px, ay + py);
+    kontekst.lineTo(bx + px, by + py);
+    kontekst.stroke();
+    kontekst.strokeStyle = krzyzuje ? '#ff9aa0' : KOLORY.most;
+    kontekst.lineWidth = grub;
+    kontekst.beginPath();
+    kontekst.moveTo(ax + px, ay + py);
+    kontekst.lineTo(bx + px, by + py);
+    kontekst.stroke();
+  }
+}
+
+function rysujWyspe(w, ocena, teraz) {
+  const p = naEkran(w.x, w.y);
+  const r = geometria.r;
+  const mosty = ocena.mosty[w.i];
+  const need = w.n;
+  const stan = mosty > need ? 'zla' : mosty === need ? 'dobra' : 'szara';
+
+  kontekst.fillStyle = 'rgba(2,8,14,0.5)';
+  kontekst.beginPath();
+  kontekst.arc(p.x + 1.5, p.y + 2.5, r, 0, Math.PI * 2);
+  kontekst.fill();
+
+  if (stan === 'dobra') {
+    kontekst.save();
+    kontekst.globalAlpha = 0.3;
+    kontekst.fillStyle = KOLORY.wyspaDobraKrawedz;
+    kontekst.beginPath();
+    kontekst.arc(p.x, p.y, r * 1.5, 0, Math.PI * 2);
+    kontekst.fill();
+    kontekst.restore();
+  }
+
+  const koloWew = kontekst.createRadialGradient(p.x - r * 0.3, p.y - r * 0.4, r * 0.2, p.x, p.y, r);
+  koloWew.addColorStop(
+    0,
+    stan === 'szara' ? '#61798b' : stan === 'dobra' ? '#2fa067' : '#b5424b',
+  );
+  koloWew.addColorStop(
+    1,
+    stan === 'szara' ? KOLORY.wyspaSzara : stan === 'dobra' ? KOLORY.wyspaDobra : KOLORY.wyspaZla,
+  );
+  kontekst.fillStyle = koloWew;
+  kontekst.beginPath();
+  kontekst.arc(p.x, p.y, r, 0, Math.PI * 2);
+  kontekst.fill();
+  kontekst.strokeStyle =
+    stan === 'szara' ? KOLORY.wyspaSzaraKrawedz : stan === 'dobra' ? KOLORY.wyspaDobraKrawedz : KOLORY.wyspaZlaKrawedz;
+  kontekst.lineWidth = Math.max(1.4, r * 0.13);
+  kontekst.stroke();
+
+  // pierścień postępu: ile mostów stoi, ile trzeba — informacja niezależna od koloru
+  if (need > 0) {
+    const ulamek = Math.max(0, Math.min(1, mosty / need));
+    kontekst.strokeStyle =
+      mosty > need ? '#ffd0d3' : mosty === need ? '#c9ffe4' : 'rgba(255,215,140,0.7)';
+    kontekst.lineWidth = Math.max(1.4, r * 0.12);
+    kontekst.beginPath();
+    kontekst.arc(p.x, p.y, r * 1.28, -Math.PI / 2, -Math.PI / 2 + ulamek * Math.PI * 2);
+    kontekst.stroke();
+  }
+
+  if (Gra.zaznaczona === w.i) {
+    kontekst.save();
+    kontekst.strokeStyle = KOLORY.zaznaczenie;
+    kontekst.lineWidth = 2;
+    kontekst.setLineDash([3, 3]);
+    kontekst.lineDashOffset = -((teraz / 40) % 6);
+    kontekst.beginPath();
+    kontekst.arc(p.x, p.y, r * 1.6, 0, Math.PI * 2);
+    kontekst.stroke();
+    kontekst.restore();
+    Animacje.ruchu = true;
+  }
+
+  kontekst.fillStyle = KOLORY.tekst;
+  kontekst.textAlign = 'center';
+  kontekst.textBaseline = 'middle';
+  if (Ustawienia.liczby) {
+    const tekst = mosty + '/' + need;
+    kontekst.font =
+      '700 ' + Math.max(8, Math.min(r * 1.15, (r * 1.9) / Math.max(2, tekst.length * 0.62))) + 'px system-ui, sans-serif';
+    kontekst.fillText(tekst, p.x, p.y + 0.5);
+  } else {
+    kontekst.font = '700 ' + Math.max(9, r * 1.1) + 'px system-ui, sans-serif';
+    kontekst.fillText(String(need), p.x, p.y + 0.5);
+  }
+}
+
+/** Podpowiedź pulsująca na moście/wyspie i czerwone błyski odrzuconych ruchów. */
+function rysujWskazania(teraz) {
+  const wsk = Animacje.wskaz;
+  if (wsk) {
+    if (wsk.do <= teraz) {
+      Animacje.wskaz = null;
+    } else {
+      const t = 0.45 + 0.4 * Math.sin(teraz / 130);
+      kontekst.save();
+      kontekst.strokeStyle = KOLORY.wskaz;
+      kontekst.globalAlpha = t;
+      kontekst.lineWidth = Math.max(3.5, geometria.kom * 0.16);
+      kontekst.lineCap = 'round';
+      if (wsk.para !== null && wsk.para !== undefined) {
+        const P = Gra.plansza.pary[wsk.para];
+        const A = naEkran(Gra.plansza.islands[P.a].x, Gra.plansza.islands[P.a].y);
+        const B = naEkran(Gra.plansza.islands[P.b].x, Gra.plansza.islands[P.b].y);
+        kontekst.beginPath();
+        kontekst.moveTo(A.x, A.y);
+        kontekst.lineTo(B.x, B.y);
+        kontekst.stroke();
+      }
+      if (wsk.wyspa !== null && wsk.wyspa !== undefined) {
+        const w = Gra.plansza.islands[wsk.wyspa];
+        const p = naEkran(w.x, w.y);
+        kontekst.beginPath();
+        kontekst.arc(p.x, p.y, geometria.r * 1.75, 0, Math.PI * 2);
+        kontekst.stroke();
+      }
+      kontekst.restore();
+      Animacje.ruchu = true;
+    }
+  }
+
+  for (let i = Animacje.blyski.length - 1; i >= 0; i--) {
+    const b = Animacje.blyski[i];
+    if (b.do <= teraz) {
+      Animacje.blyski.splice(i, 1);
+      continue;
+    }
+    const pozostalo = (b.do - teraz) / (b.do - b.start);
+    kontekst.save();
+    kontekst.globalAlpha = Math.min(1, pozostalo) * 0.9;
+    kontekst.strokeStyle = b.typ === 'blad' ? KOLORY.wyspaZlaKrawedz : KOLORY.wskaz;
+    kontekst.lineWidth = 3.5;
+    // kreskowana linia: odrzucony ruch, a nie most, który ktoś postawił
+    kontekst.setLineDash([6, 5]);
+    if (b.para !== null && b.para !== undefined) {
+      const P = Gra.plansza.pary[b.para];
+      const A = naEkran(Gra.plansza.islands[P.a].x, Gra.plansza.islands[P.a].y);
+      const B = naEkran(Gra.plansza.islands[P.b].x, Gra.plansza.islands[P.b].y);
+      kontekst.beginPath();
+      kontekst.moveTo(A.x, A.y);
+      kontekst.lineTo(B.x, B.y);
+      kontekst.stroke();
+    }
+    if (b.wyspa !== null && b.wyspa !== undefined) {
+      const w = Gra.plansza.islands[b.wyspa];
+      const p = naEkran(w.x, w.y);
+      kontekst.beginPath();
+      kontekst.arc(p.x, p.y, geometria.r * (1.4 + (1 - pozostalo) * 1.3), 0, Math.PI * 2);
+      kontekst.stroke();
+    }
+    kontekst.restore();
+    Animacje.ruchu = true;
+  }
+}
+
+/* ===========================================================================
+   CZĘŚĆ 3 — STAN GRY, STEROWANIE, EKRANY
+   =========================================================================== */
+
+const Gra = {
+  ekran: 'menu',
+  plansza: null,
+  stany: null,
+  ocena: null,
+  poziom: 'latwy',
+  numer: 0,
+  codzienna: null,
+  ziarno: null,
+  czas: 0,
+  ruchy: 0,
+  podpowiedzi: 5,
+  podpowiedziUzyte: 0,
+  historia: [],
+  ponowienia: [],
+  zaznaczona: -1,
+  ukryjPlansze: false,
+  zakonczona: false,
+  zajeta: false, // liczymy coś — wejście zablokowane
+  unikalna: true,
+};
+
+const ELEMENTY = {};
+for (const el of document.querySelectorAll('[id]')) ELEMENTY[el.id] = el;
+
+const NAKLADKI = ['ekranMenu', 'ekranTrudnosc', 'ekranInstrukcja', 'ekranUstawienia', 'ekranStatystyki', 'ekranPauza', 'ekranWygrana', 'ekranLadowanie'];
+
+function pokaz(id) {
+  for (const nazwa of NAKLADKI) ELEMENTY[nazwa].classList.toggle('ukryty', nazwa !== id);
+  Gra.ekran = id === null ? 'gra' : id === 'ekranPauza' ? 'pauza' : id === 'ekranWygrana' ? 'wygrana' : id === 'ekranLadowanie' ? 'ladowanie' : 'nadstawki';
+  if (id === null) {
+    Gra.ukryjPlansze = false;
+    tykOstatni = Date.now();
+  }
+  odswiezPaski();
+  prosba();
+}
+
+let komunikatTimer = 0;
+
+function komunikat(tekst, ton, czas) {
+  const el = ELEMENTY.komunikat;
+  el.textContent = tekst;
+  el.className = 'widoczny' + (ton ? ' ' + ton : '');
+  clearTimeout(komunikatTimer);
+  komunikatTimer = setTimeout(function () {
+    el.className = '';
+  }, czas || 2600);
+}
+
+/* ---------------- pasek stanu i HUD ---------------- */
+
+function odswiezPaski() {
+  const wGrze = !!Gra.plansza;
+  ELEMENTY.btnCofnij.disabled = !wGrze || Gra.historia.length === 0 || Gra.zakonczona;
+  ELEMENTY.btnPonow.disabled = !wGrze || Gra.ponowienia.length === 0 || Gra.zakonczona;
+  ELEMENTY.btnReset.disabled = !wGrze || Gra.zakonczona;
+  ELEMENTY.btnSprawdz.disabled = !wGrze || Gra.zakonczona;
+  ELEMENTY.btnPodpowiedz.disabled = !wGrze || Gra.zakonczona || Gra.podpowiedzi <= 0;
+  ELEMENTY.btnPauza.disabled = !wGrze;
+  ELEMENTY.btnZoom.textContent = geometria.skala > 1.01 ? 'FIT' : '×1';
+  if (!wGrze) {
+    ELEMENTY.hudPoziom.textContent = 'HASHI';
+    ELEMENTY.hudNumer.textContent = '#0';
+    ELEMENTY.hudCzas.textContent = '0:00';
+    ELEMENTY.hudRuchy.textContent = '0';
+    ELEMENTY.hudPodp.textContent = '–';
+    ELEMENTY.stanWyspy.textContent = '0/0';
+    ELEMENTY.stanMosty.textContent = '0/0';
+    ELEMENTY.stanSieci.textContent = '–';
+    return;
+  }
+  const poziom = LOGIKA.POZIOMY[Gra.poziom];
+  ELEMENTY.hudPoziom.textContent = (Gra.codzienna ? 'DZIENNA · ' : '') + poziom.nazwa.toUpperCase();
+  ELEMENTY.hudNumer.textContent =
+    (Gra.codzienna ? 'dzień ' : '#' + Gra.numer + ' · ') + Gra.plansza.islands.length + ' wysp';
+  ELEMENTY.hudCzas.textContent = LOGIKA.formatCzas(Gra.czas);
+  ELEMENTY.hudRuchy.textContent = String(Gra.ruchy);
+  ELEMENTY.hudPodp.textContent = String(Gra.podpowiedzi);
+  const oc = Gra.ocena;
+  ELEMENTY.stanWyspy.textContent = oc.pelne.length + '/' + Gra.plansza.islands.length;
+  ELEMENTY.stanWyspy.className = oc.pelne.length === Gra.plansza.islands.length ? 'dobrze' : '';
+  ELEMENTY.stanMosty.textContent = oc.zbudowane + '/' + oc.wymagane;
+  ELEMENTY.stanSieci.textContent = oc.krzyze.length
+    ? 'krzyż!'
+    : oc.skladowe.liczba === 1
+      ? 'jedna'
+      : String(oc.skladowe.liczba);
+  ELEMENTY.stanSieci.className = oc.krzyze.length ? 'zle' : oc.skladowe.liczba === 1 ? 'dobrze' : '';
+}
+
+/* ---------------- ruchy ---------------- */
+
+function szukajPary(a, b) {
+  for (const p of Gra.plansza.poWyspie[a]) {
+    const P = Gra.plansza.pary[p];
+    if (P.a === b || P.b === b) return p;
+  }
+  return -1;
+}
+
+function odswiezOcene() {
+  Gra.ocena = LOGIKA.ocen(Gra.plansza, Gra.stany);
+}
+
+/**
+ * Jedna zmiana stanu mostów, z zapisem do historii.
+ * Zasady układania sprawdzane PRZED zapisem — ruchu niezgodnego z zasadami
+ * nie ma w historii, więc cofanie nigdy nie cofa buntu gracza.
+ */
+function zastosujRuch(para, nowa, opcje) {
+  if (!Gra.plansza || Gra.zakonczona) return false;
+  const stara = Gra.stany[para];
+  if (stara === nowa) return false;
+  if (nowa > 0) {
+    const wyrok = LOGIKA.czyRuchDozwolony(Gra.plansza, Gra.stany, para, nowa);
+    if (!wyrok.ok) {
+      blyskBledu(para, wyrok.wadliwa, wyrok.wadliwaWyspa);
+      Dzwiek.blad();
+      wibruj(90);
+      komunikat(wypelnij(wyrok.powod, para), 'blad');
+      return false;
+    }
+  }
+  Gra.historia.push({ para: para, od: stara, do: nowa });
+  if (Gra.historia.length > 400) Gra.historia.shift();
+  Gra.ponowienia.length = 0;
+  Gra.stany[para] = nowa;
+  Gra.ruchy += (opcje && opcje.bezRuchu) ? 0 : 1;
+  if (nowa > stara) Animacje.mosty.set(para, { od: stara, start: performance.now() });
+  const przed = Gra.ocena;
+  odswiezOcene();
+  if (nowa > 0) {
+    if (nowa === 2) Dzwiek.dwaMosty();
+    else Dzwiek.buduj();
+    const P = Gra.plansza.pary[para];
+    let domknieta = false;
+    for (const id of [P.a, P.b]) {
+      const cel = Gra.plansza.islands[id].n;
+      if (Gra.ocena.mosty[id] === cel && przed.mosty[id] !== cel) domknieta = true;
+    }
+    if (domknieta) {
+      Dzwiek.wyspa();
+      wibruj(18);
+    }
+  } else {
+    Dzwiek.zbij();
+  }
+  odswiezPaski();
+  prosba();
+  zapiszPostep();
+  if (Gra.ocena.wygrana) zakonczGre();
+  return true;
+}
+
+/**
+ * Powód odrzucenia ruchu z nazwami wysp na końcach — komunikat ma mówić,
+ * o którą wyspę chodzi, a nie tylko którą zasadę złamano.
+ */
+function wypelnij(powod, para) {
+  if (!Gra.plansza) return powod;
+  const P = Gra.plansza.pary[para];
+  return powod + ' (' + etykietaWyspy(P.a) + ' ↔ ' + etykietaWyspy(P.b) + ')';
+}
+
+function blyskBledu(para, wadliwaPara, wadliwaWyspa) {
+  const teraz = performance.now();
+  const doKiedy = teraz + 700;
+  if (para !== null && para !== undefined) {
+    Animacje.blyski.push({ typ: 'blad', para: para, start: teraz, do: doKiedy });
+  }
+  if (wadliwaPara !== undefined && wadliwaPara !== null) {
+    Animacje.blyski.push({ typ: 'blad', para: wadliwaPara, start: teraz, do: doKiedy });
+  }
+  if (wadliwaWyspa !== undefined && wadliwaWyspa !== null) {
+    Animacje.blyski.push({ typ: 'blad', wyspa: wadliwaWyspa, start: teraz, do: doKiedy });
+  }
+  prosba();
+}
+
+/** 0 → 1 → 2 → 0, z tym że drugi most nie wejdzie tam, gdzie wyspa ma komplet. */
+function cyklnij(para) {
+  const teraz = Gra.stany[para];
+  const nastepne = teraz === 0 ? 1 : teraz === 1 ? 2 : 0;
+  zastosujRuch(para, nastepne);
+}
+
+function cofnij() {
+  const ruch = Gra.historia.pop();
+  if (!ruch) return;
+  Gra.stany[ruch.para] = ruch.od;
+  Gra.ponowienia.push(ruch);
+  Gra.ruchy = Math.max(0, Gra.ruchy - 1);
+  odswiezOcene();
+  Dzwiek.cofnij();
+  odswiezPaski();
+  prosba();
+  zapiszPostep();
+}
+
+function ponow() {
+  const ruch = Gra.ponowienia.pop();
+  if (!ruch) return;
+  Gra.historia.push(ruch);
+  Gra.stany[ruch.para] = ruch.do;
+  Gra.ruchy += 1;
+  Animacje.mosty.set(ruch.para, { od: ruch.od, start: performance.now() });
+  odswiezOcene();
+  Dzwiek.ponow();
+  odswiezPaski();
+  prosba();
+  zapiszPostep();
+  if (Gra.ocena.wygrana) zakonczGre();
+}
+
+function resetujPlansze() {
+  if (!Gra.plansza) return;
+  Gra.stany = LOGIKA.pusteStany(Gra.plansza);
+  Gra.historia.length = 0;
+  Gra.ponowienia.length = 0;
+  Gra.zaznaczona = -1;
+  Animacje.mosty.clear();
+  odswiezOcene();
+  Dzwiek.zbij();
+  odswiezPaski();
+  prosba();
+  zapiszPostep();
+  komunikat('Plansza pusta. Ten sam układ wysp, mosty od zera.');
+}
+
+/* ---------------- asynchroniczny napęd obliczeń ---------------- */
+
+/**
+ * Iterator rozkładany na plastry po kilkanaście milisekund: pętla liczy,
+ * oddaje słowo i wraca do roboty w kolejnym obrocie zdarzeń. Dzięki temu
+ * generator planszy ekspertowej nie zamraża telefonu, a wynik pozostaje ten
+ * sam — bo o końcu decyduje budżet węzłów, nie zegar.
+ */
+function wykonajAsync(iterator, kawalekMs) {
+  const limit = kawalekMs || 12;
+  return new Promise(function (resolve, reject) {
+    let start = performance.now();
+    function krok() {
+      try {
+        for (;;) {
+          const wynik = iterator.next();
+          if (wynik.done) {
+            resolve(wynik.value);
+            return;
+          }
+          if (performance.now() - start > limit) {
+            start = performance.now();
+            setTimeout(krok, 0);
+            return;
+          }
+        }
+      } catch (blad) {
+        reject(blad);
+      }
+    }
+    setTimeout(krok, 0);
+  });
+}
+
+/** Generator z ponowieniami: nieudany rzut nie rodzi wadliwej zagadki. */
+function generujAsync(poziomId, ziarnoBazowe) {
+  let numerProby = 0;
+  function probuj() {
+    const wynik = wykonajAsync(LOGIKA.generatorIterator(poziomId, ziarnoBazowe + '#' + numerProby));
+    return wynik.then(function (rezultat) {
+      if (rezultat) return rezultat;
+      numerProby++;
+      if (numerProby > 12) return null;
+      return probuj();
+    });
+  }
+  return probuj();
+}
+
+/* ---------------- zakładanie zagadki ---------------- */
+
+function zamontujGre(wynik, meta) {
+  Gra.plansza = wynik.plansza;
+  Gra.stany = LOGIKA.pusteStany(wynik.plansza);
+  Gra.historia.length = 0;
+  Gra.ponowienia.length = 0;
+  Gra.zaznaczona = -1;
+  Gra.ruchy = 0;
+  Gra.czas = 0;
+  Gra.podpowiedzi = LOGIKA.POZIOMY[meta.poziom].podpowiedzi;
+  Gra.podpowiedziUzyte = 0;
+  Gra.poziom = meta.poziom;
+  Gra.numer = meta.numer;
+  Gra.codzienna = meta.codzienna || null;
+  Gra.ziarno = meta.ziarno;
+  Gra.zakonczona = false;
+  Gra.unikalna = wynik.unikalna !== false;
+  Gra.ukryjPlansze = false;
+  Animacje.mosty.clear();
+  Animacje.blyski.length = 0;
+  Animacje.wskaz = null;
+  Animacje.triumf = 0;
+  geometria.skala = 1;
+  geometria.px = 0;
+  geometria.py = 0;
+  odswiezOcene();
+  przeliczSkale();
+  pokaz(null);
+  zapiszPostep();
+  komunikat(
+    Gra.codzienna
+      ? 'Zagadka dnia: ' + LOGIKA.POZIOMY[meta.poziom].nazwa + ', ' + Gra.plansza.islands.length + ' wysp.'
+      : LOGIKA.POZIOMY[meta.poziom].nazwa + ' · ' + Gra.plansza.islands.length + ' wysp · ' +
+        Gra.plansza.pary.length + ' możliwych połączeń.',
+    null,
+    3200,
+  );
+}
+
+async function nowaGra(poziomId) {
+  if (Gra.zajeta) return;
+  if (!czyOdblokowany(poziomId)) {
+    komunikat('Poziom zaryglowany: ' + warunekOdblokowania(poziomId), 'blad');
+    return;
+  }
+  Gra.zajeta = true;
+  ELEMENTY.ladowanieInfo.textContent =
+    'Układam wyspy i sprawdzam jednym przebiegiem solvera, czy zagadka ma jedno rozwiązanie.';
+  pokaz('ekranLadowanie');
+  Spis.licznik[poziomId] = (Spis.licznik[poziomId] | 0) + 1;
+  const numer = Spis.licznik[poziomId];
+  const ziarno = poziomId + '-' + numer + '-' + Math.floor(Math.random() * 1e9).toString(36);
+  const wynik = await generujAsync(poziomId, ziarno);
+  Gra.zajeta = false;
+  if (!wynik) {
+    Spis.licznik[poziomId] = numer - 1;
+    pokaz('ekranMenu');
+    komunikat('Generator nie trafił w poprawny układ. Spróbuj jeszcze raz.', 'blad', 4000);
+    return;
+  }
+  zapiszSpis();
+  zamontujGre(wynik, { poziom: poziomId, numer: numer, ziarno: ziarno });
+  if (!wynik.unikalna) komunikat('Solver nie zdążył dowieść jednoznaczności — graj dalej, rozwiązanie na pewno jest.', null, 4200);
+}
+
+async function graDzienna() {
+  if (Gra.zajeta) return;
+  Gra.zajeta = true;
+  const dzien = LOGIKA.kluczDnia();
+  const poziomId = LOGIKA.poziomDzienny();
+  ELEMENTY.ladowanieInfo.textContent =
+    'Zagadka dnia ma takie samo ziarno dla wszystkich graczy — liczba z daty.';
+  pokaz('ekranLadowanie');
+  const wynik = await generujAsync(poziomId, LOGIKA.ziarnoDzienne());
+  Gra.zajeta = false;
+  if (!wynik) {
+    pokaz('ekranMenu');
+    komunikat('Nie udało się ułożyć zagadki dnia. Zajrzy jutro.', 'blad', 4000);
+    return;
+  }
+  const done = Spis.dzienne[dzien];
+  zamontujGre(wynik, { poziom: poziomId, numer: LOGIKA.numerDnia(), codzienna: dzien, ziarno: LOGIKA.ziarnoDzienne() });
+  if (done) {
+    komunikat(
+      'Ten dzień już rozwiązany: ' + LOGIKA.formatCzas(done.czas) +
+        ' w ' + done.ruchy + ' ruchach. Możesz pobić własny wynik.',
+      'dobrze',
+      4200,
+    );
+  }
+  return true;
+}
+
+function kontynuujGre() {
+  const zapis = Spis.zapis;
+  if (!zapis || !zapis.plansza) {
+    komunikat('Nie ma czego kontynuować — zacznij nową gra.', 'blad');
+    return;
+  }
+  const plansza = LOGIKA.odczytajPlansze(zapis.plansza);
+  if (!plansza) {
+    komunikat('Zapis jest uszkodzony.', 'blad');
+    return;
+  }
+  Gra.plansza = plansza;
+  Gra.stany = new Int8Array(plansza.pary.length);
+  if (Array.isArray(zapis.stany)) {
+    for (let p = 0; p < plansza.pary.length && p < zapis.stany.length; p++) {
+      const v = zapis.stany[p] | 0;
+      Gra.stany[p] = v >= 0 && v <= 2 ? v : 0;
+    }
+  }
+  Gra.historia.length = 0;
+  Gra.ponowienia.length = 0;
+  Gra.zaznaczona = -1;
+  Gra.ruchy = zapis.ruchy | 0;
+  Gra.czas = Number(zapis.czas) || 0;
+  Gra.poziom = LOGIKA.POZIOMY[zapis.poziom] ? zapis.poziom : 'latwy';
+  Gra.podpowiedzi =
+    typeof zapis.podpowiedzi === 'number' ? zapis.podpowiedzi : LOGIKA.POZIOMY[Gra.poziom].podpowiedzi;
+  Gra.podpowiedziUzyte = zapis.podpowiedziUzyte | 0;
+  Gra.numer = zapis.numer | 0;
+  Gra.codzienna = zapis.codzienna || null;
+  Gra.ziarno = zapis.ziarno || null;
+  Gra.zakonczona = false;
+  Gra.unikalna = zapis.unikalna !== false;
+  Gra.ukryjPlansze = false;
+  Animacje.mosty.clear();
+  geometria.skala = 1;
+  geometria.px = 0;
+  geometria.py = 0;
+  odswiezOcene();
+  przeliczSkale();
+  pokaz(null);
+  komunikat('Wracamy do przerwanej sieci.');
+}
+
+/** Postęp przeżywa zamknięcie przeglądarki. */
+function zapiszPostep() {
+  if (!Gra.plansza || Gra.zakonczona) return;
+  Spis.zapis = {
+    poziom: Gra.poziom,
+    numer: Gra.numer,
+    codzienna: Gra.codzienna,
+    ziarno: Gra.ziarno,
+    plansza: LOGIKA.serializujPlansze(Gra.plansza),
+    stany: Array.from(Gra.stany),
+    czas: Math.round(Gra.czas),
+    ruchy: Gra.ruchy,
+    podpowiedzi: Gra.podpowiedzi,
+    podpowiedziUzyte: Gra.podpowiedziUzyte,
+    unikalna: Gra.unikalna,
+  };
+  zapiszSpis();
+}
+
+/* ---------------- koniec gry, statystyki, seria ---------------- */
+
+function aktualizujSeria() {
+  const dzisiaj = LOGIKA.kluczDnia();
+  const seria = Spis.seria;
+  if (seria.ostatniDzien === dzisiaj) return;
+  const wczoraj = LOGIKA.kluczDnia(Date.now() - 86400000);
+  seria.dni = seria.ostatniDzien === wczoraj ? seria.dni + 1 : 1;
+  seria.ostatniDzien = dzisiaj;
+  seria.najdlsza = Math.max(seria.najdlsza || 0, seria.dni);
+}
+
+function zakonczGre() {
+  if (Gra.zakonczona) return;
+  Gra.zakonczona = true;
+  Animacje.triumf = performance.now();
+  Animacje.wskaz = null;
+  Dzwiek.triumf();
+  wibruj([35, 45, 35, 45, 90]);
+  prosba();
+
+  const par = LOGIKA.czasWzorcowy(Gra.plansza);
+  const gw = LOGIKA.gwiazdki({
+    wygrana: true,
+    czas: Gra.czas,
+    par: par,
+    podpowiedzi: Gra.podpowiedziUzyte,
+  });
+  const stat = Spis.statystyki[Gra.poziom];
+  stat.rozwiazane += 1;
+  stat.gwiazdki += gw;
+  if (stat.najlepszyCzas === null || Gra.czas < stat.najlepszyCzas) stat.najlepszyCzas = Math.round(Gra.czas);
+  if (stat.najlepszeRuchy === null || Gra.ruchy < stat.najlepszeRuchy) stat.najlepszeRuchy = Gra.ruchy;
+  Spis.suma.rozwiazane += 1;
+  Spis.suma.gwiazdki += gw;
+  aktualizujSeria();
+
+  let wspolnyDzien = '';
+  if (Gra.codzienna) {
+    const wczesniej = Spis.dzienne[Gra.codzienna];
+    if (wczesniej) {
+      const szybciej = Math.round(Gra.czas) < wczesniej.czas;
+      wspolnyDzien =
+        'Poprzedni wynik tego dnia: ' + LOGIKA.formatCzas(wczesniej.czas) + ' w ' + wczesniej.ruchy +
+        ' ruchach — ' + (szybciej ? 'jest lepiej' : 'jeszcze trzymam') + '.';
+    }
+    Spis.dzienne[Gra.codzienna] = {
+      poziom: Gra.poziom,
+      czas: Math.round(Gra.czas),
+      ruchy: Gra.ruchy,
+      podpowiedzi: Gra.podpowiedziUzyte,
+      gwiazdki: gw,
+    };
+  }
+
+  Spis.zapis = null;
+  zapiszSpis();
+  odswiezPaski();
+
+  ELEMENTY.wGwiazdki.textContent = '★★★'.slice(0, gw) + '☆☆☆'.slice(0, 3 - gw);
+  ELEMENTY.wTytul.textContent = Gra.codzienna ? 'Zagadka dnia zepnięta' : 'Sieć domknięta';
+  ELEMENTY.wWynik.textContent = LOGIKA.formatCzas(Gra.czas) + ' · ' + Gra.ruchy + ' ruchów';
+  let detal =
+    LOGIKA.POZIOMY[Gra.poziom].nazwa + ' · ' + Gra.plansza.islands.length + ' wysp · wzorzec ' +
+    LOGIKA.formatCzas(par) + ' · podpowiedzi ' + Gra.podpowiedziUzyte;
+  if (wspolnyDzien) detal += '. ' + wspolnyDzien;
+  ELEMENTY.wDetal.textContent = detal;
+  ELEMENTY.wNastepna.disabled = !!Gra.codzienna;
+  setTimeout(function () {
+    pokaz('ekranWygrana');
+  }, 950);
+}
+
+/* ---------------- sprawdzanie i podpowiedzi ---------------- */
+
+async function sprawdzaj() {
+  if (!Gra.plansza || Gra.zajeta || Gra.zakonczona) return;
+  const oc = Gra.ocena;
+  if (oc.wygrana) {
+    zakonczGre();
+    return;
+  }
+  const klucze = [];
+  if (oc.krzyze.length) klucze.push('mosty krzyżują się w ' + oc.krzyze.length + ' miejsc');
+  if (oc.nadmiar.length) klucze.push(oc.nadmiar.length + ' wysp ma za dużo mostów');
+  const brakuje = Gra.plansza.islands.length - oc.pelne.length - oc.nadmiar.length;
+  if (brakuje > 0) klucze.push('brakuje mostów na ' + brakuje + ' wysp');
+  if (oc.skladowe.liczba > 1) klucze.push('sieci są ' + oc.skladowe.liczba);
+
+  Gra.zajeta = true;
+  komunikat('Przeliczam, czy ta sieć jeszcze ma rozwiązanie…', null, 1200);
+  const wynik = await wykonajAsync(
+    LOGIKA.solverIterator(Gra.plansza, LOGIKA.kotwice(Gra.stany), {
+      maxRozwiazan: 1,
+      limit: LOGIKA.POZIOMY[Gra.poziom].limit,
+    }),
+  );
+  Gra.zajeta = false;
+  if (wynik.rozwiazania.length > 0) {
+    komunikat(
+      klucze.length
+        ? 'Jeszcze się da: ' + klucze.join('; ') + '.'
+        : 'Wszystko się zgadza — tylko sieć jeszcze nie trzyma się w całości.',
+      null,
+      3800,
+    );
+  } else if (wynik.status === 'limit') {
+    komunikat('Za dużo kombinacji, żeby to przejrzeć do końca: ' + klucze.join('; ') + '.', null, 3800);
+  } else {
+    komunikat('Ta droga prowadzi donikąd — te mosty odcinają komuś łączność. Cofnij.', 'blad', 4600);
+    const ruch = Gra.historia[Gra.historia.length - 1];
+    if (ruch) blyskBledu(ruch.para, null, null);
+  }
+}
+
+async function podpowiedz() {
+  if (!Gra.plansza || Gra.zajeta || Gra.zakonczona) return;
+  if (Gra.podpowiedzi <= 0) {
+    komunikat('Podpowiedzi się skończyły. Została logika — i SPRAWDŹ.', 'blad');
+    return;
+  }
+  Gra.zajeta = true;
+  komunikat('Rozwiązuję tę sieć do końca, żeby wskazać pewny ruch…', null, 1400);
+  const wynik = await wykonajAsync(
+    LOGIKA.solverIterator(Gra.plansza, LOGIKA.kotwice(Gra.stany), {
+      maxRozwiazan: 1,
+      limit: LOGIKA.POZIOMY[Gra.poziom].limit,
+    }),
+  );
+  Gra.zajeta = false;
+  const wskazowka = LOGIKA.podpowiedzZRozwiazania(
+    Gra.plansza,
+    Gra.stany,
+    wynik.rozwiazania.length > 0 ? wynik.rozwiazania[0] : null,
+    wynik.status,
+  );
+  if (wskazowka.typ === 'most' || wskazowka.typ === 'spojnosc' || wskazowka.typ === 'blad') {
+    Gra.podpowiedzi -= 1;
+    Gra.podpowiedziUzyte += 1;
+    Spis.suma.podpowiedzi += 1;
+    zapiszSpis();
+    zapiszPostep();
+  }
+  if (wskazowka.para !== undefined || wskazowka.wyspa !== undefined) {
+    Animacje.wskaz = {
+      para: wskazowka.para === undefined ? null : wskazowka.para,
+      wyspa: wskazowka.wyspa === undefined ? null : wskazowka.wyspa,
+      do: performance.now() + 3600,
+    };
+  }
+  Dzwiek.pukniecie();
+  odswiezPaski();
+  prosba();
+  komunikat(wskazowka.wiadomosc, wskazowka.typ === 'blad' ? 'blad' : null, 4600);
+}
+
+async function pokazRozwiazanie() {
+  if (!Gra.plansza || Gra.zajeta) return;
+  Gra.zajeta = true;
+  const wynik = await wykonajAsync(
+    LOGIKA.solverIterator(Gra.plansza, null, {
+      maxRozwiazan: 1,
+      limit: LOGIKA.POZIOMY[Gra.poziom].limit,
+    }),
+  );
+  Gra.zajeta = false;
+  if (wynik.rozwiazania.length === 0) {
+    pokaz(null);
+    komunikat('Tej planszy nie da się rozwiązać — czegoś takiego generator nie wypuszcza.', 'blad', 4200);
+    return;
+  }
+  Gra.stany = wynik.rozwiazania[0];
+  odswiezOcene();
+  Gra.zakonczona = true;
+  Spis.zapis = null;
+  zapiszSpis();
+  pokaz(null);
+  odswiezPaski();
+  prosba();
+  komunikat('To jedno z rozwiązań. Plansza oznaczona jako poddana — statystyki zostały nietknięte.', null, 5200);
+}
+
+/* ---------------- sterowanie dotykowe ---------------- */
+
+const pale = new Map();
+let gest = null;
+let szczyp = null;
+let przytrzymanieTimer = 0;
+const CZAS_PRZYTRZYMANIA = 460;
+const PROG_RUCHU = 10;
+
+function pozycjaWskaznika(e) {
+  const r = platno.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+function anulujPrzytrzymanie() {
+  if (przytrzymanieTimer) {
+    clearTimeout(przytrzymanieTimer);
+    przytrzymanieTimer = 0;
+  }
+}
+
+function etykietaWyspy(i) {
+  const w = Gra.plansza.islands[i];
+  return String.fromCharCode(65 + w.x) + (w.y + 1);
+}
+
+platno.addEventListener('pointerdown', function (e) {
+  Dzwiek.startuj();
+  if (Gra.ekran !== 'gra' || Gra.zakonczona || Gra.zajeta || !Gra.plansza) return;
+  e.preventDefault();
+  try {
+    platno.setPointerCapture(e.pointerId);
+  } catch (err) {
+    /* przeglądarka bez przechwytywania — i tak dostaniemy pointermove/up */
+  }
+  const p = pozycjaWskaznika(e);
+  pale.set(e.pointerId, p);
+
+  if (pale.size === 2) {
+    anulujPrzytrzymanie();
+    gest = null;
+    szczyp = startujSzczypniecie();
+    return;
+  }
+
+  const wyspa = trafionaWyspa(p.x, p.y);
+  const para = wyspa >= 0 ? -1 : trafionaPara(p.x, p.y);
+  gest = { x0: p.x, y0: p.y, x: p.x, y: p.y, t0: performance.now(), wyspa: wyspa, para: para, ruch: false };
+  if (wyspa >= 0 || para >= 0) {
+    przytrzymanieTimer = setTimeout(function () {
+      przytrzymanieTimer = 0;
+      obsluzPrzytrzymanie(para, wyspa);
+      gest = null;
+    }, CZAS_PRZYTRZYMANIA);
+  }
+});
+
+platno.addEventListener('pointermove', function (e) {
+  if (!pale.has(e.pointerId)) return;
+  const p = pozycjaWskaznika(e);
+  pale.set(e.pointerId, p);
+
+  if (szczyp && pale.size >= 2) {
+    aktualizujSzczypniecie();
+    return;
+  }
+  if (!gest) return;
+
+  if (!gest.ruch && Math.hypot(p.x - gest.x0, p.y - gest.y0) > PROG_RUCHU) {
+    gest.ruch = true;
+    anulujPrzytrzymanie();
+  }
+  if (gest.ruch && geometria.skala > 1.001) {
+    geometria.px += p.x - gest.x;
+    geometria.py += p.y - gest.y;
+    obliczGeometrie();
+    prosba();
+  }
+  gest.x = p.x;
+  gest.y = p.y;
+});
+
+function konczenieWskaznika(e) {
+  const p = pale.get(e.pointerId);
+  pale.delete(e.pointerId);
+  anulujPrzytrzymanie();
+  if (szczyp) {
+    if (pale.size < 2) szczyp = null;
+    gest = null;
+    return;
+  }
+  if (!gest || !p) {
+    gest = null;
+    return;
+  }
+  const czas = performance.now() - gest.t0;
+  if (!gest.ruch && czas < 700) {
+    obsluzDotkniecie(gest.x, gest.y);
+  } else if (gest.ruch && gest.wyspa >= 0) {
+    // przeciągnięcie z wyspy na wyspę: budujemy most bez drugiego tapnięcia
+    const cel = trafionaWyspa(p.x, p.y);
+    if (cel >= 0 && cel !== gest.wyspa) {
+      const para = szukajPary(gest.wyspa, cel);
+      if (para >= 0) {
+        Gra.zaznaczona = -1;
+        cyklnij(para);
+      } else {
+        komunikat('Tędy mostu nie postawisz: w linii stoi inna wyspa.', 'blad');
+        blyskBledu(null, null, gest.wyspa);
+        Dzwiek.blad();
+      }
+    }
+  }
+  gest = null;
+}
+
+platno.addEventListener('pointerup', konczenieWskaznika);
+platno.addEventListener('pointercancel', konczenieWskaznika);
+
+platno.addEventListener('wheel', function (e) {
+  if (!Gra.plansza || Gra.ekran !== 'gra') return;
+  e.preventDefault();
+  geometria.skala = Math.max(1, Math.min(5, geometria.skala * (e.deltaY > 0 ? 0.9 : 1.1)));
+  if (geometria.skala <= 1.001) {
+    geometria.skala = 1;
+    geometria.px = 0;
+    geometria.py = 0;
+  }
+  obliczGeometrie();
+  prosba();
+  odswiezPaski();
+}, { passive: false });
+
+platno.addEventListener('contextmenu', function (e) {
+  e.preventDefault();
+});
+
+function startujSzczypniecie() {
+  const punkty = Array.from(pale.values());
+  return {
+    odleglosc: Math.hypot(punkty[0].x - punkty[1].x, punkty[0].y - punkty[1].y) || 1,
+    skala: geometria.skala,
+    srodek: { x: (punkty[0].x + punkty[1].x) / 2, y: (punkty[0].y + punkty[1].y) / 2 },
+  };
+}
+
+function aktualizujSzczypniecie() {
+  const punkty = Array.from(pale.values());
+  if (punkty.length < 2) return;
+  const odleglosc = Math.hypot(punkty[0].x - punkty[1].x, punkty[0].y - punkty[1].y) || 1;
+  const srodek = { x: (punkty[0].x + punkty[1].x) / 2, y: (punkty[0].y + punkty[1].y) / 2 };
+  geometria.skala = Math.max(1, Math.min(5, szczyp.skala * (odleglosc / szczyp.odleglosc)));
+  geometria.px += srodek.x - szczyp.srodek.x;
+  geometria.py += srodek.y - szczyp.srodek.y;
+  szczyp.srodek = srodek;
+  if (geometria.skala <= 1.001) {
+    geometria.skala = 1;
+    geometria.px = 0;
+    geometria.py = 0;
+  }
+  obliczGeometrie();
+  prosba();
+  odswiezPaski();
+}
+
+/** Długie przytrzymanie: na moście — burzy go, na wyspie — czyta jej stan. */
+function obsluzPrzytrzymanie(para, wyspa) {
+  if (Gra.ekran !== 'gra' || Gra.zakonczona) return;
+  if (para >= 0) {
+    zastosujRuch(para, 0);
+    return;
+  }
+  if (wyspa >= 0) {
+    const w = Gra.plansza.islands[wyspa];
+    const stoi = Gra.ocena.mosty[wyspa];
+    const tekst =
+      etykietaWyspy(wyspa) + ': liczba ' + w.n + ', stoi ' + stoi +
+      (stoi === w.n ? ' — komplet' : stoi > w.n ? ' — o ' + (stoi - w.n) + ' za dużo' : ' — brakuje ' + (w.n - stoi));
+    Animacje.wskaz = { para: null, wyspa: wyspa, do: performance.now() + 1800 };
+    Dzwiek.pukniecie();
+    prosba();
+    komunikat(tekst, stoi === w.n ? 'dobrze' : null, 2600);
+  }
+}
+
+function obsluzDotkniecie(x, y) {
+  const wyspa = trafionaWyspa(x, y);
+  if (wyspa >= 0) {
+    if (Gra.zaznaczona >= 0 && Gra.zaznaczona !== wyspa) {
+      const para = szukajPary(Gra.zaznaczona, wyspa);
+      if (para >= 0) {
+        Gra.zaznaczona = -1;
+        cyklnij(para);
+        return;
+      }
+      komunikat(
+        etykietaWyspy(Gra.zaznaczona) + ' i ' + etykietaWyspy(wyspa) +
+          ' nie mają wolnej linii — most łączy tylko najbliższe wyspy.',
+        'blad',
+      );
+      Dzwiek.blad();
+      blyskBledu(null, null, wyspa);
+    }
+    Gra.zaznaczona = wyspa;
+    Dzwiek.pukniecie();
+    prosba();
+    return;
+  }
+
+  const para = trafionaPara(x, y);
+  if (para >= 0) {
+    Gra.zaznaczona = -1;
+    cyklnij(para);
+    return;
+  }
+
+  if (Gra.zaznaczona >= 0) {
+    Gra.zaznaczona = -1;
+    prosba();
+  }
+}
+
+/* ---------------- ekrany i guziki ---------------- */
+
+function etykietaPrzelacznika(wartosc) {
+  return wartosc ? 'WŁ.' : 'WYŁ.';
+}
+
+function odswiezUstawienia() {
+  ELEMENTY.uDzwiek.textContent = etykietaPrzelacznika(Ustawienia.dzwiek);
+  ELEMENTY.uWibracje.textContent = etykietaPrzelacznika(Ustawienia.wibracje);
+  ELEMENTY.uLiczby.textContent = etykietaPrzelacznika(Ustawienia.liczby);
+  ELEMENTY.uWibracje.disabled = !PODRUCH;
+  let rozmiar = 'brak';
+  try {
+    rozmiar = (window.localStorage.getItem(KLUCZ_SPISU) || '').length + ' znaków';
+  } catch (e) {
+    rozmiar = 'niedostępny (prywatna karta?)';
+  }
+  ELEMENTY.uStanDanych.textContent =
+    'Rozwiązane zagadki: ' + Spis.suma.rozwiazane + ' · gwiazdki: ' + Spis.suma.gwiazdki +
+    ' · podpowiedzi: ' + Spis.suma.podpowiedzi + ' · zapis: ' + rozmiar + '.';
+}
+
+function budujListeTrudnosci() {
+  const kontener = ELEMENTY.listaTrudnosci;
+  kontener.textContent = '';
+  for (const id of LOGIKA.KOLEJNOSC_POZIOMOW) {
+    const poziom = LOGIKA.POZIOMY[id];
+    const guzik = document.createElement('button');
+    guzik.type = 'button';
+    guzik.className = 'pil' + (czyOdblokowany(id) ? '' : ' zaryglowany');
+    const stat = Spis.statystyki[id];
+    const linia2 = czyOdblokowany(id)
+      ? LOGIKA.opisPoziomu(id) +
+        (stat.rozwiazane ? ' · rozwiązane ' + stat.rozwiazane + ', najlepszy czas ' + LOGIKA.formatCzas(stat.najlepszyCzas) : '')
+      : warunekOdblokowania(id);
+    guzik.innerHTML =
+      '<div style="font-size:16px">' + poziom.nazwa + '</div>' +
+      '<div style="font-size:10.5px;font-weight:400;letter-spacing:0.2px;color:#8fb2ca;margin-top:2px">' +
+      linia2 +
+      '</div>';
+    guzik.disabled = !czyOdblokowany(id);
+    guzik.addEventListener('click', function () {
+      nowaGra(id);
+    });
+    kontener.appendChild(guzik);
+  }
+}
+
+function odswiezMenu() {
+  ELEMENTY.mKontynuuj.disabled = !(Spis.zapis && Spis.zapis.plansza);
+  ELEMENTY.mKontynuuj.textContent =
+    Spis.zapis && Spis.zapis.plansza
+      ? 'Kontynuuj · ' + (LOGIKA.POZIOMY[Spis.zapis.poziom] || LOGIKA.POZIOMY.latwy).nazwa +
+        ' (' + (Spis.zapis.codzienna ? 'dzienna' : '#' + Spis.zapis.numer) + ')'
+      : 'Kontynuuj';
+  const seria = Spis.seria.dni > 0 ? Spis.seria.dni + ' dni z rzędu' : 'seria zaczyna się dziś';
+  ELEMENTY.mStopka.textContent =
+    'Rozwiązane: ' + Spis.suma.rozwiazane + ' · gwiazdki: ' + Spis.suma.gwiazdki + ' · ' + seria +
+    '. Zagadka dnia: ' + LOGIKA.POZIOMY[LOGIKA.poziomDzienny()].nazwa.toLowerCase() + '.';
+}
+
+function rysujStatystyki() {
+  const wiersze = [];
+  for (const id of LOGIKA.KOLEJNOSC_POZIOMOW) {
+    const stat = Spis.statystyki[id];
+    wiersze.push(
+      '<tr><td>' + LOGIKA.POZIOMY[id].nazwa + '</td><td>' + stat.rozwiazane + '</td><td>' +
+        (stat.najlepszyCzas === null ? '–' : LOGIKA.formatCzas(stat.najlepszyCzas)) + '</td><td>' +
+        (stat.najlepszeRuchy === null ? '–' : stat.najlepszeRuchy) + '</td><td><b>' + stat.gwiazdki + '</b></td></tr>',
+    );
+  }
+  const dzienne = Object.keys(Spis.dzienne).sort().reverse().slice(0, 7);
+  const dzienneWiersze = dzienne.map(function (dzien) {
+    const w = Spis.dzienne[dzien];
+    return (
+      '<tr><td>' + dzien + '</td><td>' + (LOGIKA.POZIOMY[w.poziom] || { nazwa: w.poziom }).nazwa +
+      '</td><td>' + LOGIKA.formatCzas(w.czas) + '</td><td>' + w.ruchy + '</td><td>' +
+      '★'.repeat(w.gwiazdki) + '</td></tr>'
+    );
+  });
+  ELEMENTY.statyCialo.innerHTML =
+    '<table class="staty"><tr><th>poziom</th><th>rozwiązane</th><th>najlepszy czas</th><th>ruchy</th><th>gwiazdki</th></tr>' +
+    wiersze.join('') +
+    '<tr><th>suma</th><th colspan="4">' + Spis.suma.rozwiazane + ' zagadek · ' + Spis.suma.gwiazdki + ' gwiazdek</th></tr></table>' +
+    '<p class="drobny" style="margin-top:10px">Seria: ' + Spis.seria.dni + ' dni (rekord ' + (Spis.seria.najdlsza || 0) +
+    '). Podpowiedzi użyte łącznie: ' + Spis.suma.podpowiedzi + '.</p>' +
+    (dzienneWiersze.length
+      ? '<table class="staty" style="margin-top:10px"><tr><th>dzień</th><th>poziom</th><th>czas</th><th>ruchy</th><th>gwiazdki</th></tr>' +
+        dzienneWiersze.join('') + '</table>'
+      : '<p class="drobny" style="margin-top:10px">Codzienna zagadka jeszcze nierozwiązana — wpadnij dziś.</p>');
+}
+
+function pauza(wlacz) {
+  if (!Gra.plansza) return;
+  if (wlacz) {
+    Gra.ukryjPlansze = true;
+    ELEMENTY.pauzaInfo.textContent =
+      'Staliśmy ' + LOGIKA.formatCzas(Gra.czas) + ' w ' + Gra.ruchy + ' ruchach. Czas liczy dalej dopiero po wznowieniu.';
+    pokaz('ekranPauza');
+    zapiszPostep();
+  } else {
+    pokaz(null);
+  }
+}
+
+/** Powrót z nakładki: zawsze do menu głównego. */
+function wracajDoMenu() {
+  odswiezMenu();
+  pokaz('ekranMenu');
+}
+
+function dolacz(id, funkcja) {
+  ELEMENTY[id].addEventListener('click', funkcja);
+}
+
+dolacz('btnMenu', function () {
+  if (Gra.plansza && Gra.ekran === 'gra') zapiszPostep();
+  odswiezMenu();
+  pokaz('ekranMenu');
+});
+dolacz('btnCofnij', cofnij);
+dolacz('btnPonow', ponow);
+dolacz('btnReset', resetujPlansze);
+dolacz('btnSprawdz', sprawdzaj);
+dolacz('btnPodpowiedz', podpowiedz);
+dolacz('btnZoom', function () {
+  geometria.skala = geometria.skala > 1.001 ? 1 : Math.min(5, geometria.skala * 1.5);
+  if (geometria.skala === 1) {
+    geometria.px = 0;
+    geometria.py = 0;
+  }
+  obliczGeometrie();
+  prosba();
+  odswiezPaski();
+});
+dolacz('btnPauza', function () {
+  pauza(true);
+});
+
+dolacz('mNowa', function () {
+  nowaGra(Gra.poziom);
+});
+dolacz('mCodzienna', graDzienna);
+dolacz('mTrudnosc', function () {
+  budujListeTrudnosci();
+  pokaz('ekranTrudnosc');
+});
+dolacz('mKontynuuj', kontynuujGre);
+dolacz('mStatystyki', function () {
+  rysujStatystyki();
+  pokaz('ekranStatystyki');
+});
+dolacz('mInstrukcja', function () {
+  pokaz('ekranInstrukcja');
+});
+dolacz('mUstawienia', function () {
+  odswiezUstawienia();
+  pokaz('ekranUstawienia');
+});
+
+// Wszystkie nakładki otwiera się z menu, więc i „WROC" wraca do menu —
+// do planszy wraca się tam guzikiem „Kontynuuj", który jest zawsze na miejscu.
+for (const id of ['tWroc', 'iWroc', 'sWroc', 'uWroc']) dolacz(id, wracajDoMenu);
+
+dolacz('uDzwiek', function () {
+  Ustawienia.dzwiek = !Ustawienia.dzwiek;
+  if (Ustawienia.dzwiek) Dzwiek.startuj();
+  odswiezUstawienia();
+  zapiszSpis();
+});
+dolacz('uWibracje', function () {
+  if (!PODRUCH) return;
+  Ustawienia.wibracje = !Ustawienia.wibracje;
+  odswiezUstawienia();
+  zapiszSpis();
+  wibruj(30);
+});
+dolacz('uLiczby', function () {
+  Ustawienia.liczby = !Ustawienia.liczby;
+  odswiezUstawienia();
+  zapiszSpis();
+  prosba();
+});
+dolacz('uWyzeruj', function () {
+  if (!window.confirm('Skasować wszystkie rekordy, gwiazdki i zapisaną partię?')) return;
+  const czyste = pustySpis();
+  for (const klucz of Object.keys(Spis)) delete Spis[klucz];
+  Object.assign(Spis, czyste);
+  // Ustawienia to ten sam obiekt, na który patrzy reszta gry — nie wymieniamy
+  // go na nowy, tylko czyszczymy stary i wkładamy domyslne wartosci.
+  Spis.ustawienia = Ustawienia;
+  for (const klucz of Object.keys(Ustawienia)) delete Ustawienia[klucz];
+  Object.assign(Ustawienia, { dzwiek: true, wibracje: true, liczby: true });
+  zapiszSpis();
+  odswiezUstawienia();
+  odswiezMenu();
+  odswiezPaski();
+  komunikat('Statystyki wyzerowane.');
+});
+
+dolacz('pWznów', function () {
+  pauza(false);
+});
+dolacz('pRozwiazanie', function () {
+  pokaz(null);
+  pokazRozwiazanie();
+});
+dolacz('pReset', function () {
+  pauza(false);
+  resetujPlansze();
+});
+dolacz('pMenu', function () {
+  Gra.ukryjPlansze = false;
+  odswiezMenu();
+  pokaz('ekranMenu');
+});
+
+dolacz('wNastepna', function () {
+  nowaGra(Gra.poziom);
+});
+dolacz('wMenu', function () {
+  odswiezMenu();
+  pokaz('ekranMenu');
+});
+
+/* ---------------- klawiatura, czas, cykl życia ---------------- */
+
+document.addEventListener('keydown', function (e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const klawisz = e.key.toLowerCase();
+  if (klawisz === 'escape') {
+    if (Gra.ekran === 'pauza') pauza(false);
+    else if (Gra.ekran === 'gra') pauza(true);
+    else pokaz(Gra.plansza ? null : 'ekranMenu');
+    return;
+  }
+  if (Gra.ekran !== 'gra') return;
+  if (klawisz === 'z') cofnij();
+  else if (klawisz === 'y') ponow();
+  else if (klawisz === 'r') resetujPlansze();
+  else if (klawisz === 'h') podpowiedz();
+  else if (klawisz === 'c') sprawdzaj();
+  else if (klawisz === 'p') pauza(true);
+  else if (klawisz === 'm') {
+    Ustawienia.dzwiek = !Ustawienia.dzwiek;
+    zapiszSpis();
+    komunikat(Ustawienia.dzwiek ? 'Dźwięk włączony.' : 'Dźwięk wyciszony.');
+  } else if (klawisz === '0') {
+    geometria.skala = 1;
+    geometria.px = 0;
+    geometria.py = 0;
+    obliczGeometrie();
+    prosba();
+    odswiezPaski();
+  }
+});
+
+let tykOstatni = Date.now();
+
+setInterval(function () {
+  const teraz = Date.now();
+  const przyrost = (teraz - tykOstatni) / 1000;
+  tykOstatni = teraz;
+  if (Gra.ekran === 'gra' && Gra.plansza && !Gra.zakonczona) {
+    Gra.czas += przyrost;
+    ELEMENTY.hudCzas.textContent = LOGIKA.formatCzas(Gra.czas);
+  }
+}, 250);
+
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) {
+    if (Gra.ekran === 'gra' && Gra.plansza && !Gra.zakonczona) zapiszPostep();
+  } else {
+    tykOstatni = Date.now();
+  }
+});
+
+window.addEventListener('pagehide', function () {
+  if (Gra.plansza && !Gra.zakonczona) zapiszPostep();
+});
+
+window.addEventListener('resize', function () {
+  przeliczSkale();
+});
+window.addEventListener('orientationchange', function () {
+  setTimeout(przeliczSkale, 120);
+});
+if (typeof ResizeObserver === 'function') {
+  new ResizeObserver(function () {
+    przeliczSkale();
+  }).observe(document.getElementById('obszar'));
+}
+
+/* ---------------- start ---------------- */
+
+przeliczSkale();
+odswiezPaski();
+odswiezMenu();
+pokaz('ekranMenu');
+
+/** Hak dla testów i dla grzebania w konsoli: logika i sterowanie na wierzchu. */
+window.__hashi = {
+  LOGIKA: LOGIKA,
+  Gra: Gra,
+  Spis: Spis,
+  geometria: geometria,
+  Animacje: Animacje,
+  zastosujRuch: zastosujRuch,
+  cyklnij: cyklnij,
+  cofnij: cofnij,
+  ponow: ponow,
+  resetujPlansze: resetujPlansze,
+  zamontujGre: zamontujGre,
+  zakonczGre: zakonczGre,
+  obsluzDotkniecie: obsluzDotkniecie,
+  trafionaWyspa: trafionaWyspa,
+  trafionaPara: trafionaPara,
+  rysuj: rysuj,
+  Dzwiek: Dzwiek,
+};
+</script>
+</body>
+</html>

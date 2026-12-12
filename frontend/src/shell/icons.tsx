@@ -266,6 +266,26 @@ export function BoulderDashIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function HashiIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      {plate()}
+      {/* Dwie wyspy i podwójny most między nimi — cała gra w jednym geście. */}
+      <path d="M17 24h14" stroke="#e6c389" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M24 17v14" stroke="#e6c389" strokeWidth="2.6" strokeLinecap="round" />
+      <circle cx="17" cy="24" r="6" fill="#4b6070" stroke="#7d97a9" strokeWidth="1.6" />
+      <circle cx="31" cy="24" r="6" fill="#1c7a4d" stroke="#4fd28a" strokeWidth="1.6" />
+      <circle cx="24" cy="17" r="5" fill="#8d2b33" stroke="#ff6b74" strokeWidth="1.5" />
+      <text x="17" y="27.2" textAnchor="middle" fontSize="7" fontWeight="700" fill="#f2fbff">
+        3
+      </text>
+      <text x="31" y="27.2" textAnchor="middle" fontSize="7" fontWeight="700" fill="#f2fbff">
+        2
+      </text>
+    </svg>
+  );
+}
+
 export function PipeManiaIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>
