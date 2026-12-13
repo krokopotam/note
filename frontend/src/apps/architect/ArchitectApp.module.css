@@ -1,0 +1,275 @@
+/*
+ * Rama okna daje aplikacji kontener z `overflow: auto`, więc wysokość apki bierze
+ * się z `height: 100%` — dokładnie jak w Workspace. Bez tego biblioteka (sto kart)
+ * ciągnęła treść na kilka tysięcy pikseli, a rama okna zaczynała scrollować.
+ */
+.app {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #10161f;
+  color: #e8eefb;
+  overflow: hidden;
+}
+
+.loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8fa0ba;
+  font-size: 14px;
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #232f44;
+  background: #131a26;
+  flex-wrap: wrap;
+}
+
+.back {
+  background: none;
+  border: 1px solid #2c3a52;
+  border-radius: 8px;
+  color: #9fb0cc;
+  font-size: 12.5px;
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.back:hover {
+  background: #1b2536;
+  color: #dce6f5;
+}
+
+.titleBlock {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+
+.appName {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #6d84a8;
+}
+
+.projectName {
+  background: none;
+  border: none;
+  color: #e8eefb;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projectName:hover {
+  color: #9fc1ff;
+}
+
+.diagramSelect {
+  background: #0d131d;
+  border: 1px solid #2c3a52;
+  border-radius: 8px;
+  color: #c9d6ea;
+  font-size: 12.5px;
+  padding: 5px 8px;
+  max-width: 180px;
+}
+
+.iconButton {
+  background: #1b2536;
+  border: 1px solid #2c3a52;
+  border-radius: 8px;
+  color: #c9d6ea;
+  font-size: 14px;
+  min-width: 32px;
+  height: 30px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+
+.iconButton:hover:not(:disabled) {
+  background: #22304a;
+}
+
+.iconButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.saveState {
+  font-size: 12px;
+  color: #8fa0ba;
+  white-space: nowrap;
+}
+
+.saveState.saved {
+  color: #6fbf8b;
+}
+
+.saveState.dirty {
+  color: #f2b544;
+}
+
+.saveState.saving {
+  color: #9fc1ff;
+}
+
+.saveState.conflict,
+.saveState.error {
+  color: #e08a8a;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.presence {
+  font-size: 12px;
+  color: #9fc1ff;
+  background: #1b2c4a;
+  border-radius: 10px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+
+.banners {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bannerWarn,
+.bannerError,
+.bannerInfo {
+  font-size: 12.5px;
+  padding: 7px 12px;
+  border-bottom: 1px solid #232f44;
+}
+
+.bannerWarn {
+  background: #2c2416;
+  color: #f2d9a5;
+}
+
+.bannerError {
+  background: #2c1b1b;
+  color: #e08a8a;
+}
+
+.bannerInfo {
+  background: #16233a;
+  color: #9fc1ff;
+}
+
+.bannerWarn button,
+.bannerInfo button {
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  color: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  margin: 0 2px;
+  cursor: pointer;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.center {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #232f44;
+  background: #131a26;
+}
+
+.toolButton {
+  background: #1b2536;
+  border: 1px solid #2c3a52;
+  border-radius: 8px;
+  color: #c9d6ea;
+  font-size: 14px;
+  min-width: 32px;
+  height: 28px;
+  cursor: pointer;
+}
+
+.toolButton:hover:not(:disabled) {
+  background: #22304a;
+}
+
+.toolButton:disabled {
+  opacity: 0.4;
+}
+
+.toolActive {
+  background: #2f6fed;
+  border-color: #2f6fed;
+  color: #ffffff;
+}
+
+.toolHint {
+  font-size: 12px;
+  color: #7787a0;
+  margin-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectionInfo {
+  font-size: 12px;
+  color: #9fc1ff;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .topBar {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  .appName {
+    display: none;
+  }
+
+  .projectName {
+    max-width: 120px;
+  }
+
+  .toolHint {
+    display: none;
+  }
+}

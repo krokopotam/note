@@ -8,6 +8,10 @@
  */
 import { z } from 'zod';
 import {
+  ARCHITECT_ARROW_HEADS,
+  ARCHITECT_BASE_SHAPES,
+  ARCHITECT_EDGE_STYLES,
+  ARCHITECT_SIDES,
   DESKTOP_KINDS,
   WORKSPACE_ALIGNMENTS,
   WORKSPACE_BLOCK_STYLES,
@@ -40,6 +44,13 @@ import {
   USERNAME_HINT,
   USERNAME_PATTERN,
   normalizeUsername,
+  ARCHITECT_DESCRIPTION_MAX,
+  ARCHITECT_DIAGRAMS_PER_PROJECT_MAX,
+  ARCHITECT_EDGES_MAX,
+  ARCHITECT_LAYERS_MAX,
+  ARCHITECT_NAME_MAX,
+  ARCHITECT_NODES_MAX,
+  ARCHITECT_PERMISSIONS,
 } from './manifest.js';
 
 export const NoteSchema = z.object({
@@ -570,6 +581,300 @@ export const WorkspaceChangesSchema = z.object({
   reset: z.boolean().default(false),
   /** The document as it stands now — the window keeps its own row honest. */
   workspace: WorkspaceSchema,
+});
+
+// --- architect (NOTE Architect) ------------------------------------------------
+
+/**
+ * Diagramy architektury systemów IT.
+ *
+ * Jedan diagram to jeden dokument JSON: węzły (elementy z biblioteki), konektory
+ * (połączenia z końcówkami i opisami), warstwy i ustawienia widoku. Schemat
+ * pilnuje kształtu i limitów, ale nie zna semantyki elementów — biblioteka
+ * kształtów żyje we frontendzie, a tu liczy się to, żeby zapis był zawsze
+ * kompletny, a odczyt zawsze tym samym kontraktem.
+ *
+ * `props` i `custom_fields` to wolne pola właściwości (silnik, wersja, port,
+ * właściciel…): inspektor dodaje je pod wybranym typem elementu, a serwer
+ * przechowuje je jako dane, których nie musi rozumieć.
+ */
+
+/** Jedno pole właściwości elementu (klucz → wartość z inspektora). */
+export const ArchitectCustomFieldSchema = z.object({
+  key: z.string().trim().min(1).max(40),
+  label: z.string().trim().max(120),
+  value: z.string().max(2_000),
+});
+
+/**
+ * Węzeł diagramu. `shape` to identyfikator z biblioteki (np. `postgres`),
+ * `base` — kształt podstawowy, z którego go rysujemy; `parent_id` mówi, że
+ * węzeł leży w kontenerze (domenie, module, środowisku) i że przesuwanie
+ * kontenera przenosi też jego.
+ */
+export const ArchitectNodeSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  shape: z.string().trim().min(1).max(64),
+  base: z.enum(ARCHITECT_BASE_SHAPES),
+  category: z.string().trim().max(64),
+  x: z.number(),
+  y: z.number(),
+  w: z.number().positive().max(10_000),
+  h: z.number().positive().max(10_000),
+  rotation: z.number().min(-360).max(360).default(0),
+  text: z.string().max(2_000).default(''),
+  fill: z.string().max(32).default(''),
+  stroke: z.string().max(32).default(''),
+  stroke_width: z.number().min(0).max(24).default(1.5),
+  opacity: z.number().min(0.05).max(1).default(1),
+  font_size: z.number().min(6).max(96).default(13),
+  font_color: z.string().max(32).default(''),
+  bold: z.boolean().default(false),
+  italic: z.boolean().default(false),
+  underline: z.boolean().default(false),
+  align: z.enum(['left', 'center', 'right']).default('center'),
+  icon: z.string().max(16).default(''),
+  container: z.boolean().default(false),
+  auto_size: z.boolean().default(false),
+  locked: z.boolean().default(false),
+  hidden: z.boolean().default(false),
+  layer_id: z.string().trim().max(64).default('default'),
+  parent_id: z.string().trim().max(64).nullable().default(null),
+  z: z.number().int().default(0),
+  props: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
+  custom_fields: z.array(ArchitectCustomFieldSchema).max(50).default([]),
+});
+
+/**
+ * Konektor między węzłami. Końcówki (`start_head` / `end_head`) ustawiają się
+ * niezależnie, `label` jest edytowalny i leży w `label_t` (0 = początek, 1 =
+ * koniec linii), a `waypoints` to ręczne punkty przełamania linii łamanej.
+ */
+export const ArchitectEdgeSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  from: z.string().trim().min(1).max(64),
+  to: z.string().trim().min(1).max(64),
+  from_side: z.enum(ARCHITECT_SIDES).default('auto'),
+  to_side: z.enum(ARCHITECT_SIDES).default('auto'),
+  style: z.enum(ARCHITECT_EDGE_STYLES).default('orthogonal'),
+  start_head: z.enum(ARCHITECT_ARROW_HEADS).default('none'),
+  end_head: z.enum(ARCHITECT_ARROW_HEADS).default('arrow'),
+  dashed: z.boolean().default(false),
+  color: z.string().max(32).default(''),
+  width: z.number().min(0).max(24).default(1.5),
+  label: z.string().max(500).default(''),
+  label_t: z.number().min(0).max(1).default(0.5),
+  layer_id: z.string().trim().max(64).default('default'),
+  waypoints: z.array(z.object({ x: z.number(), y: z.number() })).max(50).default([]),
+  props: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
+  custom_fields: z.array(ArchitectCustomFieldSchema).max(50).default([]),
+});
+
+/** Warstwa diagramu: nazwa, widoczność, blokada, kolejność (kolejność = pozycja w liście). */
+export const ArchitectLayerSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(1).max(120),
+  visible: z.boolean().default(true),
+  locked: z.boolean().default(false),
+});
+
+/** Ustawienia widoku: siatka, przyciąganie, rozmiar siatki. */
+export const ArchitectViewSchema = z.object({
+  grid: z.boolean().default(true),
+  snap: z.boolean().default(true),
+  grid_size: z.number().min(4).max(200).default(20),
+});
+
+/**
+ * Cały diagram w jednym dokumencie. `format` wersjonuje kształt danych:
+ * starsze wersje są podnoszone przez `normalize_data` (frontend), a format
+ * nieznany jest odrzucany, zamiast po cichu parsować go na ślepo.
+ */
+export const ArchitectDiagramDataSchema = z.object({
+  format: z.number().int().min(1).default(1),
+  nodes: z.array(ArchitectNodeSchema).max(ARCHITECT_NODES_MAX).default([]),
+  edges: z.array(ArchitectEdgeSchema).max(ARCHITECT_EDGES_MAX).default([]),
+  layers: z.array(ArchitectLayerSchema).max(ARCHITECT_LAYERS_MAX).default([]),
+  view: ArchitectViewSchema.default({}),
+});
+
+/** Projekt tak, jak widzi go jedna osoba: jej rola i kto jeszcze w nim jest. */
+export const ArchitectProjectSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  description: z.string(),
+  role: z.enum(['owner', 'edit', 'read']),
+  favorite: z.boolean(),
+  archived: z.boolean(),
+  member_count: z.number().int(),
+  member_names: z.array(z.string()),
+  diagram_count: z.number().int(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const ArchitectProjectPageSchema = z.object({ items: z.array(ArchitectProjectSchema) });
+
+export const ArchitectProjectCreateSchema = z.object({
+  name: z.string().trim().max(ARCHITECT_NAME_MAX).default(''),
+  description: z.string().trim().max(ARCHITECT_DESCRIPTION_MAX).default(''),
+});
+
+export const ArchitectProjectPatchSchema = z
+  .object({
+    name: z.string().trim().min(1).max(ARCHITECT_NAME_MAX).optional(),
+    description: z.string().trim().max(ARCHITECT_DESCRIPTION_MAX).optional(),
+    archived: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, { message: 'nie ma czego zmienić' });
+
+/** Ulubione są ustawieniem jednej osoby, nie projektu — ma własny endpoint. */
+export const ArchitectFavoritePutSchema = z.object({ favorite: z.boolean() });
+
+/** Diagram w liście: metadane bez danych (dane są ciężkie i bierze je tylko otwarcie). */
+export const ArchitectDiagramSchema = z.object({
+  id: z.number().int(),
+  project_id: z.number().int(),
+  name: z.string(),
+  description: z.string(),
+  rev: z.number().int(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  updated_by_name: z.string().nullable(),
+});
+
+export const ArchitectDiagramPageSchema = z.object({ items: z.array(ArchitectDiagramSchema) });
+
+export const ArchitectDiagramCreateSchema = z.object({
+  name: z.string().trim().max(ARCHITECT_NAME_MAX).default(''),
+  description: z.string().trim().max(ARCHITECT_DESCRIPTION_MAX).default(''),
+});
+
+export const ArchitectDiagramPatchSchema = z
+  .object({
+    name: z.string().trim().min(1).max(ARCHITECT_NAME_MAX).optional(),
+    description: z.string().trim().max(ARCHITECT_DESCRIPTION_MAX).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, { message: 'nie ma czego zmienić' });
+
+/**
+ * Zapis diagramu: dane oraz numer wersji, na której osoba je widziała.
+ * Serwer porównuje `base_rev` ze swoim licznikiem — gdy ktoś zdążył zapisać
+ * wcześniej, odpowiedź to 409 `conflict`, a nie ciche nadpisanie cudzej pracy.
+ */
+export const ArchitectDiagramSaveSchema = z.object({
+  data: ArchitectDiagramDataSchema,
+  base_rev: z.number().int().min(0),
+});
+
+export const ArchitectDiagramSaveResultSchema = z.object({
+  rev: z.number().int(),
+  updated_at: z.string(),
+});
+
+/** Jedna wersja z historii: sama metadana + rozmiar, dane są do 30 wierszy wstecz. */
+export const ArchitectRevisionSchema = z.object({
+  id: z.number().int(),
+  rev: z.number().int(),
+  size: z.number().int(),
+  saved_by_name: z.string().nullable(),
+  created_at: z.string(),
+});
+
+export const ArchitectRevisionPageSchema = z.object({ items: z.array(ArchitectRevisionSchema) });
+
+/** Członek projektu (właściciel liście nie trzeba dodawać — jest kolumną `owner_id`). */
+export const ArchitectMemberSchema = z.object({
+  user_id: z.number().int(),
+  username: z.string(),
+  permission: z.enum(ARCHITECT_PERMISSIONS),
+});
+
+/** Zaproszenie (`read`/`edit`), zmiana roli albo wycofanie dostępu (`null`). */
+export const ArchitectMemberPutSchema = z.object({
+  user_id: z.number().int(),
+  permission: z.enum(ARCHITECT_PERMISSIONS).nullable(),
+});
+
+export const ArchitectMemberPageSchema = z.object({ items: z.array(ArchitectMemberSchema) });
+
+/** Konta, które można zaprosić — wszystkie poza pytającym, jak w Workspace. */
+export const ArchitectShareableUsersSchema = z.object({
+  items: z.array(z.object({ id: z.number().int(), username: z.string() })),
+});
+
+/** Własny element biblioteki: podstawa geometryczna + kolory + ikona + rozmiar. */
+export const ArchitectCustomShapeSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(1).max(120),
+  category: z.string().trim().min(1).max(64),
+  base: z.enum(ARCHITECT_BASE_SHAPES),
+  fill: z.string().max(32).default(''),
+  stroke: z.string().max(32).default(''),
+  icon: z.string().max(16).default(''),
+  w: z.number().positive().max(2_000).default(140),
+  h: z.number().positive().max(2_000).default(80),
+});
+
+export const ArchitectShapePageSchema = z.object({ items: z.array(ArchitectCustomShapeSchema) });
+export const ArchitectShapesPutSchema = z.object({
+  shapes: z.array(ArchitectCustomShapeSchema).max(200),
+});
+
+/**
+ * Kto teraz pracuje nad diagramami projektu: puls obecności z kursorem w
+ * układzie diagramu. Okno renderuje je jako obce kursorzyki i listę „edits".
+ */
+export const ArchitectPresenceSchema = z.object({
+  user_id: z.number().int(),
+  username: z.string(),
+  diagram_id: z.number().int().nullable(),
+  x: z.number().nullable(),
+  y: z.number().nullable(),
+  updated_at: z.string(),
+});
+
+export const ArchitectPresencePageSchema = z.object({ items: z.array(ArchitectPresenceSchema) });
+
+/**
+ * Wiersz logu zmian projektu. Zdarzenie `diagram` niesie gotowe dane diagramu
+ * (tak jak Workspace niesie blok), więc okno stosuje zmianę bez dopraszenia;
+ * `reset: true` znaczy, że kursor klienta spadł spod przyciętego logu i trzeba
+ * przeczytać projekt od nowa.
+ */
+export const ArchitectEventSchema = z.object({
+  seq: z.number().int(),
+  kind: z.enum(['diagram', 'diagram_removed', 'project', 'member', 'member_removed', 'shapes']),
+  diagram_id: z.number().int().nullable(),
+  diagram: ArchitectDiagramSchema.nullable(),
+  data: ArchitectDiagramDataSchema.nullable(),
+  project: ArchitectProjectSchema.nullable(),
+  member: ArchitectMemberSchema.nullable(),
+  actor_name: z.string().nullable(),
+  created_at: z.string(),
+});
+
+export const ArchitectChangesSchema = z.object({
+  events: z.array(ArchitectEventSchema),
+  watermark: z.number().int(),
+  reset: z.boolean().default(false),
+  project: ArchitectProjectSchema,
+  presence: z.array(ArchitectPresenceSchema),
+});
+
+/** Projekt otwarty w oknie: metadane, lista diagramów, ludzie, własne kształty, watermark. */
+export const ArchitectProjectDocSchema = z.object({
+  project: ArchitectProjectSchema,
+  diagrams: z.array(ArchitectDiagramSchema).max(ARCHITECT_DIAGRAMS_PER_PROJECT_MAX),
+  members: z.array(ArchitectMemberSchema),
+  shapes: z.array(ArchitectCustomShapeSchema),
+  watermark: z.number().int(),
+});
+
+/** Diagram otwarty w edytorze: metadane + dane + numer wersji do zapisu. */
+export const ArchitectDiagramDetailSchema = z.object({
+  diagram: ArchitectDiagramSchema,
+  data: ArchitectDiagramDataSchema,
 });
 
 // --- tłumacz ----------------------------------------------------------------

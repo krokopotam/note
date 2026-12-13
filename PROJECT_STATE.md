@@ -7,7 +7,10 @@ zdjęcia w wiadomościach, emotikonki, znak na ikonie), tłumacz (strumień toke
 ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl`, nie własny backend)
 oraz **workspace** (dokument pisany razem z innymi kontami: akapity z czcionką, wielkością,
 akcentami i obrazami, zapraszanie `read`/`edit`, log zmian zamiast gniazd, czat dołączony do
-zaproszonych — na telefonie dokument i czat jako dwie zakładki).
+zaproszonych — na telefonie dokument i czat jako dwie zakładki) oraz **NOTE Architect** (edytor
+diagramów architektury systemów IT: projekty z wieloma diagramami, biblioteka 151 elementów,
+konektory z portami, kontenery, warstwy, undo/redo, autosave, wersje, udostępnianie owner/edit/read,
+eksport PNG/SVG/JSON, szablony, synchronizacja bez gniazd jak w Workspace).
 
 ## Stan
 
@@ -47,10 +50,11 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Unblock Me — uwolnij czerwony klocek w jednym pliku HTML w ramce (jak Mastermind): generator losowych plansz sprawdzanych solverem BFS (kanoniczne haszowane stany, pociągnięcie o kilka pól = 1 ruch), pula 10 zweryfikowanych solverem plansz (opt 14–21) jako awaria generatora, podpowiedzi i rozwiązanie krok po kroku liczone z bieżącej pozycji, 4 poziomy o zakresach odpowiadających zmierzonej złożoności 6×6 (losowe rozmieszczenia zamykają się przy ~18 ruchów; pomiar: 6300 konfiguracji), Pointer Events z gumowym oporem, odrzucaniem niemożliwych ruchów i snapem do siatki, deterministyczna punktacja, statystyki i postęp w `localStorage`, wznawianie partii, instrukcja z interaktywnym przykładem 4×4, testy diagnostyczne w przeglądarce | gotowy, testy logiki + próba w Chromium 900×860 i 390×844 z dotykiem, migracja 026 |
 | Flappy Bird — przelatywać przez szczeliny w jednym pliku HTML w ramce (jak Unblock Me): fizyka w stałym kroku 1/128 s z akumulatorem i obcięciem frame'u po uśpieniu karty (lot identyczny bajt w bajt przy 30/60/90/120 Hz), kolizja koła ptaka z prostokątami rur, generator ze bezpiecznym zakresem szczeliny i limitem skoku względem poprzedniej rury, trzy trudności z sufitem progresji przy 60 punktach, punkt raz na parę rur, statystyki i dźwięk w `localStorage`, pauza przy przełączeniu karty, dźwięk z oscylatorów Web Audio, 23 testy diagnostyczne w przeglądarce | gotowy, testy logiki + próba w Chromium 900×860 i 390×844 z dotykiem oraz na produkcji (HTTPS), migracja 027 |
 | Hashi (Hashiwokakero) — gra o mostach w jednym pliku HTML w ramce (jak Pipe Mania): generator najpierw układa sieć mostów, potem czyta z niej liczby, solver dowodzi jednoznaczności (backtracking + propagacja, budżet węzłów zamiast zegara), 4 poziomy 5–50 wysp, zagadka dnia z ziarna daty, podpowiedzi liczone solverem, gwiazdki/rekordy/seria dni w `localStorage` | gotowy, testy logiki + próba w Chromium 390×844, migracja 023 |
+| NOTE Architect — edytor diagramów architektury IT (biblioteka 151 elementów w 10 kategoriach + własne kształty projektu, konektory proste/ortogonalne/Bezier/łamane z końcówkami UML, kontenery zagnieżdżone, warstwy, inspektor pól per typ, undo/redo, autosave + szkic awaryjny, historia 30 wersji, udostępnianie owner/edit/read egzekwowane po stronie serwera, eksport PNG/SVG/JSON + import, 18 szablonów, autosave, synchronizacja poll + obecność z kursorami, konflikt wersji 409 z jawną decyzją) | gotowy, testy + próba w Chromium, migracja 029 |
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1644 przechodzi (backend 324, frontend 1320). `npm run lint` → czysto.
+Testy: `npm test` → 1784 przechodzi (backend 354, frontend 1430). `npm run lint` → czysto.
 
 Migracja `021_boulder_dash.sql` (ikona „Boulder Dash" na istniejące pulpity) przećwiczona w
 `db.test.js` (pętla `DOKŁADANE_GRY`), a przed restartem na serwerze zrobiona kopia `VACUUM INTO`
@@ -79,6 +83,12 @@ Migracja `026_unblock_me.sql` (ikona „Unblock Me" na istniejące pulpity) prze
 `db.test.js` (ta sama pętla `DOKŁADANE_GRY` plus `unblockme` w listach `pretendNo*`). Plik
 `unblock-me.html` dokłada się do frontu w `deploy/copy-standalone.js` i serwowany jest pod
 `/unblock-me.html`.
+
+Migracja `029_architect.sql` (osiem tabel NOTE Architect + ikona „Architekt" na istniejące pulpity
+tym samym strażnikiem NOT EXISTS co 019) przećwiczona w `db.test.js` (lista migracji, dok, archiwum)
+oraz pełnym zestawem testów API (26 przypadków: CRUD, role, konflikty wersji, historia, log zmian,
+obecność, własne kształty, separacja kont). Przed restartem na serwerze — kopia `VACUUM INTO`
+z `integrity_check: ok`, tak jak przy 019.
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na
@@ -110,6 +120,42 @@ dostało ikonę „Czaty" i slot w obu paskach.
 
 Serwer: `/home/ubuntu/src/note`, backend `127.0.0.1:8120` (systemd `note.wincyj.pl.service`),
 baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo `wg0` stał.
+
+## Decyzje (NOTE Architect)
+
+- **To nie jest osobny backend — to kolejna aplikacja w pulpicie.** NOTE Architect ma własne tabele
+  i własny router (`/api/architect/*`), ale stoi w tym samym Expressie, na tym samym porcie i z tej
+  samej bazy `data/note.db` co wszystko inne. Osobny proces+port miał sens tylko wtedy, gdyby reszta
+  pulpitu nie istniała; przy jednym serwerze jeden proces to mniej rzeczy do pszenia i restartu.
+- **Wzorzec zapożyczony z Workspace co do zdania.** Członkostwo jedyną drogą dostępu (brak = 404,
+  nie 403), rola liczona z bazy przy każdym żądaniu (`domain/access.js`), log zmian
+  (`architect_events`) z kursorem `?since=` i `reset` po przycięciu logu, dokładnie jak
+  `workspace_events`. Niczego nie wymyślono na nowo — to samo przetestowano na Workspace i plikach.
+- **Diagram to jeden dokument JSON z licznikiem `rev`.** Zapis wymaga `base_rev`; zły numer to 409
+  `conflict` i jawna decyzja człowieka (nadpisz / wczytaj cudzą), a nie ciche nadpisanie. Przed
+  każdym zapisem starsza treść leci do `architect_revisions` (ostatnie 30 na diagram), więc każda
+  wersja jest do przywrócenia, a przywrócenie samo jest zapisem.
+- **Własny silnik na SVG zamiast bibliotki (JointJS i tym podobne).** Pulpit ma Reacta, zustand i
+  zero graficznych zależności; dociągnięcie JointJS/Rete to nowa licencja, nowy bundle i ryzyko dla
+  builda, którego nikt nie chce. Edytor ma to, czego potrzebuje architektura: porty, trasy
+  ortogonalne/Bezier, kontenery, warstwy — a cały model (operacje, geometria, layouty, szablony,
+  eksport) to czyste funkcje testowane bez DOM-u. Render i eksport SVG współdzielą jeden zestaw
+  deskryptów (`exporters.ts`), więc plik PNG wygląda identycznie jak ekran.
+- **Synchronizacja bez gniazd, jak w Workspace.** Zapis buforuje się 800 ms, okno pyta o zmiany co
+  2,5 s, obecność (kto w diagramie, gdzie kursor) pulsem co 5 s. Duży diagram (>256 kB) nie jedzie
+  w logu — zdarzenie niesie metadane, a okno dociąga dane osobno, żeby log nie ważył więcej niż projekt.
+- **Własne kształty bez surowego SVG.** Własny element to podstawa geometryczna + kolory + ikona
+  (`architect_shapes`), więc do diagramu nie da się wmasować cudzego skryptu; obraz elementu przyjmuje
+  tylko `http(s):` i `data:image/`.
+- **Rozmiar dużych diagramów: osobny parser JSON-a i własny `location` w nginx.** Globalny limit 1 MB
+  zostaje dla reszty API nietknięty; trasa zapisu diagramu ma parser na 4 MB (`ARCHITECT_JSON_MAX_BYTES`)
+  i addytywny blok nginx z `client_max_body_size 5m`. Migracja 029 dokłada ikonę „Architekt” na
+  istniejące pulpity tym samym strażnikiem NOT EXISTS co 019 (Workspace).
+- **Próba w Chromium złapała prawdziwy błąd UX:** port przyłączenia żył poza `<g>` węzła, więc
+  przejście kursora z węzła na port wypalało `pointerleave` węzła i port znikał dokładnie w momencie,
+  gdy człowiek chciał go złapać. Fix: stan `portHover` trzymający port + powiększacz chwytu (11 px).
+  Drugi błąd z próby: rama okna daje aplikacji kontener z `overflow: auto`, więc apka musi mieć
+  `height: 100%` (jak Workspace) — bez tego biblioteka ciągnęła treść na kilka tysięcy pikseli.
 
 ## Decyzje (tłumacz)
 

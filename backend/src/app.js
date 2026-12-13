@@ -1,9 +1,16 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { APPS, CHAT_ATTACHMENT_MAX_MB, MAX_UPLOAD_MB, WORKSPACE_IMAGE_MAX_MB } from '@note/shared';
+import {
+  ARCHITECT_JSON_MAX_BYTES,
+  APPS,
+  CHAT_ATTACHMENT_MAX_MB,
+  MAX_UPLOAD_MB,
+  WORKSPACE_IMAGE_MAX_MB,
+} from '@note/shared';
 import { createFileStore } from './files/store.js';
 import { accountRouter, authRouter } from './http/routes/auth.js';
+import { architectRouter } from './http/routes/architect.js';
 import { chatRouter } from './http/routes/chat.js';
 import { filesRouter } from './http/routes/files.js';
 import { notesRouter } from './http/routes/notes.js';
@@ -40,6 +47,14 @@ const isTranslatorImage = (req) =>
 /** A picture for a document: raw bytes, streamed to disk like a chat photo. */
 const isWorkspaceImage = (req) =>
   req.method === 'POST' && /^\/api\/workspaces\/\d+\/images/.test(req.path);
+
+/**
+ * Zapis diagramu w NOTE Architect: ciało to JSON, ale większy niż mb, bo duży
+ * diagram (tysiące elementów) waży więcej. Dlatego ma własny parser z sufixem
+ * — globalny limit 1 mb zostaje dla reszty API nietknięty.
+ */
+const isArchitectSave = (req) =>
+  req.method === 'PUT' && /^\/api\/architect\/projects\/\d+\/diagrams\/\d+$/.test(req.path);
 
 /**
  * Build the HTTP application without starting a listener, so tests can drive the
@@ -80,9 +95,14 @@ export function createApp({
         !isFileUpload(req) &&
         !isChatAttachment(req) &&
         !isTranslatorImage(req) &&
-        !isWorkspaceImage(req),
+        !isWorkspaceImage(req) &&
+        !isArchitectSave(req),
     }),
   );
+  // Duże diagramy: osobny parser z sufixem ARCHITECT_JSON_MAX_BYTES. nginx ma
+  // dla tej trasy własny `location` z client_max_body_size — bez tego 413
+  // przyszedłby spoza aplikacji i człowiek nie dostałby komunikatu po polsku.
+  app.use(express.json({ limit: ARCHITECT_JSON_MAX_BYTES, type: isArchitectSave }));
 
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok' });
@@ -100,6 +120,9 @@ export function createApp({
   app.use('/api/desktop', desktopRouter(db, { apps }));
   app.use('/api/session', sessionRouter(db));
   app.use('/api/workspaces', workspacesRouter(db, { store: fileStore, maxImageBytes: maxWorkspaceImageBytes }));
+  // NOTE Architect: projekty diagramów architektury. Osobny router, te same
+  // sesje i te same role co w Workspace; nic wspólnego z resztą API poza nimi.
+  app.use('/api/architect', architectRouter(db));
   // A picture of a document is reached by its own address, because that address is
   // what sits in the `<img>` — the membership check happens when it is opened.
   app.use('/api', workspaceImagesRouter(db, { store: fileStore }));

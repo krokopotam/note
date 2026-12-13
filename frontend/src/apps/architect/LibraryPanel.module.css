@@ -1,0 +1,119 @@
+.panel {
+  width: 240px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid #232f44;
+  background: #131a26;
+  min-height: 0;
+}
+
+.searchRow {
+  display: flex;
+  gap: 6px;
+  padding: 10px;
+  border-bottom: 1px solid #232f44;
+}
+
+.search {
+  flex: 1;
+  min-width: 0;
+  background: #0d131d;
+  border: 1px solid #2c3a52;
+  border-radius: 6px;
+  color: #e8eefb;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.addCustom {
+  width: 30px;
+  border: 1px solid #2c3a52;
+  border-radius: 6px;
+  background: #1b2536;
+  color: #9fc1ff;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.addCustom:hover {
+  background: #22304a;
+}
+
+.list {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
+.category {
+  border-bottom: 1px solid #1c2637;
+}
+
+.categoryHead {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: none;
+  border: none;
+  color: #9fb0cc;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.categoryHead:hover {
+  color: #dce6f5;
+}
+
+.chevron {
+  font-size: 10px;
+}
+
+.items {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px 10px 10px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border: 1px solid #232f44;
+  border-radius: 8px;
+  background: #182130;
+  cursor: grab;
+  user-select: none;
+}
+
+.card:hover {
+  border-color: #3b4d6d;
+  background: #1d2839;
+}
+
+.card:active {
+  cursor: grabbing;
+}
+
+.cardLabel {
+  font-size: 10.5px;
+  color: #c2cfe2;
+  text-align: center;
+  line-height: 1.2;
+  max-height: 2.4em;
+  overflow: hidden;
+}
+
+.empty {
+  padding: 16px;
+  color: #7787a0;
+  font-size: 13px;
+}

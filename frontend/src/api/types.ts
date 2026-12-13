@@ -2,6 +2,23 @@
 // zod with them) never reach the browser bundle.
 import type { z } from 'zod';
 import type {
+  ArchitectChangesSchema,
+  ArchitectCustomShapeSchema,
+  ArchitectDiagramCreateSchema,
+  ArchitectDiagramDataSchema,
+  ArchitectDiagramDetailSchema,
+  ArchitectDiagramSchema,
+  ArchitectDiagramSaveResultSchema,
+  ArchitectEdgeSchema,
+  ArchitectEventSchema,
+  ArchitectLayerSchema,
+  ArchitectMemberSchema,
+  ArchitectNodeSchema,
+  ArchitectPresenceSchema,
+  ArchitectProjectDocSchema,
+  ArchitectProjectSchema,
+  ArchitectRevisionSchema,
+  ArchitectShareableUsersSchema,
   ChatAttachmentSchema,
   ChatPeerSchema,
   ConversationDetailSchema,
@@ -96,3 +113,31 @@ export type TranslatorStatus = z.infer<typeof TranslatorStatusSchema>;
 
 /** One model the translation service offered, and whether it answered the probe. */
 export type TranslatorProvider = TranslatorStatus['providers'][number];
+
+// --- NOTE Architect -----------------------------------------------------------
+
+export type ArchitectProject = z.infer<typeof ArchitectProjectSchema>;
+export type ArchitectProjectDoc = z.infer<typeof ArchitectProjectDocSchema>;
+export type ArchitectDiagram = z.infer<typeof ArchitectDiagramSchema>;
+export type ArchitectDiagramDetail = z.infer<typeof ArchitectDiagramDetailSchema>;
+export type ArchitectDiagramData = z.infer<typeof ArchitectDiagramDataSchema>;
+export type ArchitectNode = z.infer<typeof ArchitectNodeSchema>;
+export type ArchitectEdge = z.infer<typeof ArchitectEdgeSchema>;
+export type ArchitectLayer = z.infer<typeof ArchitectLayerSchema>;
+export type ArchitectMember = z.infer<typeof ArchitectMemberSchema>;
+export type ArchitectRevision = z.infer<typeof ArchitectRevisionSchema>;
+export type ArchitectCustomShape = z.infer<typeof ArchitectCustomShapeSchema>;
+export type ArchitectPresence = z.infer<typeof ArchitectPresenceSchema>;
+export type ArchitectEvent = z.infer<typeof ArchitectEventSchema>;
+export type ArchitectChanges = z.infer<typeof ArchitectChangesSchema>;
+export type ArchitectShareableUsers = z.infer<typeof ArchitectShareableUsersSchema>;
+export type ArchitectSaveResult = z.infer<typeof ArchitectDiagramSaveResultSchema>;
+export type ArchitectDiagramCreateInput = z.infer<typeof ArchitectDiagramCreateSchema>;
+
+/** 'owner' — theirs; 'edit' — also draws; 'read' — views only. */
+export type ArchitectRole = ArchitectProject['role'];
+/** Base shape a library item (built-in or custom) is drawn from. */
+export type ArchitectBaseShape = ArchitectNode['base'];
+export type ArchitectSide = ArchitectEdge['from_side'];
+export type ArchitectEdgeStyle = ArchitectEdge['style'];
+export type ArchitectArrowHead = ArchitectEdge['end_head'];

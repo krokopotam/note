@@ -148,6 +148,9 @@ export const APPS = [
   { id: 'translator', title: 'Tłumacz', width: 1000, height: 660 },
   // Dokument pisany razem: potrzebny szeroki pas na kartkę i drugi pasek na czat.
   { id: 'workspace', title: 'Workspace', width: 1180, height: 760 },
+  // Projektowanie architektury: edytor diagramów potrzebuje całego okna —
+  // biblioteka z lewej, obszar roboczy na środku, inspektor z prawej.
+  { id: 'architect', title: 'Architekt', width: 1280, height: 820 },
   ...GAMES,
 ];
 
@@ -348,6 +351,106 @@ export const WORKSPACE_TEXT_COLORS = [
   '#8a5a00',
 ];
 export const WORKSPACE_HIGHLIGHT_COLORS = ['#f5e14b', '#8ee0a1', '#8ecbff', '#f2a1c8', 'transparent'];
+
+// --- architect (NOTE Architect) ------------------------------------------------
+
+/**
+ * Projektowanie architektury systemów IT: projekty, w których każdego diagram
+ * rysuje się z biblioteki elementów (serwery, bazy, kolejki, chmura, UML, C4),
+ * łączy się je konektorami i udostępnia się innym kontom NOTE z rolami
+ * owner / edit / read — dokładnie jak w Workspace, bo to ten sam wzorzec:
+ * członkostwo jest jedyną drogą dostępu, rola wychodzi z bazy, a każdy zapis
+ * zostawia wiersz w logu zmian, po którym inne okno jedzie znacznikiem `?since=`.
+ */
+
+/** Nazwa i opis projektu; diagram ma nazwę jak dokument. */
+export const ARCHITECT_NAME_MAX = 200;
+export const ARCHITECT_DESCRIPTION_MAX = 2_000;
+export const ARCHITECT_DEFAULT_PROJECT_NAME = 'Nowy projekt';
+export const ARCHITECT_DEFAULT_DIAGRAM_NAME = 'Nowy diagram';
+
+/** Ile projektów i diagramów może mieć jedno konto — granica porządku, nie produkcyjnego limitsu. */
+export const ARCHITECT_PROJECTS_MAX = 200;
+export const ARCHITECT_DIAGRAMS_PER_PROJECT_MAX = 100;
+
+/** Role udostępniania: read =Viewer, edit =Editor; owner jest właścicielem i nie potrzebuje wiersza. */
+export const ARCHITECT_PERMISSIONS = ['read', 'edit'];
+export const ARCHITECT_MEMBERS_MAX = 32;
+
+/**
+ * Jedan diagram to jeden dokument JSON (węzły, konektory, warstwy, widok).
+ * Limit bajtowy pilnuje, żeby jedno żądanie nie zjadło pamięci serwera, a limit
+ * elementów mówi wprost, kiedy diagram jest już za duży na sensowną pracę.
+ */
+export const ARCHITECT_DIAGRAM_MAX_BYTES = 2_000_000;
+export const ARCHITECT_NODES_MAX = 5_000;
+export const ARCHITECT_EDGES_MAX = 8_000;
+export const ARCHITECT_LAYERS_MAX = 32;
+
+/** Ile wersji diagramu trzyma serwer (starsze są przycinane przy zapisie). */
+export const ARCHITECT_REVISIONS_KEEP = 30;
+/** Ile logu zmian trzyma projekt — starsze wiersze są przycinane, klient dostaje `reset`. */
+export const ARCHITECT_EVENT_LOG_KEEP = 800;
+
+/**
+ * Ile bajtów danych diagramu może nieść jeden wiersz logu. Powyżej tego sufitu
+ * zdarzenie niesie tylko metadane, a okno dociąga dane osobnym żądaniem —
+ * bez tego kilka dużych diagramów wyprodukowałoby log ważniejszy niż sam projekt.
+ */
+export const ARCHITECT_EVENT_DATA_MAX_BYTES = 256_000;
+
+/**
+ * Sufit ciała JSON-a dla trasy zapisu diagramu (osobny parser w app.js, bo
+ * globalny limit 1 mb dotyczy reszty API). nginx ma odpowiedni `location`
+ * z `client_max_body_size` — bez tego 413 przyszedłby spoza aplikacji.
+ */
+export const ARCHITECT_JSON_MAX_BYTES = 4_000_000;
+
+/**
+ * Synchronizacja jak w Workspace: zapis buforuje się (jedno żądanie na pauzę,
+ * nie na każdy klawisz), a okno pyta o zmiany co `ARCHITECT_POLL_MS`, więc cudza
+ * zmiana jest widoczna w ~2,5 s bez gniazda WebSocket. Obecność (kto edytuje,
+ * gdzie ma kursor) odświeża się pulsem co `ARCHITECT_PRESENCE_TTL_MS / 2`.
+ */
+export const ARCHITECT_PUSH_DEBOUNCE_MS = 800;
+export const ARCHITECT_POLL_MS = 2_500;
+export const ARCHITECT_PRESENCE_TTL_MS = 12_000;
+export const ARCHITECT_PRESENCE_PING_MS = 5_000;
+
+/** Rozmiar siatki pomocniczej, do której przyciągają elementy. */
+export const ARCHITECT_GRID_SIZES = [10, 20, 25, 50, 100];
+
+/**
+ * Podstawy geometryczne, z których złożony kształt biblioteki jest rysowany.
+ * Żyją w manifeście, bo frontend potrzebuje ich jako WARTOŚCI (lista w select,
+ * miniatury), a schematy zod podróżują do przeglądarki tylko jako typy.
+ */
+export const ARCHITECT_BASE_SHAPES = [
+  'rect',
+  'roundrect',
+  'ellipse',
+  'diamond',
+  'hexagon',
+  'trapez',
+  'container',
+  'note',
+  'label',
+  'text',
+  'image',
+  'cylinder',
+  'cloud',
+  'actor',
+  'package',
+  'component',
+  'line',
+];
+
+/** Kierunki, z których konektor może wychodzić i do których wchodzi. */
+export const ARCHITECT_SIDES = ['auto', 'n', 's', 'e', 'w'];
+
+/** Rodzaje linii i końcówek konektora. */
+export const ARCHITECT_EDGE_STYLES = ['orthogonal', 'straight', 'curve', 'polyline'];
+export const ARCHITECT_ARROW_HEADS = ['none', 'arrow', 'open', 'triangle', 'diamond', 'circle', 'inheritance'];
 
 /** @param {string} id @returns {(typeof APPS)[number] | null} */
 export const appById = (id) => APPS.find((app) => app.id === id) ?? null;

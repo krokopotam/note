@@ -118,6 +118,35 @@ export function WorkspaceIcon({ size = 48 }: IconProps) {
   );
 }
 
+/**
+ * Projekt architektury: trzy węzły połączone konektorami na siatki —
+ * diagram systemu, a nie dokument ani okno.
+ */
+export function ArchitectIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      <rect x="5" y="6" width="38" height="36" rx="5" fill="#17324d" />
+      <path
+        d="M5 14h38M5 24h38M5 34h38M15 6v36M27 6v36M37 6v36"
+        stroke="#245074"
+        strokeWidth="1"
+        opacity="0.7"
+      />
+      <rect x="9" y="9" width="12" height="8" rx="2" fill="#4b8ef0" />
+      <rect x="27" y="27" width="13" height="8" rx="2" fill="#5fd08a" />
+      <ellipse cx="33" cy="14" rx="6.5" ry="4.5" fill="#f2b544" />
+      <path
+        d="M21 13h5.5M15 17v7.5a2 2 0 0 0 2 2h9.5M33 18.5v8"
+        stroke="#cfe3ff"
+        strokeWidth="1.8"
+        fill="none"
+        strokeLinecap="round"
+      />
+      <path d="M33 26.5l-2 3h4z" fill="#cfe3ff" />
+    </svg>
+  );
+}
+
 export function FilesIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>

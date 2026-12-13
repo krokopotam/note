@@ -1,0 +1,115 @@
+.panel {
+  border-top: 1px solid #232f44;
+  background: #131a26;
+  max-height: 220px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #9fb0cc;
+}
+
+.head button {
+  background: #1b2536;
+  border: 1px solid #2c3a52;
+  border-radius: 6px;
+  color: #9fc1ff;
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 8px;
+  overflow-y: auto;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px;
+  border-radius: 6px;
+}
+
+.row:hover {
+  background: #182130;
+}
+
+.eye,
+.lock {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px;
+  line-height: 1;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  color: #d5deed;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: default;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 4px;
+}
+
+.count {
+  color: #66788f;
+  font-size: 11px;
+}
+
+.rename {
+  flex: 1;
+  min-width: 0;
+  background: #0d131d;
+  border: 1px solid #2c3a52;
+  border-radius: 4px;
+  color: #e8eefb;
+  font-size: 12.5px;
+  padding: 2px 4px;
+}
+
+.controls {
+  display: flex;
+  gap: 2px;
+}
+
+.controls button {
+  background: none;
+  border: none;
+  color: #8fa0ba;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.controls button:hover:not(:disabled) {
+  background: #22304a;
+  color: #dce6f5;
+}
+
+.controls button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

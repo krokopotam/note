@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import type { ComponentType, LazyExoticComponent } from 'react';
 import { appById } from '@note/shared/manifest';
 import {
+  ArchitectIcon,
   Billiard2dIcon,
   Billiard3dIcon,
   BubblesIcon,
@@ -88,6 +89,25 @@ function Billiards3dView(props: AppProps) {
 }
 
 /**
+ * NOTE Architect jest drugim najcięższym oknem w pulpicie (pełny edytor
+ * diagramów), a otwiera się go rzadziej niż kalkulator — ładuje się więc
+ * przy pierwszym otwarciu, tak jak stół 3D.
+ */
+const ArchitectLazy = lazy(() =>
+  import('../apps/architect/ArchitectApp').then((module) => ({
+    default: module.ArchitectApp,
+  })),
+) as LazyExoticComponent<ComponentType<AppProps>>;
+
+function ArchitectView(props: AppProps) {
+  return (
+    <Suspense fallback={<div style={{ padding: 24, color: '#9fb0cc' }}>Wczytywanie Architekta…</div>}>
+      <ArchitectLazy {...props} />
+    </Suspense>
+  );
+}
+
+/**
  * Application registry — the only coupling point between the desktop shell and
  * the apps it hosts.
  *
@@ -112,6 +132,7 @@ const APP_VIEWS: Record<string, ComponentType<AppProps>> = {
   stickies: StickiesApp,
   translator: TranslatorApp,
   workspace: WorkspaceApp,
+  architect: ArchitectView,
   // Games are ordinary windows: no store, no API, nothing to synchronise.
   snake: SnakeApp,
   tetris: TetrisApp,
@@ -171,6 +192,8 @@ export function AppGlyph({ appId, size = 48 }: { appId: string; size?: number })
       return <TranslatorIcon size={size} />;
     case 'workspace':
       return <WorkspaceIcon size={size} />;
+    case 'architect':
+      return <ArchitectIcon size={size} />;
     case 'snake':
       return <SnakeIcon size={size} />;
     case 'tetris':

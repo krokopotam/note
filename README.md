@@ -7,8 +7,10 @@ okna, dock, launcher, kalkulator, notatnik z zakładkami, karteczki,
 pogrubienie, podkreślenie, skreślenie, kolory, nagłówki, listy, wyrównanie, obrazy), z czatem
 dołączonym do zaproszonych osób —
 pliki (drag & drop do zasobów, współdzielonych z innymi kontami), czaty — rozmowy z innymi
-kontami, ze zmianą wiadomości przez 5 minut, ze zdjęciami i emotikonkami — oraz tłumacz
-z odczytywaniem zdjęć (przepisze paragon i od razu przetłumaczy).
+kontami, ze zmianą wiadomości przez 5 minut, ze zdjęciami i emotikonkami — tłumacz
+z odczytywaniem zdjęć (przepisze paragon i od razu przetłumaczy) oraz **NOTE Architect** —
+edytor diagramów architektury systemów IT z biblioteką 151 elementów, konektorami, warstwami,
+szablonami i udostępnianiem projektów innym kontom.
 Konta z własną przestrzenią: każdy widzi tylko swoje notatki, karteczki, pliki i układ pulpitu.
 Backend Node + SQLite w pliku, jeden proces, jeden port.
 
@@ -23,6 +25,7 @@ przeglądarka
               ├── /api/chat/* → rozmowy, wiadomości i zdjęcia (API ankiety, bez gniazd)
               ├── /api/workspaces/* → dokument + log zmian (też bez gniazd), obrazy na dysk
               │                        data/files/workspaces/<dokument>/<uuid>
+              ├── /api/architect/* → projekty diagramów + log zmian (bez gniazd)
               ├── /api/files/*→ strumień na dysk  data/files/<zasób>/<uuid>
               ├── /api/translator/* → dalej do serwisu z modelami (patrz „Tłumacz")
               └── /           → frontend/dist  ┘
@@ -145,6 +148,19 @@ przez role/etykiety, więc zmiana CSS albo markupu nie przewraca testów.
 | DELETE | `/api/workspaces/:id/blocks/:blockId` | usunięcie akapitu (razem z bajtami obrazu) |
 | POST | `/api/workspaces/:id/images?name=` | obraz do dokumentu — ciało to surowe bajty |
 | GET | `/api/workspace-images/:id?v=` | serwowanie obrazu (tylko członkom dokumentu) |
+| GET/POST | `/api/architect/projects` | moje projekty (własne i udostępnione; `?q=&sort=&filter=`) / nowy projekt (dostaje pierwszy diagram) |
+| GET/PATCH/DELETE | `/api/architect/projects/:id` | projekt z diagramami, ludźmi i kształtami / nazwa, opis, archiwum / usunięcie |
+| POST | `/api/architect/projects/:id/duplicate` | kopia projektu (diagramy i kształty, bez członkostwa) |
+| PUT | `/api/architect/projects/:id/favorite` | `{ favorite }` — ulubione jednej osoby |
+| GET | `/api/architect/projects/:id/shareable` | konta, które można zaprosić |
+| PUT | `/api/architect/projects/:id/members` | `{ user_id, permission: "read" \| "edit" \| null }` — zaproszenie, zmiana roli, cofnięcie (tylko owner) |
+| GET/POST | `/api/architect/projects/:id/diagrams[/:diagramId]` | lista diagramów / nowy; pełne dane diagramu |
+| PATCH/DELETE | `/api/architect/projects/:id/diagrams/:diagramId` | nazwa, opis / usunięcie |
+| PUT | `/api/architect/projects/:id/diagrams/:diagramId` | `{ data, base_rev }` — zapis; zła wersja = 409 `conflict` |
+| GET/POST | `/api/architect/projects/:id/diagrams/:diagramId/revisions[/:revId/restore]` | historia wersji / przywrócenie |
+| GET | `/api/architect/projects/:id/changes?since=` | log zmian od watermarku (+ obecność); `reset: true` = przeczytaj projekt od nowa |
+| PUT | `/api/architect/projects/:id/diagrams/:diagramId/presence` | puls „jestem w diagramu” z kursorem |
+| GET/PUT | `/api/architect/projects/:id/shapes` | własne kształty biblioteki projektu |
 | GET/POST | `/api/files/resources` | lista zasobów / nowy zasób |
 | GET/PATCH/DELETE | `/api/files/resources/:id` | zagląd (z listą osób), zmiana nazwy, usunięcie |
 | GET | `/api/files/resources/:id/files?q=` | pliki w zasobie, szukanie po nazwie |
@@ -449,6 +465,50 @@ więc żadna nazwa z zewnątrz nie ma wpływu na ścieżkę (`../../etc/passwd` 
 Limit pliku to 100 MB (`MAX_UPLOAD_MB`). Upload idzie strumieniowo na dysk — ciało żądania nie jest
 buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RAM-u. W nginx blok
 `/api/files/` ma osobno `client_max_body_size 105m` i `proxy_request_buffering off`.
+
+## NOTE Architect
+
+Projektowanie architektury systemów IT: projekty z wieloma diagramami, w których rysuje się
+logikę i fizykę systemów — moduły, mikroserwisy, API, bazy, kolejki, infrastrukturę, sieci, UML i C4.
+Każdy projekt należy do konta, a właściciel udostępnia go innym kontom NOTE z rolami
+**owner / edit (Editor) / read (Viewer)** — dokładnie jak w Workspace i plikach, bo to ten sam wzorzec:
+członkostwo jest jedyną drogą dostępu (brak członkostwa to 404, nie 403), rola wychodzi z bazy przy
+każdym żądaniu, a każdy zapis zostawia wiersz w logu zmian.
+
+**Edytor** (własny, na SVG — bez ciężkich bibliotek, bo React + zustand już są w pulpicie):
+
+- biblioteka 151 elementów w dziesięciu kategoriach (podstawy, architektura aplikacji, bazy,
+  DevOps, sieć, ludzie, integracje, UML, C4, chmura) z wyszukiwarką; własne elementy projektu
+  zapisują się w bazie (`architect_shapes`) i współdzielą z zaproszonymi — własny kształt to
+  podstawa geometryczna + kolory + ikona, więc do diagramu nie da się wmasować cudzego skryptu,
+- konektory: proste, ortogonalne, łagodne (Bezier) i łamane z ręcznymi punktami; końcówki
+  (strzałka, otwarta, trójkąt, romb, koło, dziedziczenie UML) ustawiane osobno dla początku i końca;
+  przyłączają się do portów węzłów i trzymają przy nich podczas przesuwania, a etykiety
+  (np. „TCP : 5432”, „Kafka Event”) są edytowalne i mają własne pola (protokół, port, autoryzacja),
+- kontenery (domeny, moduły, środowiska, trust boundaries) zagnieżdżane, przenoszące zawartość
+  i opcjonalnie dociągające rozmiar; warstwy diagramu z widocznością, blokadą i kolejnością,
+- inspektor właściwości rysowany z katalogu pól per typ elementu (baza: silnik/port/replikacja;
+  mikroserwis: język/endpoint/zależności; API: metoda/endpoint/auth) + własne pola klucz–wartość,
+- undo/redo (stos migawek), snap do siatki, inteligentne prowadnice, wyrównywanie i rozrządzanie,
+  automatyczne rozmieszczanie (hierarchiczny, drzewo, koło, siatka, siły), wyszukiwarka w diagramu,
+  walidacja (osierocone komponenty), minimapa, skróty klawiaturowe, menu kontekstowe, motyw ciemny/jasny,
+- eksport PNG (1–3×), SVG, JSON diagramu i JSON całego projektu + import z walidacją, wydruk,
+  18 szablonów startowych (Three-Tier, mikroserwisy, C4, Kubernetes, CI/CD i inne),
+- synchronizacja bez gniazd jak w Workspace: zapis buforuje się (800 ms), okno pyta o zmiany co 2,5 s,
+  obecność (kto w diagramie, gdzie kursor) pulsem co 5 s; konflikt wersji (dwa okna na tym samym
+  `rev`) to jawny 409 i decyzja człowieka: nadpisz albo wczytaj cudzą wersję. Historia: ostatnie 30
+  wersji diagramu z przywracaniem.
+
+**Dane:** jedna tabela na projekt (`architect_projects`), członkowie (`architect_members`),
+diagramy jako jeden dokument JSON z licznikiem wersji (`architect_diagrams`), wersje
+(`architect_revisions`), log zmian (`architect_events`), własne kształty (`architect_shapes`)
+i puls obecności (`architect_presence`). Migracja `029_architect.sql` dokłada też ikonę
+„Architekt” na istniejące pulpity — ten sam zabieg co przy Workspace (019).
+
+**Rozmiar:** diagram to jeden dokument JSON do 2 MB (osobny parser JSON-a dla tej trasy w `app.js`
+i własny `location` w nginx z `client_max_body_size 5m` — reszta API i nginx zostaje nietknięta);
+limit 5000 węzłów i 8000 konektorów. Renderowanie: memoizowane węzły, siatka jako tło CSS,
+podgląd przeciągania bez wejścia do store (jedno committed na gest).
 
 ## Gry
 

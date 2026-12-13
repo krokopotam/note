@@ -1,0 +1,241 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 14, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+
+.dialog {
+  background: #151d2b;
+  border: 1px solid #2c3a52;
+  border-radius: 14px;
+  padding: 20px;
+  width: min(560px, calc(100vw - 40px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: #e8eefb;
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.dialog h3 {
+  margin: 8px 0 0;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #8fa0ba;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.row input,
+.row select {
+  flex: 1;
+  min-width: 0;
+  background: #0d131d;
+  border: 1px solid #2c3a52;
+  border-radius: 8px;
+  color: #e8eefb;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #10161f;
+  border: 1px solid #232f44;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.list li .who {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list li select {
+  background: #0d131d;
+  border: 1px solid #2c3a52;
+  border-radius: 6px;
+  color: #c9d6ea;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+.owner {
+  color: #f2b544;
+  font-size: 11px;
+}
+
+.danger {
+  background: none;
+  border: none;
+  color: #d99;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.danger:hover {
+  background: #2c1b1b;
+}
+
+.primary {
+  background: #2f6fed;
+  border: none;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.ghost {
+  background: #1b2536;
+  border: 1px solid #2c3a52;
+  border-radius: 8px;
+  color: #c9d6ea;
+  font-size: 13px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.error {
+  color: #e08a8a;
+  font-size: 13px;
+  margin: 0;
+}
+
+.hint {
+  color: #7787a0;
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.table th {
+  text-align: left;
+  color: #8fa0ba;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-bottom: 1px solid #232f44;
+}
+
+.table td {
+  padding: 6px;
+  border-bottom: 1px solid #1c2637;
+  color: #c9d6ea;
+}
+
+.table button {
+  background: #1b2536;
+  border: 1px solid #2c3a52;
+  border-radius: 6px;
+  color: #9fc1ff;
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.fieldLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: #9fb0cc;
+}
+
+.fieldLabel input,
+.fieldLabel textarea {
+  background: #0d131d;
+  border: 1px solid #2c3a52;
+  border-radius: 8px;
+  color: #e8eefb;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #c2cfe2;
+  cursor: pointer;
+}
+
+.check select {
+  background: #0d131d;
+  border: 1px solid #2c3a52;
+  border-radius: 6px;
+  color: #c9d6ea;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+.diagramName {
+  background: none;
+  border: none;
+  color: #c9d6ea;
+  cursor: pointer;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  padding: 0;
+}
+
+.diagramNameActive {
+  color: #9fc1ff;
+}

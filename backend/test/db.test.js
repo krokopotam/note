@@ -41,6 +41,14 @@ describe('database bootstrap', () => {
         'workspace_images',
         'workspace_blocks',
         'workspace_events',
+        'architect_projects',
+        'architect_members',
+        'architect_favorites',
+        'architect_diagrams',
+        'architect_revisions',
+        'architect_events',
+        'architect_shapes',
+        'architect_presence',
       ]),
     );
   });
@@ -201,6 +209,7 @@ describe('database bootstrap', () => {
       { version: '026_unblock_me.sql' },
       { version: '027_flappy_bird.sql' },
       { version: '028_gomoku.sql' },
+      { version: '029_architect.sql' },
     ]);
     second.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -273,6 +282,7 @@ describe('upgrading a database that predates accounts', () => {
       '026_unblock_me.sql',
       '027_flappy_bird.sql',
       '028_gomoku.sql',
+      '029_architect.sql',
     ]);
 
     const owner = findByUsername(db, 'wincyj');
@@ -315,7 +325,7 @@ describe('upgrading a database that predates accounts', () => {
       .all()
       .map((row) => row.app_id);
     // Dokłada też ikonę aplikacji, których konto miało już poukładany pulpit.
-    expect(dock).toEqual(['calculator', 'files', 'chat', 'translator', 'workspace']);
+    expect(dock).toEqual(['calculator', 'files', 'chat', 'translator', 'workspace', 'architect']);
   });
 
   it('does not hand an icon to an account that has no desktop yet', () => {
