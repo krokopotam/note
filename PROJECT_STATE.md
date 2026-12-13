@@ -93,6 +93,10 @@ z `integrity_check: ok`, tak jak przy 019. **Wdrożona 2026-12-13** — na serwe
 (po jednej na pulpit) i szesnaście slotów (po dwa na konto), `integrity_check: ok`, konta próbne
 usunięte po próbie.
 
+Zasada warsztatowa ustalona z człowiekiem (2026-12-14): **po każdym domkniętym zadaniu agent sam
+robi `./deploy/push.sh` + restart serwisu + `git push`** — bez pytania. Dotyczy też następnych
+sesji.
+
 Wdrożenie NOTE Architect na `https://note.wincyj.pl` (2026-12-13): `push.sh` przez publiczny adres
 (`wg0` stał), kopia bazy `note-przed-architektem-*.db` przed restartem, vhost nginx odświeżony
 `install-https.sh` (addytywny `location` dla trasy zapisu diagramu, `client_max_body_size 5m`),
