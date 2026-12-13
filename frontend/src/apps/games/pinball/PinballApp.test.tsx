@@ -8,6 +8,12 @@ import { PinballApp } from './PinballApp';
  * klatek. Dzięki temu testy naprawdę prowadzą partię klatka po klatce,
  * zamiast tylko patrzeć, czy komponent się renderuje.
  */
+
+/* Partie do końca liczą tutaj ~50 s symulowanego czasu klatka po klatce —
+   przy równoległym suite'ie potrafią przekroczyć domyślne 5 s granicy.
+   15 s zostawia zapas i nie zmienia niczego poza górnym limitem czasu. */
+vi.setConfig({ testTimeout: 15000 });
+
 let klatki: Array<(czas: number) => void>;
 
 function atrapaPłótna(): void {
