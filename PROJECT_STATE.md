@@ -45,11 +45,12 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Slitherlink (Fences, Loopy) — jedna zamknięta pętla w jednym pliku HTML w ramce (jak Hashi): generator składa pętlę z rosnącego zbioru pól, czyta z niej liczby, wycina wskazówki dowodząc solverem jednoznaczności (budżet węzłów i łącznej pracy, nie zegar), 4 poziomy 5×5–10×10, trzy stany krawędzi, podpowiedzi z rozwiązania, gwiazdki/rekordy/zagadka dnia w `localStorage`, testy diagnostyczne w przeglądarce | gotowy, testy logiki + próba w Chromium 390×844 i w oknie pulpitu, migracja 024 |
 | Mastermind — odgadnij tajny kod kolorów w jednym pliku HTML w ramce (jak Slitherlink): znaczniki liczone w dwóch etapach (trafienia idealne, potem liczniki kolorów z reszty — powtórki nigdy nie liczone podwójnie), 4 poziomy 3·5·10 / 4·6·10 / 5·7·10 / 6·8·12, trzy tryby (Klasyczny, Bez powtórzeń, Wyzwanie z losową konfiguracją i mnożnikiem punktów ×1,5), podpowiedzi zawsze prawdziwe, deterministyczna punktacja, statystyki osobno na tryb, wznawianie partii po odświeżeniu, paleta daltoników (Okabe–Ito) i symbole na pionkach, testy diagnostyczne w przeglądarce | gotowy, testy logiki + próba w Chromium 900×860 i 390×844 z dotykiem, migracja 025 |
 | Unblock Me — uwolnij czerwony klocek w jednym pliku HTML w ramce (jak Mastermind): generator losowych plansz sprawdzanych solverem BFS (kanoniczne haszowane stany, pociągnięcie o kilka pól = 1 ruch), pula 10 zweryfikowanych solverem plansz (opt 14–21) jako awaria generatora, podpowiedzi i rozwiązanie krok po kroku liczone z bieżącej pozycji, 4 poziomy o zakresach odpowiadających zmierzonej złożoności 6×6 (losowe rozmieszczenia zamykają się przy ~18 ruchów; pomiar: 6300 konfiguracji), Pointer Events z gumowym oporem, odrzucaniem niemożliwych ruchów i snapem do siatki, deterministyczna punktacja, statystyki i postęp w `localStorage`, wznawianie partii, instrukcja z interaktywnym przykładem 4×4, testy diagnostyczne w przeglądarce | gotowy, testy logiki + próba w Chromium 900×860 i 390×844 z dotykiem, migracja 026 |
+| Flappy Bird — przelatywać przez szczeliny w jednym pliku HTML w ramce (jak Unblock Me): fizyka w stałym kroku 1/128 s z akumulatorem i obcięciem frame'u po uśpieniu karty (lot identyczny bajt w bajt przy 30/60/90/120 Hz), kolizja koła ptaka z prostokątami rur, generator ze bezpiecznym zakresem szczeliny i limitem skoku względem poprzedniej rury, trzy trudności z sufitem progresji przy 60 punktach, punkt raz na parę rur, statystyki i dźwięk w `localStorage`, pauza przy przełączeniu karty, dźwięk z oscylatorów Web Audio, 23 testy diagnostyczne w przeglądarce | gotowy, testy logiki + próba w Chromium 900×860 i 390×844 z dotykiem oraz na produkcji (HTTPS), migracja 027 |
 | Hashi (Hashiwokakero) — gra o mostach w jednym pliku HTML w ramce (jak Pipe Mania): generator najpierw układa sieć mostów, potem czyta z niej liczby, solver dowodzi jednoznaczności (backtracking + propagacja, budżet węzłów zamiast zegara), 4 poziomy 5–50 wysp, zagadka dnia z ziarna daty, podpowiedzi liczone solverem, gwiazdki/rekordy/seria dni w `localStorage` | gotowy, testy logiki + próba w Chromium 390×844, migracja 023 |
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1615 przechodzi (backend 320, frontend 1295). `npm run lint` → czysto.
+Testy: `npm test` → 1644 przechodzi (backend 324, frontend 1320). `npm run lint` → czysto.
 
 Migracja `021_boulder_dash.sql` (ikona „Boulder Dash" na istniejące pulpity) przećwiczona w
 `db.test.js` (pętla `DOKŁADANE_GRY`), a przed restartem na serwerze zrobiona kopia `VACUUM INTO`
@@ -1845,3 +1846,64 @@ diagnostyka w przeglądarce 17/17 → partia do ekranu `Wygrana!` → statystyki
 (975 punktów, najlepszy czas 523 ms) → zero błędów konsoli (poza oczekiwanym 401 sprawdzenia
 sesji przed logowaniem). Dotyk, długie przytrzymanie i brak poziomego przewijania sprawdzane
 lokalnie w Chromium 390×844 z `hasTouch`/`isMobile` (DPR 3) — nie na prawdziwym Androidzie.
+
+## Decyzje (Flappy Bird — stały krok, impuls który nadaje prędkość, sufit który zabija)
+
+Zgłoszenie: „napisz grę wg wskazówek [kompletna specyfikacja Flappy Birda], zainstaluj na
+note.wincyj.pl analogicznie jak inne gry". Specyfikacja była szczegółowa (model fizyki
+`velocityY += gravity * deltaTime`, stały krok z akumulatorem, koło kontra prostokąty,
+proceduralny generator z limitami, trzy warianty trudności, testy diagnostyczne), więc port
+zrobiłem jak przy Unblock Me: jeden plik HTML w korzeniu, okno pulpitu jako ramka z `srcDoc`,
+logika wycięta z pliku do testów.
+
+- **Impuls nadaje prędkość, nie dodaje do niej.** `velocityY = flapStrength` zamiast
+  `+=`: kolejny tap zawsze daje dokładnie -450 px/s, niezależnie od tego, co ptak robił
+  przed chwilą — sterowanie przewidywalne i powtarzalne, jak chciała specyfikacja.
+- **Sufit też zabija.** Zasady mówią, że uderzenie w górną LUB dolną granicę kończy grę,
+  więc sufit nie jest ścianą do odbijania się od niej: trafienie w niego kończy partię
+  (z małym odbiciem od rury/sufitu i animacją upadku, żeby zderzenie było czytelne).
+- **Stały krok 1/128 s, nie 1/120.** Potęga dwójki: akumulator czasu nie gromadzi
+  śmieci po zmiennoprzecinku, więc test „lot przy 32/64/128 klatkach" wychodzi bajt w
+  bajt równy, a nie „około tego samego". Frame dłuższy niż 50 ms (uśpienie karty) jest
+  obcinany — powrót do aktywnej karty nie teleportuje ptaka.
+- **Generator ma limity, nie szczęście.** Środek szczeliny losowany w zakresie [46 +
+  pół szczeliny, 544 − 60 − pół szczeliny], skok względem poprzedniej rury ograniczony
+  do `maxSkok = min(185, max(90, odstep * 0.62))` — ile ptak realnie zdąży wspiąć się
+  w czasie między rurami. Test generuje 300 par na trzech trudnościach i pilnuje obu
+  granic; niemożliwych konfiguracji po prostu nie ma skąd się wziąć.
+- **Autopilot zamiast „ludzkiego" gracza w próbie przeglądarkowej.** Próba nie tapie
+  na oślep: `setInterval` celujący w środek najbliższej szczeliny zdejmuje punkty —
+  to dowód, że szczeliny są przeleczone, a nie tylko wygenerowane. Świadoma kolizja
+  (celowo w sufit) domyka partię i sprawdza ekran Game Over.
+- **Wynik w górnym pasie, nie na planszy.** Specyfikacja chciała dużego wyniku, który
+  nie zasłania przeszkód ani ptaka: duży biały tekst z ciemnym obrysem siedzi w pasku
+  HUD nad canvasem, a na planszy pojawia się tylko krótki popup „+1" z miejsca
+  pokonanej rury.
+- **Testy w dwóch miejscach, bez duplikowania logiki.** Blok `LOGIKA_START/KONIEC`
+  nie zna dokumentu, więc `flappybirdLogika.test.ts` wykonuje go przez `?raw` — 22
+  asercje na fizykę, kolizje, generator, punktację, trudność i statystyki, plus test
+  że blok w ogóle nie tyka `document.`/`window.`/`localStorage.`. `diagnostyka()`
+  w przeglądarce dokłada kontrole interfejsu (DOM, rozmiar przycisków, stany) i
+  odpala się `#testy`-em w adresie albo guzikiem w Statystykach: 23/23.
+
+Czego nie testowałem na żywo: nie grałem na prawdziwym Androidzie — dotyk, szybkie
+tapnięcia i DPR 3 były w Chromium z `hasTouch`/`isMobile`, a próby w oknie pulpitu
+robiłem myszą i tapnięciem w Chromium 900×860.
+
+**Wdrożone 2026-12-13** (`HOST_SSH=ubuntu@57.129.68.45 ./deploy/push.sh`): testy (backend
+324, frontend 1320 = 1644), `tsc --noEmit`, `vite build`, `rsync`, a etap 1 instalacji
+staje na sprawdzaniu portu 8120 — o to i chodzi. Przed restartem kopia `VACUUM INTO`
+(`/home/ubuntu/backups/note-przed-flappybirdem-2026-12-13T12-57.db`, `integrity_check: ok`,
+236 `desktop_items`), potem `systemctl restart note.wincyj.pl.service` → `active`.
+
+Po restarcie: `027_flappy_bird.sql` w `schema_migrations`, **8 ikon Flappy Birda dla 8 kont**
+(po jednej w folderze „Gry", bez duplikatów), `desktop_items` 236 → 244, `integrity_check: ok`,
+`/api/health` → `{"status":"ok"}`, a `https://note.wincyj.pl/flappy-bird.html` → HTTP 200
+i 75 321 B — bajt w bajt tyle co w repozytorium (`cmp`).
+
+Próba na produkcji w Chromium 900×860 z dotykiem (plik jest statyczny, konto niepotrzebne):
+diagnostyka 23/23 → tapnięcie odpala lot (`playing`) → zero błędów konsoli. Próby lokalne:
+file:// w 900×860 (32 kontrole: stany, impuls -450, milczenie przytrzymania, spacja,
+pauza klawiszem, `visibilitychange`, autopilot do punktów, Game Over, statystyki,
+restart) i 390×844 z `hasTouch`/`isMobile` (tapnięcie, dwa szybkie tapnięcia, DPR 3,
+brak poziomego przewijania).

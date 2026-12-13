@@ -452,9 +452,9 @@ buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RA
 
 ## Gry
 
-Dziewiętnaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
+Dwadzieścia gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
 Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard,
-Boulder Dash, Pipe Mania, Hashi, Slitherlink, Mastermind, Unblock Me — plus Hexagon, który grą nie jest: to
+Boulder Dash, Pipe Mania, Hashi, Slitherlink, Mastermind, Unblock Me, Flappy Bird — plus Hexagon, który grą nie jest: to
 piaskownica fizyczna (dwadzieścia numerowanych kół w obracającym się sześciokącie), bez wyniku
 i bez końca.
 
@@ -605,6 +605,29 @@ frontend/src/apps/games/<gra>/
   w Statystykach) odpala 20 testów diagnostycznych. Ten sam schemat co przy Mastermindzie:
   plik w `deploy/copy-standalone.js`, okno renderuje ramkę z `srcDoc`, a logika gry jest
   wyciągana z pliku do testów (`unblockmeLogika.test.ts`).
+- **Flappy Bird przelatuje przez szczeliny jednym tapnięciem.** `flappy-bird.html`
+  (zero zależności) to klasyczny Flappy Bird: ptak sam leci w prawo, grawitacja ciągnie go
+  w dół, a każde dotknięcie (albo spacja / ↑) daje dokładnie jeden impuls w górę —
+  przytrzymanie palca milczy. Symulacja idzie stałym krokiem 1/128 s z akumulatorem
+  czasu i obcięciem frame'u po uśpieniu karty (50 ms), więc lot przy 30/60/90/120 Hz
+  jest bajt w bajt taki sam (test krzyżowy na 32/64/128 klatkach). Kolizja to koło ptaka
+  (promień 13, mniejszy niż rysowany 17 — uczciwiej) kontra prostokąty rur testem
+  najbliższego punktu; sufit i ziemia też zabijają, zgodnie z zasadami. Generator losuje
+  środek szczeliny w bezpiecznym zakresie (46 nad, 60 pod) z limitem skoku względem
+  poprzedniej rury (maxSkok proporcjonalny do odstępu, sufit 185), więc niemożliwych
+  konfiguracji nie powstaje, a odstępy par rur trzymają `odstep` przy każdej prędkości.
+  Trudność: Łatwy/Normalny/Trudny z własnymi progami startowymi, parametry płynnie
+  zjeżdżają do maksimów przy 60 punktach i dalej nie rosną. Punkt raz na parę rur
+  (linia = środek rury), popup +1 i puls wyniku; rekord, gry, punkty, średnia, liczba
+  rekordów, ostatni wynik, trudność i dźwięk w `localStorage`. Sterowanie: Pointer
+  Events z `touch-action: none` (jedno dotknięcie = jeden impuls), P/Esc pauza, M dźwięk;
+  `visibilitychange` pauzuje grę i zeruje akumulator, więc powrót do karty nie robi
+  skoku pozycji. Dźwięk z oscylatorów Web Audio (impuls, punkt, zderzenie, koniec,
+  rekord) aktywowany przy pierwszej interakcji; `prefers-reduced-motion` gasi flash
+  i kołysanie. 23 testy diagnostyczne w przeglądarce (`#testy` albo guzik w
+  Statystykach), logika gry wyciągana z bloku LOGIKA (`flappybirdLogika.test.ts`).
+  Ten sam schemat co przy Unblock Me: plik w `deploy/copy-standalone.js`, okno
+  renderuje ramkę z `srcDoc`.
 - **Stół wygląda jak grafik, nie jak diagram.** Szare korytarze po bokach, czerwone koło zębate
   pośrodku, zielone gumowe bandy, krwiste bryzgi, pierścień rzymskich cyfr wokół koła i wioska
   z kościółkiem pod księżycem. Koło nie jest dekoracją: kręci się, a uderzenie dostaje od niego
