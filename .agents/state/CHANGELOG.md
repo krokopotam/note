@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-13 — TASK-003: Architect — przyczeplanie konektorów do rogów elementów
+
+- Kotwice konektorów poszerzone o cztery rogi (`nw/ne/se/sw`): enum
+  `ARCHITECT_SIDES` (wstecznie zgodny, bez migracji), `anchorPoint`/`sideNormal`
+  z przekątnymi znormalizowanymi do 1, osiem portów na węźle (rogi mniejszym
+  kółkiem), rekoniekt trafia w najbliższą kotwicę w zasięgu (bok vs róg po
+  odległości), selektory „Bok wyjścia/wejścia" z polskimi etykietami rogów.
+  Uwaga: `auto` nigdy nie wybiera rogu; nowe połączenie startuje od portu,
+  w którym zaczęło się ciągnięcie (wcześniej port był ignorowany).
+- Pliki: `shared/manifest.js`, `frontend/src/apps/architect/{geometry,Canvas,PropertiesPanel}.tsx?`
+  (+ testy geometry/Canvas/ArchitectApp, `backend/test/architect.api.test.js`),
+  `README.md`, `PROJECT_STATE.md`.
+
 ## 2026-12-13 — TASK-002: Architect — przeciąganie końca konektora na inny punkt styku
 
 - Nowy gest: po zaznaczeniu jednego konektora na jego końcach (start/meta trasy z

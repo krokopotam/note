@@ -23,7 +23,7 @@ import {
   ungroupNodes,
   type ZOrder,
 } from './model';
-import { anchorPoint, pointInNode, routeEdge, type Side } from './geometry';
+import { ANCHOR_SIDES, anchorPoint, pointInNode, routeEdge, type Side } from './geometry';
 import { Minimap } from './Minimap';
 import { NodeView } from './NodeView';
 import { EdgeView } from './EdgeView';
@@ -417,12 +417,16 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
       );
       let targetSide: Side | 'auto' | null = null;
       if (target) {
+        // W zasięgu wygrywa najbliższa kotwica — bok kontra róg po prawdziwej
+        // odległości, nie po kolejności wyliczenia.
         const tolerance = 11 / viewport.zoom;
-        targetSide =
-          (['n', 's', 'e', 'w'] as Side[]).find((side) => {
-            const anchor = anchorPoint(target, side);
-            return Math.hypot(anchor.x - point.x, anchor.y - point.y) <= tolerance;
-          }) ?? 'auto';
+        let best: { side: Side; distance: number } | null = null;
+        for (const side of ANCHOR_SIDES) {
+          const anchor = anchorPoint(target, side);
+          const distance = Math.hypot(anchor.x - point.x, anchor.y - point.y);
+          if (distance <= tolerance && (!best || distance < best.distance)) best = { side, distance };
+        }
+        targetSide = best?.side ?? 'auto';
       }
       const next = {
         ...state,
@@ -525,7 +529,9 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
         const current = useArchitect.getState().data;
         if (current) {
           const layer = current.layers[0]?.id ?? 'default';
-          const result = addEdge(current, state.fromId, state.targetId, {}, layer);
+          // Skoro człowiek złapał konkretny port, start zostaje przy nim
+          // (bok albo róg); meta pozostaje przy automatycznym wyborze.
+          const result = addEdge(current, state.fromId, state.targetId, { from_side: state.fromSide }, layer);
           useArchitect.getState().commit(result.data);
         }
       }
@@ -943,9 +949,11 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
               )
               .filter((node) => !node.hidden && visibleLayerIds.has(node.layer_id))
               .map((node) =>
-                (['n', 's', 'e', 'w'] as Side[]).map((side) => {
+                ANCHOR_SIDES.map((side) => {
                   const point = anchorPoint(node, side);
                   const active = connect?.fromId === node.id && connect.fromSide === side;
+                  // Roigi są mniejsze: przy małych węzłach osiem kółek nie tłokuje się.
+                  const radius = (side.length === 1 ? 5 : 3.5) / viewport.zoom;
                   return (
                     <g key={`${node.id}-${side}`}>
                       {/* Powiększacz chwytu: niewidoczne koło wokół portu. */}
@@ -964,7 +972,7 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
                         data-port-side={side}
                         cx={point.x}
                         cy={point.y}
-                        r={5 / viewport.zoom}
+                        r={radius}
                         fill={active ? '#2f6fed' : '#ffffff'}
                         stroke="#2f6fed"
                         strokeWidth={1.5 / viewport.zoom}

@@ -78,13 +78,40 @@ describe('geometria — kotwice', () => {
     expect(sideNormal('s', 180).y).toBeCloseTo(-1, 10);
   });
 
-  it('autoSide wybiera bok patrzący na sąsiada', () => {
+  it('liczy rogi prostokąta, a normalna przekątnej ma długość 1', () => {
+    const n = node();
+    expect(anchorPoint(n, 'nw')).toEqual({ x: 0, y: 0 });
+    expect(anchorPoint(n, 'ne')).toEqual({ x: 100, y: 0 });
+    expect(anchorPoint(n, 'se')).toEqual({ x: 100, y: 60 });
+    expect(anchorPoint(n, 'sw')).toEqual({ x: 0, y: 60 });
+
+    // obrót o 180° wokół środka: płd.-wsch. róg jedzie na północno-zachodni
+    const rotated = anchorPoint(node({ rotation: 180 }), 'se');
+    expect(rotated.x).toBeCloseTo(0, 5);
+    expect(rotated.y).toBeCloseTo(0, 5);
+
+    const normal = sideNormal('nw');
+    expect(normal.x).toBeCloseTo(-Math.SQRT1_2, 10);
+    expect(normal.y).toBeCloseTo(-Math.SQRT1_2, 10);
+    expect(Math.hypot(normal.x, normal.y)).toBeCloseTo(1, 10);
+  });
+
+  it('autoSide wybiera bok patrzący na sąsiada i nigdy nie wybiera rogu', () => {
     const a = node({ x: 0, y: 0 });
     const b = node({ x: 300, y: 0 });
     expect(autoSide(a, b)).toEqual({ fromSide: 'e', toSide: 'w' });
 
     const c = node({ x: 0, y: 300 });
     expect(autoSide(a, c)).toEqual({ fromSide: 's', toSide: 'n' });
+
+    // diagonalne pary też lądują na bokach, nie na rogach
+    const d = node({ x: 300, y: 300 });
+    const sides = new Set(['n', 's', 'e', 'w']);
+    for (const other of [b, c, d]) {
+      const picked = autoSide(a, other);
+      expect(sides.has(picked.fromSide)).toBe(true);
+      expect(sides.has(picked.toSide)).toBe(true);
+    }
   });
 
   it('sideAtPoint i pointInNode zgadzają się ze sobą', () => {
@@ -103,6 +130,19 @@ describe('geometria — trasy', () => {
     to_side: 'auto' as const,
     waypoints: [],
     ...overrides,
+  });
+
+  it('kotwice rogów przechodzą przez trasowanie bez uszczerbku', () => {
+    const a = node();
+    const b = node({ x: 200, y: 100 });
+    const route = routeEdge(edge({ style: 'straight', from_side: 'se', to_side: 'nw' }), a, b);
+    expect(route.start).toEqual({ x: 100, y: 60 }); // róg se węzła a
+    expect(route.end).toEqual({ x: 200, y: 100 }); // róg nw węzła b
+
+    // ortogonalna z rogów też startuje i kończy się na rogach
+    const ortho = routeEdge(edge({ from_side: 'se', to_side: 'nw' }), a, b);
+    expect(ortho.points[0]).toEqual({ x: 100, y: 60 });
+    expect(ortho.points[ortho.points.length - 1]).toEqual({ x: 200, y: 100 });
   });
 
   it('linia prosta łączy kotwice', () => {

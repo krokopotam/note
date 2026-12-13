@@ -445,8 +445,11 @@ export const ARCHITECT_BASE_SHAPES = [
   'line',
 ];
 
-/** Kierunki, z których konektor może wychodzić i do których wchodzi. */
-export const ARCHITECT_SIDES = ['auto', 'n', 's', 'e', 'w'];
+/**
+ * Kierunki, z których konektor może wychodzić i do których wchodzi: cztery boki,
+ * cztery rogi i `auto` (trasa sama wybiera bok — rogu nigdy nie wybiera).
+ */
+export const ARCHITECT_SIDES = ['auto', 'n', 's', 'e', 'w', 'nw', 'ne', 'se', 'sw'];
 
 /** Rodzaje linii i końcówek konektora. */
 export const ARCHITECT_EDGE_STYLES = ['orthogonal', 'straight', 'curve', 'polyline'];

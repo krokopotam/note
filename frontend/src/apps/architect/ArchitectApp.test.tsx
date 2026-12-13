@@ -195,6 +195,25 @@ describe('ArchitectApp — edycja', () => {
     expect(screen.getByText(/Domyślna/)).toBeTruthy();
   });
 
+  it('inspektor: selektor boków wskazuje rogi i zapisuje wybór', async () => {
+    await openEditor();
+    const { addEdge, addNode } = await import('./model');
+    const a = addNode(useArchitect.getState().data!, { id: 'rect', base: 'rect', category: 'basic', w: 100, h: 60, fill: '#eee' }, 0, 0);
+    const b = addNode(a.data, { id: 'rect', base: 'rect', category: 'basic', w: 100, h: 60, fill: '#eee' }, 300, 0);
+    const made = addEdge(b.data, a.node.id, b.node.id);
+    useArchitect.getState().commit(made.data);
+    useArchitect.getState().setEdgeSelection([made.edge.id]);
+
+    const panel = await screen.findByTestId('properties-panel');
+    const entrySide = within(panel).getByLabelText('Bok wejścia') as HTMLSelectElement;
+    expect(within(entrySide).getByText('Róg prawy dolny')).toBeTruthy();
+    expect(within(entrySide).getByText('Róg lewy górny')).toBeTruthy();
+
+    fireEvent.change(entrySide, { target: { value: 'se' } });
+    const edge = useArchitect.getState().data!.edges.find((item) => item.id === made.edge.id)!;
+    expect(edge.to_side).toBe('se');
+  });
+
   it('inspektor po zaznaczeniu węzła pokazuje jego właściwości', async () => {
     await openEditor();
 

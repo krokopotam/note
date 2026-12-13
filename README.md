@@ -486,9 +486,12 @@ każdym żądaniu, a każdy zapis zostawia wiersz w logu zmian.
   przyłączają się do portów węzłów i trzymają przy nich podczas przesuwania, a etykiety
   (np. „TCP : 5432”, „Kafka Event”) są edytowalne i mają własne pola (protokół, port, autoryzacja);
   po zaznaczeniu konektora na jego końcach pojawiają się uchwyty — można złapać ogon albo grot
-  i przeciągnąć na inny punkt styku: na drugi bok tego samego elementu albo na inny element
-  (puszczenie na kółku portu wybiera bok, na ciele — trasę automatyczną; puszczenie w tle,
-  na ukrytym elemencie lub tam, gdzie powstałaby pętla self, anuluje gest bez śladu),
+  i przeciągnąć na inny punkt styku: na drugi bok lub róg tego samego elementu albo na inny
+  element (punktami styku są cztery boki i cztery rogi — `nw/ne/se/sw`; puszczenie przy kółku
+  portu wybiera tę kotwicę, na ciele — trasę automatyczną, a przy mieszanym zasięgu wygrywa
+  najbliższa; puszczenie w tle, na ukrytym elemencie lub tam, gdzie powstałaby pętla self,
+  anuluje gest bez śladu); nowe połączenie startuje od portu, w którym zaczęło się ciągnięcie
+  (meta dobiera bok sama),
 - kontenery (domeny, moduły, środowiska, trust boundaries) zagnieżdżane, przenoszące zawartość
   i opcjonalnie dociągające rozmiar; warstwy diagramu z widocznością, blokadą i kolejnością,
 - inspektor właściwości rysowany z katalogu pól per typ elementu (baza: silnik/port/replikacja;

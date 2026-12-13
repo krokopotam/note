@@ -13,7 +13,10 @@ export interface Point {
   y: number;
 }
 
-export type Side = 'n' | 's' | 'e' | 'w';
+/** Kotwice węzła: cztery boki i cztery rogi (`auto` nie jest kotwicą). */
+export type Side = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'se' | 'sw';
+
+export const ANCHOR_SIDES: Side[] = ['n', 's', 'e', 'w', 'nw', 'ne', 'se', 'sw'];
 
 /** Środek węzła. */
 export function centerOf(node: Pick<ArchitectNode, 'x' | 'y' | 'w' | 'h'>): Point {
@@ -31,6 +34,10 @@ export function anchorPoint(
     s: { x: c.x, y: node.y + node.h },
     e: { x: node.x + node.w, y: c.y },
     w: { x: node.x, y: c.y },
+    nw: { x: node.x, y: node.y },
+    ne: { x: node.x + node.w, y: node.y },
+    se: { x: node.x + node.w, y: node.y + node.h },
+    sw: { x: node.x, y: node.y + node.h },
   };
   const rotation = ((node.rotation ?? 0) * Math.PI) / 180;
   if (rotation === 0) return base[side];
@@ -44,7 +51,17 @@ export function anchorPoint(
 
 /** Kierunek wyjścia z boku (normalna na zewnątrz), z obrotem. */
 export function sideNormal(side: Side, rotation = 0): Point {
-  const base: Record<Side, Point> = { n: { x: 0, y: -1 }, s: { x: 0, y: 1 }, e: { x: 1, y: 0 }, w: { x: -1, y: 0 } };
+  const d = Math.SQRT1_2; // przekątna znormalizowana do długości 1
+  const base: Record<Side, Point> = {
+    n: { x: 0, y: -1 },
+    s: { x: 0, y: 1 },
+    e: { x: 1, y: 0 },
+    w: { x: -1, y: 0 },
+    nw: { x: -d, y: -d },
+    ne: { x: d, y: -d },
+    se: { x: d, y: d },
+    sw: { x: -d, y: d },
+  };
   const rad = (rotation * Math.PI) / 180;
   const v = base[side];
   return { x: v.x * Math.cos(rad) - v.y * Math.sin(rad), y: v.x * Math.sin(rad) + v.y * Math.cos(rad) };

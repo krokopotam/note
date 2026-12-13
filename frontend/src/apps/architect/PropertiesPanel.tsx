@@ -706,6 +706,10 @@ function sideLabel(side: string): string {
       s: 'Dół',
       e: 'Prawo',
       w: 'Lewo',
+      nw: 'Róg lewy górny',
+      ne: 'Róg prawy górny',
+      se: 'Róg prawy dolny',
+      sw: 'Róg lewy dolny',
     } as Record<string, string>
   )[side] ?? side;
 }

@@ -190,6 +190,43 @@ describe('Canvas — przeciąganie końca konektora', () => {
     expect(useArchitect.getState().data).toBe(before);
   });
 
+  it('AC-4: rekoniekt wpuszczony w głąb ciała bliżej rogu — to_side = róg', () => {
+    mounted();
+    // punkt (98,358) leży w ciele C, ale najbliższa kotwica to róg `se`
+    dragEnd(document.querySelector('[data-edge-end="to"]')!, [
+      { x: fix.b.x, y: fix.b.y + fix.b.h / 2 },
+      { x: fix.c.x + fix.c.w - 2, y: fix.c.y + fix.c.h - 2 },
+    ]);
+
+    const edge = edgeOf(useArchitect.getState().data!, fix.edgeId);
+    expect(edge.to).toBe(fix.c.id);
+    expect(edge.to_side).toBe('se');
+  });
+
+  it('AC-3: węzeł wystawia osiem portów, a złapanie rogu startuje połączenie z tym rogiem', () => {
+    useArchitect.setState({ selection: [fix.a.id], edgeSelection: [] });
+    mounted();
+    const svg = document.querySelector('svg')!;
+    for (const side of ['n', 's', 'e', 'w', 'nw', 'ne', 'se', 'sw']) {
+      expect(document.querySelector(`circle[data-port-node="${fix.a.id}"][data-port-side="${side}"]`)).toBeTruthy();
+    }
+
+    // chwyt = niewidoczny powiększacz przed widocznym kółkiem portu
+    const grab = document
+      .querySelector(`circle[data-port-node="${fix.a.id}"][data-port-side="se"]`)!
+      .previousElementSibling!;
+    fireEvent.pointerDown(grab, client({ x: fix.a.x + fix.a.w, y: fix.a.y + fix.a.h }));
+    fireEvent.pointerMove(svg, client({ x: fix.c.x + 50, y: fix.c.y + 30 }));
+    fireEvent.pointerUp(svg, client({ x: fix.c.x + 50, y: fix.c.y + 30 }));
+
+    const created = useArchitect
+      .getState()
+      .data!.edges.find((item) => item.from === fix.a.id && item.to === fix.c.id);
+    expect(created).toBeTruthy();
+    expect(created!.from_side).toBe('se'); // złapany port zostaje przy starcie
+    expect(created!.to_side).toBe('auto'); // meta wybrała trasę sama
+  });
+
   it('AC-6: udany rekoniekt kasuje waypointy, a cofnięcie przywraca poprzedni stan', () => {
     mounted();
     dragEnd(document.querySelector('[data-edge-end="to"]')!, [

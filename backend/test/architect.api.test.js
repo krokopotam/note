@@ -209,6 +209,49 @@ describe('architect — diagramy', () => {
     expect(detail.body.diagram.rev).toBe(2);
   });
 
+  it('przyjmuje kotwice rogów, stare boki i odrzuca wartości spoza listy', async () => {
+    const { owner, projectId, diagramId } = await open();
+    const corner = await owner.api
+      .put(`/api/architect/projects/${projectId}/diagrams/${diagramId}`)
+      .send({
+        base_rev: 1,
+        data: {
+          ...emptyData(),
+          nodes: [node('n1'), node('n2', { x: 300 })],
+          edges: [edge('e1', 'n1', 'n2', { from_side: 'se', to_side: 'nw' })],
+        },
+      });
+    expect(corner.status).toBe(200);
+    const saved = await owner.api.get(`/api/architect/projects/${projectId}/diagrams/${diagramId}`);
+    expect(saved.body.data.edges[0]).toMatchObject({ from_side: 'se', to_side: 'nw' });
+
+    // stare dane (boki/auto) przechodzą jak zawsze — enum tylko poszerzony
+    const legacy = await owner.api
+      .put(`/api/architect/projects/${projectId}/diagrams/${diagramId}`)
+      .send({
+        base_rev: 2,
+        data: {
+          ...emptyData(),
+          nodes: [node('n1'), node('n2', { x: 300 })],
+          edges: [edge('e1', 'n1', 'n2', { from_side: 'auto', to_side: 'e' })],
+        },
+      });
+    expect(legacy.status).toBe(200);
+
+    // literówka poza enumem wciąż dostaje 400, nie ciche 200
+    const bogus = await owner.api
+      .put(`/api/architect/projects/${projectId}/diagrams/${diagramId}`)
+      .send({
+        base_rev: 3,
+        data: {
+          ...emptyData(),
+          nodes: [node('n1'), node('n2', { x: 300 })],
+          edges: [edge('e1', 'n1', 'n2', { to_side: 'sse' })],
+        },
+      });
+    expect(bogus.status).toBe(400);
+  });
+
   it('odrzuca zapis na nieaktualnej wersji konfliktem, nie cichym nadpisaniem', async () => {
     const { owner, projectId, diagramId } = await open();
     const editor = await signInAnother({ app: owner.app }, { username: 'ola' });
