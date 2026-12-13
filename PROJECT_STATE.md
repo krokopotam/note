@@ -1907,3 +1907,68 @@ file:// w 900×860 (32 kontrole: stany, impuls -450, milczenie przytrzymania, sp
 pauza klawiszem, `visibilitychange`, autopilot do punktów, Game Over, statystyki,
 restart) i 390×844 z `hasTouch`/`isMobile` (tapnięcie, dwa szybkie tapnięcia, DPR 3,
 brak poziomego przewijania).
+
+## Decyzje (Gomoku — freestyle, blokada przed myśleniem, historia zamiast stanu)
+
+Zgłoszenie: „napisz grę wg wskazówek [pięć pionków w jednej linii], zainstaluj na
+note.wincyj.pl analogicznie jak inne gry". Wskazówek było mało, więc zasady dopinałem
+podgodzinnymi decyzjami — wszystkie testowalne, wszystkie w bloku LOGIKA.
+
+- **Zwycięstwo od pięciu w górę.** Freestyle zamiast renju: linia sześciu też wygrywa,
+  a podświetla się cała linia. Wykrywanie idzie od ostatniego ruchu po czterech osiach
+  (`zwyciestwo`), więc po każdym pionku nie przegląda całej planszy, a test pilnuje
+  krawędzi (linia przy ścianie liczy się tak samo) i tego, że wygrywa tylko właściwy kolor.
+- **Blokada przed myśleniem.** `wybierzRuch` na każdej trudności najpierw bierze ruch
+  wygrywający, potem blokuje wygrywający ruch przeciwnika — dopiero potem się „myśli".
+  Dzięki temu Łatwy nie wygląda na głupka przy oczywistej czwórce, a Trudny nie musi
+  odnajdywać tego samego w przeszukiwaniu.
+- **Trudność różni się spostrzegawczością, nie siłą obliczeń.** Łatwy dobiera ruch z
+  szumem po samych atutach (spóźnia się podwójne zagrożenia — właśnie po to jest łatwy),
+  Normalny waży atut + 0,9 obrony, Trudny dosuwa alfa-beta (głębokość 4, rozgałęzienie
+  8 kandydatów z heurystyki). Pomiar: pełna partia Trudny kontra Trudny to ~5 ms na ruch,
+  więc AI nie zawiesza okna na mobile.
+- **Wzory linii z wagą obrony 0,9.** Ocenę pozycji robią długość × otwarte końce;
+  zamknięta czwórka i otwarta trójka ważą tyle samo, bo obie są ruchem wymuszonym —
+  test pilnuje tej równości, żeby nikt (w tym ja za pół roku) nie „poprawił" jej na chybił trafił.
+- **Partia to historia ruchów, nie stan.** Zapis do pamięci to lista pól; pozycję, turę
+  i kolory odtwarza `deserializujPartii`, która odrzuca duplikaty, pola spoza planszy i
+  historie kończące się zwycięstwem (skończonej partii nie wznowiamy jako „w trakcie").
+  Cofnij w trybie vs komputer schodzi o parę ruchów, żeby gracz zawsze dostał swój ruch.
+- **Statystyki tylko dla vs komputer.** Wygrana/przegrana/remis ma sens tylko względem
+  AI; gra dwóch osób liczy się do liczby gier i do nic więcej. Licznik zapisuje się raz
+  na partię (`statZapisane`), a cofnięcie po końcu zeruje znacznik — partia domknięta
+  ponownie nie liczy się podwójnie.
+- **Testy w dwóch miejscach, bez duplikowania logiki.** Blok `LOGIKA_START/KONIEC` nie
+  zna dokumentu, więc `gomokuLogika.test.ts` wykonuje go przez `?raw`: zwycięstwa we
+  wszystkich osiach i przy krawędziach, wzory, AI na fixture'ach (bierze piątkę, blokuje
+  otwartą czwórkę, nie gra na zajętym polu — na trzech trudnościach), partia, pamięć.
+  `diagnostyka()` dokłada kontrole interfejsu (DOM, rozmiar przycisków, stany) i odpala
+  się `#testy`-em w adresie albo guzikiem w Statystykach: 21/21.
+- **Plansza drewniana, ale ziarno ustalone.** Słoje rysują się z ziarna `mulberry32(20261213)`,
+  więc nie migają przy odrysowaniu; puls zwycięstwa i wjazd pionka gasi `prefers-reduced-motion`.
+
+Czego nie testowałem na żywo: nie grałem na prawdziwym Androidzie — dotyk i DPR 3 były
+w Chromium z `hasTouch`/`isMobile`, a próby w oknie pulpitu robiłem myszą i tapnięciem
+w Chromium 900×900. Dwuklik w ikonę potrafił w próbie trafić drugi raz w już otwarte
+okno (playwright dispatchuje go w trakcie stabilizacji ramki) — gra odpowiada na to
+komunikatem „pole zajęte", nie podwójnym ruchem.
+
+**Wdrożone 2026-12-13** (`HOST_SSH=ubuntu@57.129.68.45 ./deploy/push.sh`): testy (backend
+328, frontend 1346 = 1674), `tsc --noEmit`, `vite build`, `rsync`, a etap 1 instalacji
+staje na sprawdzaniu portu 8120 — o to i chodzi. Przed restartem kopia `VACUUM INTO`
+(`/home/ubuntu/backups/note-przed-gomoku-2026-12-13T16-51.db`, `integrity_check: ok`,
+244 `desktop_items`), potem `systemctl restart note.wincyj.pl.service` → `active`.
+
+Po restarcie: `028_gomoku.sql` w `schema_migrations`, **8 ikon Gomoku dla 8 kont**
+(po jednej w folderze „Gry", bez duplikatów), `desktop_items` 244 → 252, `integrity_check: ok`,
+`/api/health` → `{"status":"ok"}`, a `https://note.wincyj.pl/gomoku.html` → HTTP 200
+i 68 673 B — bajt w bajt tyle co w repozytorium (`cmp`).
+
+Próba na produkcji w Chromium 900×900: standalone bez logowania (diagnostyka 21/21,
+klik stawia pionek i AI odpowiada, zero błędów konsoli) oraz okno pulpitu przez tymczasowe
+konto (rejestracja, folder „Gry" z 22 ikonami, ikona Gomoku → okno z ramką `srcDoc`,
+ruch w ramce i diagnostyka logiki 21/21); konto usunięte po próbie
+(`node backend/src/cli/users.js remove probagomoku`). Próby lokalne: file:// w 900×860
+(24 kontrole: klik, klawiatura, cofanie, tryby, trudność, dźwięk, nakładki, wygrana ze
+statystykami, wznawianie partii, `#testy` 21/21) i 390×844 z `hasTouch`/`isMobile`
+(tapnięcie, brak poziomego przewijania).

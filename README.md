@@ -452,9 +452,9 @@ buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RA
 
 ## Gry
 
-Dwadzieścia gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
+Dwadzieścia jedna gierka mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
 Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard,
-Boulder Dash, Pipe Mania, Hashi, Slitherlink, Mastermind, Unblock Me, Flappy Bird — plus Hexagon, który grą nie jest: to
+Boulder Dash, Pipe Mania, Hashi, Slitherlink, Mastermind, Unblock Me, Flappy Bird, Gomoku — plus Hexagon, który grą nie jest: to
 piaskownica fizyczna (dwadzieścia numerowanych kół w obracającym się sześciokącie), bez wyniku
 i bez końca.
 
@@ -628,6 +628,26 @@ frontend/src/apps/games/<gra>/
   Statystykach), logika gry wyciągana z bloku LOGIKA (`flappybirdLogika.test.ts`).
   Ten sam schemat co przy Unblock Me: plik w `deploy/copy-standalone.js`, okno
   renderuje ramkę z `srcDoc`.
+- **Gomoku stawia pięć pionków w linii na planszy 15×15.** `gomoku.html` (zero zależności) to
+  klasyczne Gomoku: czarne ruszają pierwsze, a linia pięciu (albo więcej) w poziomie, pionie
+  lub po skosie wygrywa — freestyle, więc linia sześciu też wygrywa i cała linia jest
+  podświetlana; remis to pełna plansza bez linii. AI działa na trzy trudności: najpierw ruch
+  wygrywający, potem blokada wygrywającego ruchu przeciwnika — obowiązkowe na każdej
+  trudności. Łatwy dobiera ruch z szumem po samych atutach, Normalny waży atut + 0,9 obrony,
+  Trudny dosuwa przeszukiwanie alfa-beta (głębokość 4, rozgałęzienie 8 kandydatów z
+  heurystyki); pełna partia Trudny kontra Trudny liczy około 5 ms na ruch. Ocenę pozycji
+  robią wzory linii (długość × otwarte końce) z wagą obrony 0,9, a zamknięta czwórka i
+  otwarta trójka ważą tyle samo — obie są ruchem wymuszonym. Tryby: vs komputer (gracz czarnymi,
+  trudność przełączana w trakcie gry) i vs gracz (dwie osoby na jednym ekranie).
+  Cofnij zdaje parę ruchów w trybie vs komputer, a niedokończona partia (historia ruchów)
+  wznawia się po odświeżeniu — historia ze zwycięstwem jest odrzucana, nie wznowiona.
+  Drewniana plansza ze słojami z ustalonego ziarna, gwiazdy hoshi, czerwony znacznik ostatniego
+  pionka i pulsująca linia zwycięstwa; `prefers-reduced-motion` gasi puls i wjazd pionka.
+  Sterowanie: Pointer Events z `touch-action: none` i klawiatura (strzałki + Enter/spacja,
+  U cofa, N zaczyna od nowa, M dźwięk); dźwięk z oscylatorów Web Audio. 21 testów
+  diagnostycznych w przeglądarce (`#testy` albo guzik w Statystykach), logika gry wyciągana
+  z bloku LOGIKA (`gomokuLogika.test.ts`). Ten sam schemat co przy Unblock Me: plik w
+  `deploy/copy-standalone.js`, okno renderuje ramkę z `srcDoc`.
 - **Stół wygląda jak grafik, nie jak diagram.** Szare korytarze po bokach, czerwone koło zębate
   pośrodku, zielone gumowe bandy, krwiste bryzgi, pierścień rzymskich cyfr wokół koła i wioska
   z kościółkiem pod księżycem. Koło nie jest dekoracją: kręci się, a uderzenie dostaje od niego
