@@ -30,7 +30,17 @@ export function ProjectsHome() {
   }, [newProjectOpen]);
 
   if (status === 'loading' && !listLoaded) return <div className={styles.loading}>Wczytywanie projektów…</div>;
-  if (status === 'error' && projects.length === 0) return <div className={styles.loading}>{error}</div>;
+  if (status === 'error' && projects.length === 0) {
+    // Chwilowa awaria sieci nie może być wyrokiem: człowiek dostaje powtórkę.
+    return (
+      <div className={styles.loading} data-testid="projects-error">
+        <p>{error}</p>
+        <button type="button" className={styles.primary} onClick={() => void useIcePanel.getState().init()}>
+          Spróbuj ponownie
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.home} data-testid="projects-home">
