@@ -88,7 +88,17 @@ Migracja `029_architect.sql` (osiem tabel NOTE Architect + ikona „Architekt" n
 tym samym strażnikiem NOT EXISTS co 019) przećwiczona w `db.test.js` (lista migracji, dok, archiwum)
 oraz pełnym zestawem testów API (26 przypadków: CRUD, role, konflikty wersji, historia, log zmian,
 obecność, własne kształty, separacja kont). Przed restartem na serwerze — kopia `VACUUM INTO`
-z `integrity_check: ok`, tak jak przy 019.
+z `integrity_check: ok`, tak jak przy 019. **Wdrożona 2026-12-13** — na serwerze osiem ikon
+(po jednej na pulpit) i szesnaście slotów (po dwa na konto), `integrity_check: ok`, konta próbne
+usunięte po próbie.
+
+Wdrożenie NOTE Architect na `https://note.wincyj.pl` (2026-12-13): `push.sh` przez publiczny adres
+(`wg0` stał), kopia bazy `note-przed-architektem-*.db` przed restartem, vhost nginx odświeżony
+`install-https.sh` (addytywny `location` dla trasy zapisu diagramu, `client_max_body_size 5m`),
+restart serwisu = migracja 029. Próba w Chromium na produkcji: 28 sprawdzeń OK (rejestracja, ikona,
+projekt, edytor, konektor z portu, cofanie, zapis, trwałość po odświeżeniu, udostępnianie Viewerowi,
+zapis Viewera odrzucony 403, czysta konsola). Regresja: wszystkie API zwracają 401 anonimowo,
+gry standalone działają, ikony wyłącznie po jednej na pulpit.
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na
