@@ -20,6 +20,21 @@ import type {
   ArchitectRevisionSchema,
   ArchitectShareableUsersSchema,
   ChatAttachmentSchema,
+  IcePanelChangesSchema,
+  IcePanelElementSchema,
+  IcePanelEventSchema,
+  IcePanelMemberSchema,
+  IcePanelModelSchema,
+  IcePanelProjectDocSchema,
+  IcePanelProjectSchema,
+  IcePanelRelationSchema,
+  IcePanelRevisionSchema,
+  IcePanelSaveResultSchema,
+  IcePanelShareableUsersSchema,
+  IcePanelViewCreateSchema,
+  IcePanelViewDataSchema,
+  IcePanelViewDetailSchema,
+  IcePanelViewSchema,
   ChatPeerSchema,
   ConversationDetailSchema,
   ConversationListSchema,
@@ -136,6 +151,35 @@ export type ArchitectDiagramCreateInput = z.infer<typeof ArchitectDiagramCreateS
 
 /** 'owner' — theirs; 'edit' — also draws; 'read' — views only. */
 export type ArchitectRole = ArchitectProject['role'];
+
+// --- NOTE IcePanel -------------------------------------------------------------
+
+export type IcePanelProject = z.infer<typeof IcePanelProjectSchema>;
+export type IcePanelProjectDoc = z.infer<typeof IcePanelProjectDocSchema>;
+export type IcePanelView = z.infer<typeof IcePanelViewSchema>;
+export type IcePanelViewDetail = z.infer<typeof IcePanelViewDetailSchema>;
+export type IcePanelModel = z.infer<typeof IcePanelModelSchema>;
+export type IcePanelViewData = z.infer<typeof IcePanelViewDataSchema>;
+export type IcePanelElement = z.infer<typeof IcePanelElementSchema>;
+export type IcePanelRelation = z.infer<typeof IcePanelRelationSchema>;
+export type IcePanelMember = z.infer<typeof IcePanelMemberSchema>;
+export type IcePanelRevision = z.infer<typeof IcePanelRevisionSchema>;
+export type IcePanelEvent = z.infer<typeof IcePanelEventSchema>;
+export type IcePanelChanges = z.infer<typeof IcePanelChangesSchema>;
+export type IcePanelShareableUsers = z.infer<typeof IcePanelShareableUsersSchema>;
+export type IcePanelSaveResult = z.infer<typeof IcePanelSaveResultSchema>;
+export type IcePanelViewCreateInput = z.infer<typeof IcePanelViewCreateSchema>;
+
+/** 'owner' — theirs; 'edit' — also models; 'read' — views only. */
+export type IcePanelRole = IcePanelProject['role'];
+/** Typ elementu z listy C4 (manifest ICEPANEL_ELEMENT_KINDS). */
+export type IcePanelElementKind = IcePanelElement['kind'];
+/** Poziom widoku (manifest ICEPANEL_LEVELS). */
+export type IcePanelLevel = IcePanelView['level'];
+/** Typ relacji (manifest ICEPANEL_RELATION_TYPES). */
+export type IcePanelRelationType = IcePanelRelation['type'];
+/** Tryb wymiany relacji: synchroniczna / asynchroniczna / czysta zależność. */
+export type IcePanelInteraction = IcePanelRelation['interaction'];
 /** Base shape a library item (built-in or custom) is drawn from. */
 export type ArchitectBaseShape = ArchitectNode['base'];
 export type ArchitectSide = ArchitectEdge['from_side'];

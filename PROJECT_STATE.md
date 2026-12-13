@@ -7,10 +7,13 @@ zdjęcia w wiadomościach, emotikonki, znak na ikonie), tłumacz (strumień toke
 ustawienia trzymane na koncie — tłumaczy serwis stojący pod `trans.wincyj.pl`, nie własny backend)
 oraz **workspace** (dokument pisany razem z innymi kontami: akapity z czcionką, wielkością,
 akcentami i obrazami, zapraszanie `read`/`edit`, log zmian zamiast gniazd, czat dołączony do
-zaproszonych — na telefonie dokument i czat jako dwie zakładki) oraz **NOTE Architect** (edytor
+zaproszonych — na telefonie dokument i czat jako dwie zakładki), **NOTE Architect** (edytor
 diagramów architektury systemów IT: projekty z wieloma diagramami, biblioteka 151 elementów,
 konektory z portami, kontenery, warstwy, undo/redo, autosave, wersje, udostępnianie owner/edit/read,
-eksport PNG/SVG/JSON, szablony, synchronizacja bez gniazd jak w Workspace).
+eksport PNG/SVG/JSON, szablony, synchronizacja bez gniazd jak w Workspace) oraz **NOTE IcePanel**
+(środowisko C4: jeden model architektury — elementy, relacje, hierarchia — i wiele widoków
+kontekst/kontenery/komponenty/kod z nawigacją w obie strony, eksploratorem, walidacją,
+Dependency Explorerem, szablonami, dokumentacją i udostępnianiem).
 
 ## Stan
 
@@ -26,6 +29,7 @@ eksport PNG/SVG/JSON, szablony, synchronizacja bez gniazd jak w Workspace).
 | Pliki (zasoby, drag & drop, pobieranie, zmiana nazw, udostępnianie read/edit) | gotowy, działa |
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
 | Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
+| NOTE IcePanel (model C4: jeden model, wiele widoków, nawigacja C1–C4, eksplorator, walidacja, dependencje, szablony, dokumentacja, udostępnianie) | gotowy, testy backend + frontend, wdrażany 2026-12-14 |
 | Klik w nazwę rozmowy dokumentu w Czatach otwiera Workspace na tym dokumencie (`Conversation.workspace_id`) | gotowy, **wdrożony 2026-12-07**, sprawdzony na produkcji (konta tymczasowe usunięte) |
 | Workspace na telefonie: `Dokument` / `Czat` jako osobne zakładki + licznik przy wiadomości | gotowy, **wdrożony 2026-12-04**, sprawdzony w Chromium 390×844 na produkcji |
 | Adres w akapicie zostaje linkiem — każdą drogą schowka, wpisany palcami i taki, który leży w bazie literami (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-07** (dziesiąty raz tego dnia), sprawdzony w Chromium na produkcji |
@@ -172,6 +176,43 @@ baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo 
   gdy człowiek chciał go złapać. Fix: stan `portHover` trzymający port + powiększacz chwytu (11 px).
   Drugi błąd z próby: rama okna daje aplikacji kontener z `overflow: auto`, więc apka musi mieć
   `height: 100%` (jak Workspace) — bez tego biblioteka ciągnęła treść na kilka tysięcy pikseli.
+
+## Decyzje (NOTE IcePanel)
+
+- **To nie jest kolejny edytor diagramów — to jeden model, wiele widoków.** Sedno aplikacji:
+  model architektury (elementy z trwałymi id, relacje, hierarchia C4) żyje jako JEDEN dokument
+  na projekt (`icepanel_model`, jeden wiersz 1:1), a widoki (`icepanel_views`) przechowują
+  wyłącznie PREZENTACJĘ: fokus, poziom C4, pozycje elementów, przypięcia/ukrycia. Dzięki temu
+  zmiana nazwy komponentu w C3 jest widoczna w każdym widoku (wszystkie czytają ten sam obiekt),
+  a pozycja elementu na płótnie jest lokalna dla widoku. To główna różnica względem Architekta,
+  gdzie każdy diagram jest osobnym dokumentem.
+- **Wywód zawartości to czysta funkcja** (`derive.ts` → `deriveView(model, view, data)`): dzieci
+  fokusu pasujące do poziomu (C2→kontenery, C3→komponenty, C4→kod), bezpośredni sąsiedzi z
+  poziomów zewnętrznych (`externalTierCap`: C1/C2→aktorzy+systemy, C3→+kontenery, C4→+komponenty)
+  i relacje, których OBIE końce są w widoku. Jednoprzebiegowe odkrywanie sąsiadów (bez domknięcia
+  tranzycyjnego) trzyma poziomy czyste — C2 nie brodzi w cudzych komponentach. Czystość funkcji
+  pozwala testować „co widać na diagramu” bez DOM-u i Reacta.
+- **Nawigacja C1→C4 to find-or-create widoku.** Jedna operacja (`openViewFor(focus, level)`)
+  obsługuje zagłębianie (`drillTarget`), powrót o poziom (`upTarget`), okruszki i „nowy widok”:
+  klik w element otwiera (albo tworzy) widok jego wnętrza; z krajobrazu w system otwiera najpierw
+  kontekst (C1). Stos widoków („wróć”) i ostatni widok w localStorage dają powrót bez gubienia
+  kontekstu. Hierarchia pilnuje poziomów: dziecko o poziom niżej, typy grupujące (pakiet, moduł,
+  węzeł wdrożenia, klasa, kontener) tolerują dziecko tego samego poziomu, pętle są odrzucane.
+- **Backend to ten sam wzorzec co Architect/Workspace** (członkostwo = jedyna droga dostępu,
+  404 zamiast 403, rola z bazy, log zmian ze kursorem `?since=` i `reset` po przycięciu, zapis z
+  `base_rev` → 409 conflict, wersje z przywracaniem). Fokus i poziom widoku są KOLUMNAMI
+  (`icepanel_views.focus_id/level`), bo nawigacja i lista widoków muszą je widzieć bez wczytywania
+  układu; dokument układu nosi je tylko jako lustro (PATCH synchronizuje oba).
+- **Wspólny stos Undo/Redo dla modelu i widoku:** każdy wpis historii pamięta, którego dokumentu
+  dotyczy (`History<Model, View>` z polem `doc`), więc cofanie działa jak u użytkownika —
+  „co zrobiłem ostatnio” — niezależnie od tego, czy przeciągał element, czy zmieniał mu nazwę.
+- **Zero zmian w Architekcie i reszcie pulpitu.** Nowe tabele, router `/api/icepanel/*`, katalog
+  `frontend/src/apps/icepanel/`; jedyne Changes w istniejących plikach są addytywne (manifest,
+  schematy, rejestr, ikona, `app.js`, nginx, listy w `db.test.js`). Migracja 030 dokłada ikonę
+  „IcePanel” na istniejące pulpity tym samym strażnikiem NOT EXISTS co 019/029.
+- **Furtka dla LLM bez fikcji:** `commands.ts` wystawia ustrukturyzowane polecenia na model
+  (add/update/remove elementu i relacji + `modelToText`) jako czyste funkcje — stabilne API i
+  model danych pod przyszłe sterowanie modelem przez lokalny LLM, bez udawanej integracji AI.
 
 ## Decyzje (tłumacz)
 

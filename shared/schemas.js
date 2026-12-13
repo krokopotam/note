@@ -12,6 +12,17 @@ import {
   ARCHITECT_BASE_SHAPES,
   ARCHITECT_EDGE_STYLES,
   ARCHITECT_SIDES,
+  ICEPANEL_DESCRIPTION_MAX,
+  ICEPANEL_DIRECTIONS,
+  ICEPANEL_ELEMENT_KINDS,
+  ICEPANEL_ELEMENTS_MAX,
+  ICEPANEL_INTERACTIONS,
+  ICEPANEL_LEVELS,
+  ICEPANEL_NAME_MAX,
+  ICEPANEL_PERMISSIONS,
+  ICEPANEL_RELATION_TYPES,
+  ICEPANEL_RELATIONS_MAX,
+  ICEPANEL_VIEWS_PER_PROJECT_MAX,
   DESKTOP_KINDS,
   WORKSPACE_ALIGNMENTS,
   WORKSPACE_BLOCK_STYLES,
@@ -877,6 +888,265 @@ export const ArchitectProjectDocSchema = z.object({
 export const ArchitectDiagramDetailSchema = z.object({
   diagram: ArchitectDiagramSchema,
   data: ArchitectDiagramDataSchema,
+});
+
+// --- icepanel (NOTE IcePanel) ------------------------------------------------
+
+/**
+ * Modelowanie C4: JEDEN model architektury (elementy + relacje + hierarchia)
+ * i wiele widoków, które są tylko sposobami patrzenia na ten model. dlatego
+ * tu Expressem rozchodzą się na dwa dokumenty:
+ *
+ * - `IcePanelModelSchema` — definicja architektury: elementy trwałymi id,
+ *   relacje jako pełnoprawne obiekty, hierarchia przez `parent_id`;
+ * - `IcePanelViewDataSchema` — prezentacja: fokus widoku, poziom C4, układ
+ *   (pozycje per element), przypięte/ukryte elementy i ustawienia płótna.
+ *
+ * Ten sam obiekt może być widoczny w wielu widokach; zmiana jego właściwości
+ * jest globalna (model), a pozycja i widoczność są lokalne dla widoku.
+ */
+
+/** Jedno pole właściwości elementu lub relacji (klucz → wartość z inspektora). */
+export const IcePanelCustomFieldSchema = z.object({
+  key: z.string().trim().min(1).max(40),
+  label: z.string().trim().max(120),
+  value: z.string().max(2_000),
+});
+
+/**
+ * Element architektury: trwały, unikalny id, typ z listy C4, właściwości
+ * opisowe (nazwa, opis, technologia, odpowiedzialność, protokół, środowisko,
+ * właściciel) i `parent_id` — hierarchia system → kontener → komponent → kod.
+ */
+export const IcePanelElementSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  kind: z.enum(ICEPANEL_ELEMENT_KINDS),
+  name: z.string().trim().max(200).default(''),
+  description: z.string().max(4_000).default(''),
+  technology: z.string().max(200).default(''),
+  responsibility: z.string().max(2_000).default(''),
+  protocol: z.string().max(120).default(''),
+  environment: z.string().max(120).default(''),
+  owner: z.string().max(200).default(''),
+  parent_id: z.string().trim().max(64).nullable().default(null),
+  props: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
+  custom_fields: z.array(IcePanelCustomFieldSchema).max(50).default([]),
+});
+
+/**
+ * Relacja między elementami: pełnoprawny obiekt modelu (nie attribute węzła).
+ * `from`/`to` to id elementów, `type` mówi o czym relacja mówi (uses, calls,
+ * implements…), `interaction` o trybie wymiany (sync, async albo czysta zależność),
+ * a `direction` o tym, czy strzałka jedzie w obie strony.
+ */
+export const IcePanelRelationSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  from: z.string().trim().min(1).max(64),
+  to: z.string().trim().min(1).max(64),
+  type: z.enum(ICEPANEL_RELATION_TYPES).default('uses'),
+  label: z.string().max(500).default(''),
+  description: z.string().max(4_000).default(''),
+  technology: z.string().max(200).default(''),
+  protocol: z.string().max(120).default(''),
+  interaction: z.enum(ICEPANEL_INTERACTIONS).default('sync'),
+  direction: z.enum(ICEPANEL_DIRECTIONS).default('unidirectional'),
+  dashed: z.boolean().default(false),
+  props: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}),
+  custom_fields: z.array(IcePanelCustomFieldSchema).max(50).default([]),
+});
+
+/** Cały model architektury w jednym dokumencie; `format` wersjonuje kształt danych. */
+export const IcePanelModelSchema = z.object({
+  format: z.number().int().min(1).default(1),
+  elements: z.array(IcePanelElementSchema).max(ICEPANEL_ELEMENTS_MAX).default([]),
+  relations: z.array(IcePanelRelationSchema).max(ICEPANEL_RELATIONS_MAX).default([]),
+});
+
+/**
+ * Widok diagramu: fokus (element, w którego architekturę patrzy widok; null =
+ * krajobraz wielu systemów), poziom C4, układ (pozycje elementów — osobno niż
+ * definicje obiektów!), przypięte i ukryte elementy oraz ustawienia płótna.
+ */
+export const IcePanelViewDataSchema = z.object({
+  format: z.number().int().min(1).default(1),
+  focus_id: z.string().trim().max(64).nullable().default(null),
+  level: z.enum(ICEPANEL_LEVELS).default('c1'),
+  pinned: z.array(z.string().trim().max(64)).max(500).default([]),
+  hidden: z.array(z.string().trim().max(64)).max(500).default([]),
+  layout: z.record(z.string().trim().max(64), z.object({ x: z.number(), y: z.number() })).default({}),
+  view: z
+    .object({
+      grid: z.boolean().default(true),
+      snap: z.boolean().default(true),
+      grid_size: z.number().min(4).max(200).default(20),
+    })
+    .default({}),
+});
+
+/** Projekt tak, jak widzi go jedna osoba: jej rola i kto jeszcze w nim jest. */
+export const IcePanelProjectSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  description: z.string(),
+  role: z.enum(['owner', 'edit', 'read']),
+  favorite: z.boolean(),
+  archived: z.boolean(),
+  member_count: z.number().int(),
+  member_names: z.array(z.string()),
+  view_count: z.number().int(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const IcePanelProjectPageSchema = z.object({ items: z.array(IcePanelProjectSchema) });
+
+export const IcePanelProjectCreateSchema = z.object({
+  name: z.string().trim().max(ICEPANEL_NAME_MAX).default(''),
+  description: z.string().trim().max(ICEPANEL_DESCRIPTION_MAX).default(''),
+});
+
+export const IcePanelProjectPatchSchema = z
+  .object({
+    name: z.string().trim().min(1).max(ICEPANEL_NAME_MAX).optional(),
+    description: z.string().trim().max(ICEPANEL_DESCRIPTION_MAX).optional(),
+    archived: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, { message: 'nie ma czego zmienić' });
+
+/** Ulubione są ustawieniem jednej osoby, nie projektu — ma własny endpoint. */
+export const IcePanelFavoritePutSchema = z.object({ favorite: z.boolean() });
+
+/**
+ * Widok w liście: metadane bez danych układu. `focus_id` i `level` są kolumnami,
+ * bo nawigacja (okruszki, drzewo, „utwórz widok dla elementu") musi je widzieć
+ * bez wczytywania treści widoku.
+ */
+export const IcePanelViewSchema = z.object({
+  id: z.number().int(),
+  project_id: z.number().int(),
+  name: z.string(),
+  description: z.string(),
+  focus_id: z.string().nullable(),
+  level: z.enum(ICEPANEL_LEVELS),
+  rev: z.number().int(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  updated_by_name: z.string().nullable(),
+});
+
+export const IcePanelViewPageSchema = z.object({ items: z.array(IcePanelViewSchema) });
+
+export const IcePanelViewCreateSchema = z.object({
+  name: z.string().trim().max(ICEPANEL_NAME_MAX).default(''),
+  description: z.string().trim().max(ICEPANEL_DESCRIPTION_MAX).default(''),
+  focus_id: z.string().trim().max(64).nullable().default(null),
+  level: z.enum(ICEPANEL_LEVELS).default('c1'),
+});
+
+export const IcePanelViewPatchSchema = z
+  .object({
+    name: z.string().trim().min(1).max(ICEPANEL_NAME_MAX).optional(),
+    description: z.string().trim().max(ICEPANEL_DESCRIPTION_MAX).optional(),
+    focus_id: z.string().trim().max(64).nullable().optional(),
+    level: z.enum(ICEPANEL_LEVELS).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, { message: 'nie ma czego zmienić' });
+
+/**
+ * Zapis modelu albo widoku: dane oraz numer wersji, na której osoba pracowała.
+ * Serwer porównuje `base_rev` ze swoim licznikiem — 409 `conflict` zamiast
+ * cichego nadpisania cudzej pracy.
+ */
+export const IcePanelSaveSchema = z.object({
+  data: z.union([IcePanelModelSchema, IcePanelViewDataSchema]),
+  base_rev: z.number().int().min(0),
+});
+
+export const IcePanelSaveResultSchema = z.object({
+  rev: z.number().int(),
+  updated_at: z.string(),
+});
+
+/**
+ * Jedna wersja z historii: metadata + rozmiar. `target` mówi, czego wersja dotyczy
+ * (`model` albo `view`), a `target_id` to id widoku (0 dla modelu).
+ */
+export const IcePanelRevisionSchema = z.object({
+  id: z.number().int(),
+  rev: z.number().int(),
+  size: z.number().int(),
+  saved_by_name: z.string().nullable(),
+  created_at: z.string(),
+});
+
+export const IcePanelRevisionPageSchema = z.object({ items: z.array(IcePanelRevisionSchema) });
+
+/** Członek projektu (właściciel liście nie trzeba dodawać — jest kolumną `owner_id`). */
+export const IcePanelMemberSchema = z.object({
+  user_id: z.number().int(),
+  username: z.string(),
+  permission: z.enum(ICEPANEL_PERMISSIONS),
+});
+
+/** Zaproszenie (`read`/`edit`), zmiana roli albo wycofanie dostępu (`null`). */
+export const IcePanelMemberPutSchema = z.object({
+  user_id: z.number().int(),
+  permission: z.enum(ICEPANEL_PERMISSIONS).nullable(),
+});
+
+export const IcePanelMemberPageSchema = z.object({ items: z.array(IcePanelMemberSchema) });
+
+/** Konta, które można zaprosić — wszystkie poza pytającym, jak w Workspace. */
+export const IcePanelShareableUsersSchema = z.object({
+  items: z.array(z.object({ id: z.number().int(), username: z.string() })),
+});
+
+/**
+ * Wiersz logu zmian projektu. Zdarzenie `model` niesie gotowy model, `view`
+ * metadane widoku (czasem z danymi), a `reset: true` znaczy, że kursor klienta
+ * spadł spod przyciętego logu i trzeba przeczytać projekt od nowa.
+ */
+export const IcePanelEventSchema = z.object({
+  seq: z.number().int(),
+  kind: z.enum(['model', 'view', 'view_removed', 'project', 'member', 'member_removed']),
+  view_id: z.number().int().nullable(),
+  model: IcePanelModelSchema.nullable(),
+  /** Numer wersji modelu, którego dotyczy zdarzenie (null dla pozostałych). */
+  model_rev: z.number().int().nullable().default(null),
+  view: IcePanelViewSchema.nullable(),
+  data: IcePanelViewDataSchema.nullable(),
+  project: IcePanelProjectSchema.nullable(),
+  member: IcePanelMemberSchema.nullable(),
+  actor_name: z.string().nullable(),
+  created_at: z.string(),
+});
+
+export const IcePanelChangesSchema = z.object({
+  events: z.array(IcePanelEventSchema),
+  watermark: z.number().int(),
+  reset: z.boolean().default(false),
+  project: IcePanelProjectSchema,
+});
+
+/**
+ * Projekt otwarty w oknie: metadane, lista widoków, ludzie, watermark i — bo to
+ * serce aplikacji — cały model architektury z numerem wersji.
+ */
+export const IcePanelProjectDocSchema = z.object({
+  project: IcePanelProjectSchema,
+  views: z.array(IcePanelViewSchema).max(ICEPANEL_VIEWS_PER_PROJECT_MAX),
+  members: z.array(IcePanelMemberSchema),
+  model: z.object({
+    data: IcePanelModelSchema,
+    rev: z.number().int(),
+  }),
+  watermark: z.number().int(),
+});
+
+/** Widok otwarty w edytorze: metadane + dane układu + numer wersji do zapisu. */
+export const IcePanelViewDetailSchema = z.object({
+  view: IcePanelViewSchema,
+  data: IcePanelViewDataSchema,
 });
 
 // --- tłumacz ----------------------------------------------------------------

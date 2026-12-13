@@ -151,6 +151,10 @@ export const APPS = [
   // Projektowanie architektury: edytor diagramów potrzebuje całego okna —
   // biblioteka z lewej, obszar roboczy na środku, inspektor z prawej.
   { id: 'architect', title: 'Architekt', width: 1280, height: 820 },
+  // Modelowanie C4 (NOTE IcePanel): jeden model architektury, wiele widoków.
+  // Okno jest szerokie jak u Architekta, bo żyją w nim trzy panele naraz:
+  // eksplorator architektury, płótno widoku i inspektor właściwości.
+  { id: 'icepanel', title: 'IcePanel', width: 1360, height: 860 },
   ...GAMES,
 ];
 
@@ -419,6 +423,149 @@ export const ARCHITECT_PRESENCE_PING_MS = 5_000;
 
 /** Rozmiar siatki pomocniczej, do której przyciągają elementy. */
 export const ARCHITECT_GRID_SIZES = [10, 20, 25, 50, 100];
+
+// --- icepanel (NOTE IcePanel) ------------------------------------------------
+
+/**
+ * Modelowanie architektury systemów zgodne z C4: JEDEN model (elementy,
+ * relacje, hierarchia) i wiele widoków diagramów, które są tylko sposobami
+ * patrzenia na ten sam model. To główna różnica względem Architekta, gdzie
+ * każdy diagram jest osobnym dokumentem: tutaj zmiana nazwy komponentu w C3
+ * jest widoczna w C2, C4 i w każdym innym widoku, bo wszystkie czytają ten sam obiekt.
+ *
+ * Te same reguły co u Architekta: członkostwo jest jedyną drogą dostępu,
+ * rola wychodzi z bazy, każdy zapis zostawia wiersz w logu zmian, a okno
+ * jedzie po zmiany znacznikiem `?since=` (bez gniazd WebSocket).
+ */
+
+/** Nazwa i opis projektu oraz widoku. */
+export const ICEPANEL_NAME_MAX = 200;
+export const ICEPANEL_DESCRIPTION_MAX = 2_000;
+export const ICEPANEL_DEFAULT_PROJECT_NAME = 'Nowy model architektury';
+export const ICEPANEL_DEFAULT_VIEW_NAME = 'Nowy widok';
+
+/** Ile projektów i widoków może mieć jedno konto — granica porządku, nie limit produkcyjny. */
+export const ICEPANEL_PROJECTS_MAX = 200;
+export const ICEPANEL_VIEWS_PER_PROJECT_MAX = 100;
+
+/** Role udostępniania: read =Viewer, edit =Editor; owner jest właścicielem i nie potrzebuje wiersza. */
+export const ICEPANEL_PERMISSIONS = ['read', 'edit'];
+export const ICEPANEL_MEMBERS_MAX = 32;
+
+/**
+ * Model to jeden dokument JSON (elementy + relacje), widok to drugi (układ,
+ * przypięte/ukryte elementy, ustawienia płótna). Limity bajtowe pilnują, żeby
+ * jedno żądanie nie zjadło pamięci serwera; limity elementów mówią wprost,
+ * kiedy model jest już za duży na sensowną pracę.
+ */
+export const ICEPANEL_MODEL_MAX_BYTES = 4_000_000;
+export const ICEPANEL_VIEW_MAX_BYTES = 2_000_000;
+export const ICEPANEL_ELEMENTS_MAX = 3_000;
+export const ICEPANEL_RELATIONS_MAX = 5_000;
+
+/** Ile wersji modelu/widoku trzyma serwer (starsze są przycinane przy zapisie). */
+export const ICEPANEL_REVISIONS_KEEP = 30;
+/** Ile logu zmian trzyma projekt — starsze wiersze są przycinane, klient dostaje `reset`. */
+export const ICEPANEL_EVENT_LOG_KEEP = 800;
+
+/**
+ * Ile bajtów danych może nieść jeden wiersz logu. Powyżej tego sufitu zdarzenie
+ * niesie tylko metadane, a okno dociąga dane osobnym żądaniem.
+ */
+export const ICEPANEL_EVENT_DATA_MAX_BYTES = 256_000;
+
+/** Sufit ciała JSON-a dla tras zapisu (model i widok); nginx ma odpowiednie `location`. */
+export const ICEPANEL_JSON_MAX_BYTES = 4_000_000;
+
+/** Synchronizacja jak u Architekta: debounce zapisu + polling zmian + puls obecności. */
+export const ICEPANEL_PUSH_DEBOUNCE_MS = 800;
+export const ICEPANEL_POLL_MS = 2_500;
+
+/** Rozmiar siatki pomocniczej, do której przyciągają elementy. */
+export const ICEPANEL_GRID_SIZES = [10, 20, 25, 50, 100];
+
+/**
+ * Poziomy widoku. `landscape` to widok wielu systemów (bez fokusu), `c1`–`c4`
+ * to klasyczne poziomy C4, `deployment` i `dynamic` to widoki dodatkowe.
+ */
+export const ICEPANEL_LEVELS = ['landscape', 'c1', 'c2', 'c3', 'c4', 'deployment', 'dynamic'];
+
+/**
+ * Typy elementów modelu. Hierarchia C4 wynika z `ICEPANEL_KIND_TIERS`:
+ * 0 = aktor, 1 = system, 2 = kontener, 3 = komponent, 4 = kod.
+ * `interface` żyje na poziomie komponentów, `code_interface` na poziomie kodu —
+ * ten sam słowo z specyfikacji C4 to w tym modelu dwa typy, bo ich poziom w
+ * hierarchii jest różny, a poziom elementu decyduje o nawigacji.
+ */
+export const ICEPANEL_ELEMENT_KINDS = [
+  'person',
+  'software_system',
+  'external_system',
+  'container',
+  'container_instance',
+  'deployment_node',
+  'component',
+  'external_component',
+  'interface',
+  'class',
+  'abstract_class',
+  'enum',
+  'package',
+  'module',
+  'function',
+  'method',
+  'code_interface',
+];
+
+/** Poziom hierarchii (C4) dla każdego typu elementu. */
+export const ICEPANEL_KIND_TIERS = {
+  person: 0,
+  software_system: 1,
+  external_system: 1,
+  container: 2,
+  container_instance: 2,
+  deployment_node: 2,
+  component: 3,
+  external_component: 3,
+  interface: 3,
+  class: 4,
+  abstract_class: 4,
+  enum: 4,
+  package: 4,
+  module: 4,
+  function: 4,
+  method: 4,
+  code_interface: 4,
+};
+
+/**
+ * Typy, które mogą grupować elementy tego samego poziomu (pakiet zawiera klasy,
+ * moduł funkcje, węzeł wdrożenia kontenery, klasa metody, kontener mieści
+ * kontenery — w C4 kontenery bywają zagnieżdżane jak w IcePanel). Dla nich
+ * reguła „dziecko o poziom niżej" ustępuje regule „dziecko nie wyżej niż rodzic".
+ */
+export const ICEPANEL_GROUPING_KINDS = ['package', 'module', 'deployment_node', 'class', 'container'];
+
+/** Typy relacji: od kontekstu (C1) po implementację (C4). */
+export const ICEPANEL_RELATION_TYPES = [
+  'uses',
+  'delivers_data_to',
+  'sends_data_to',
+  'interacts_with',
+  'depends_on',
+  'calls',
+  'implements',
+  'extends',
+  'contains',
+  'publishes',
+  'consumes',
+];
+
+/** Tryb wymiany: synchroniczna, asynchroniczna albo bez wymiany (czysta zależność). */
+export const ICEPANEL_INTERACTIONS = ['sync', 'async', 'none'];
+
+/** Kierunek relacji: jednokierunkowa albo dwukierunkowa. */
+export const ICEPANEL_DIRECTIONS = ['unidirectional', 'bidirectional'];
 
 /**
  * Podstawy geometryczne, z których złożony kształt biblioteki jest rysowany.

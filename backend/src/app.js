@@ -5,6 +5,7 @@ import {
   ARCHITECT_JSON_MAX_BYTES,
   APPS,
   CHAT_ATTACHMENT_MAX_MB,
+  ICEPANEL_JSON_MAX_BYTES,
   MAX_UPLOAD_MB,
   WORKSPACE_IMAGE_MAX_MB,
 } from '@note/shared';
@@ -13,6 +14,7 @@ import { accountRouter, authRouter } from './http/routes/auth.js';
 import { architectRouter } from './http/routes/architect.js';
 import { chatRouter } from './http/routes/chat.js';
 import { filesRouter } from './http/routes/files.js';
+import { icepanelRouter } from './http/routes/icepanel.js';
 import { notesRouter } from './http/routes/notes.js';
 import { stickiesRouter } from './http/routes/stickies.js';
 import { desktopRouter } from './http/routes/desktop.js';
@@ -57,6 +59,14 @@ const isArchitectSave = (req) =>
   req.method === 'PUT' && /^\/api\/architect\/projects\/\d+\/diagrams\/\d+$/.test(req.path);
 
 /**
+ * Zapis modelu albo widoku w NOTE IcePanel: to samo co zapis diagramu
+ * Architekta — duży dokument JSON z własnym limitem (ICEPANEL_JSON_MAX_BYTES).
+ * Trasy zapisu to PUT /model oraz PUT /views/<id>.
+ */
+const isIcePanelSave = (req) =>
+  req.method === 'PUT' && /^\/api\/icepanel\/projects\/\d+\/(model|views\/\d+)$/.test(req.path);
+
+/**
  * Build the HTTP application without starting a listener, so tests can drive the
  * exact object that runs in production (no duplicated wiring to keep in sync).
  *
@@ -96,13 +106,15 @@ export function createApp({
         !isChatAttachment(req) &&
         !isTranslatorImage(req) &&
         !isWorkspaceImage(req) &&
-        !isArchitectSave(req),
+        !isArchitectSave(req) &&
+        !isIcePanelSave(req),
     }),
   );
-  // Duże diagramy: osobny parser z sufixem ARCHITECT_JSON_MAX_BYTES. nginx ma
-  // dla tej trasy własny `location` z client_max_body_size — bez tego 413
-  // przyszedłby spoza aplikacji i człowiek nie dostałby komunikatu po polsku.
+  // Duże diagramy i modele: osobny parser z sufixem ARCHITECT_JSON_MAX_BYTES.
+  // nginx ma dla tych tras własny `location` z client_max_body_size — bez tego
+  // 413 przyszedłby spoza aplikacji i człowiek nie dostałby komunikatu po polsku.
   app.use(express.json({ limit: ARCHITECT_JSON_MAX_BYTES, type: isArchitectSave }));
+  app.use(express.json({ limit: ICEPANEL_JSON_MAX_BYTES, type: isIcePanelSave }));
 
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok' });
@@ -123,6 +135,9 @@ export function createApp({
   // NOTE Architect: projekty diagramów architektury. Osobny router, te same
   // sesje i te same role co w Workspace; nic wspólnego z resztą API poza nimi.
   app.use('/api/architect', architectRouter(db));
+  // NOTE IcePanel: modele C4 (jeden model, wiele widoków). Znowu osobny router,
+  // te same sesje, role i wzorzec logu zmian; nic wspólnego z architect poza nimi.
+  app.use('/api/icepanel', icepanelRouter(db));
   // A picture of a document is reached by its own address, because that address is
   // what sits in the `<img>` — the membership check happens when it is opened.
   app.use('/api', workspaceImagesRouter(db, { store: fileStore }));

@@ -1,5 +1,56 @@
 # CHANGELOG
 
+## 2026-12-14 — TASK-008: NOTE IcePanel — modelowanie architektury C4 (jeden model, wiele widoków)
+
+Nowa aplikacja **NOTE IcePanel** (ikona góry lodowej) na pulpicie: profesjonalne
+środowisko do modelowania architektury systemów IT zgodne z C4, inspirowane
+IcePanel (modelowanie i nawigacja) i Architektem (mechanika edycji: projekty,
+role owner/edit/read, log zmian bez gniazd, autosave z kontrolą wersji,
+undo/redo). Architekt nie został ruszony — nowa aplikacja to nowe tabele,
+router `/api/icepanel/*` i pliki `frontend/src/apps/icepanel/*`; Changes w
+istniejących plikach są wyłącznie addytywne (manifest, schematy, rejestr, ikona,
+`app.js`, nginx, listy w `db.test.js`).
+
+- **Sedno: JEDEN model, WIELE widoków.** Model architektury (elementy z trwałymi
+  id, relacje, hierarchia C4) żyje jako jeden dokument na projekt
+  (`icepanel_model`), a widoki (`icepanel_views`) przechowują wyłącznie
+  PREZENTACJĘ: fokus, poziom, pozycje elementów, przypięcia/ukrycia. Zmiana
+  nazwy komponentu w C3 jest widoczna w każdym widoku; pozycja elementu jest
+  lokalna dla widoku. `deriveView` wyciąga z modelu to, co ma być na diagramu:
+  dzieci fokusu pasujące do poziomu (C2→kontenery, C3→komponenty, C4→kod),
+  bezpośrednich sąsiadów z poziomów zewnętrznych (C1/C2→aktorzy i systemy,
+  C3→+kontenery, C4→+komponenty) oraz relacje, których OBIE końce są w widoku.
+- **Nawigacja C1→C2→C3→C4 i z powrotem:** klik/dwuklik w element tworzy lub
+  otwiera widok jego wnętrza (find-or-create), okruszki pokazują ścieżkę
+  «Krajobraz / System / Kontener / Komponent», są przyciski „poziom wyżej”
+  i „wróć” (stos widoków), drzewo Architecture Explorer z wyszukiwarką,
+  a ostatni widok projektu jest wspominany między sesjami.
+- **Relacje** to pełnoprawne obiekty modelu: typ (uses/calls/implements/…11),
+  tryb wymiany (sync/async/zależność), kierunek (jedno- / dwukierunkowy),
+  technologia i protokół; wiele relacji między tymi samymi elementami.
+- **Hierarchia C4 pilnowana regułami:** dziecko o poziom niżej (aktor→system→
+  kontener→komponent→kod); typy grupujące (pakiet, moduł, węzeł wdrożenia,
+  klasa, kontener) tolerują dziecko tego samego poziomu; pętle odrzucane;
+  usunięcie elementu zabiera jego architekturę podrzędną i relacje.
+- **Backend** wzorowany na Architect: projekty, członkowie (404 zamiast 403 dla
+  cudzych projektów), ulubione, wersje modelu i widoków (30 na cel), log zmian
+  ze kursorem `?since=` i `reset` po przycięciu, zapis z `base_rev` (409
+  conflict), dedykowany parser ciał do 4 MB + `location` w nginx (5 m).
+- **Frontend:** płótno SVG (ortogonalne konektory ze strzałkami, snap do siatki,
+  ramka zaznaczania, pan/zoom, minimapa, automatyczne rozmieszczanie, narzędzie
+  łączenia), eksplorator, inspektor zależny od typu obiektu, Dependency Explorer
+  (zależności, ścieżki BFS, sieroty), walidacja C4 z badge, 10 szablonów C4
+  (e-commerce, banking, SaaS, mikroserwisy, event-driven, monolit, three-tier,
+  IoT, data, auth) tworzących prawdziwe obiekty modelu, dokumentacja Markdown +
+  druk/PDF + eksport/import JSON oraz `commands.ts` — ustrukturyzowane polecenia
+  (add/update/remove elementu i relacji + `modelToText`) jako furtka przyszłego
+  LLM-u, bez fikcjnej integracji.
+- Migracja `030_icepanel.sql` dokłada ikonę na istniejące pulpity (raz, bez
+  duplikatów) — te same strażniki NOT EXISTS co 019/029.
+- Testy: backend 357 → 377 (+20 IcePanel API: CRUD, role, konflikty, wersje,
+  log zmian, udostępnianie, separacja kont), frontend 1463 → 1547 (+84: model,
+  derive, szablony, dokumentacja, polecenia, store, okno aplikacji).
+
 ## 2026-12-14 — TASK-007: Architect — wybór motywu z górnego paska (4 motywy)
 
 - Dotychczasowy „jasny" rozjaśniał tylko płótno; panele trzymały kolory na

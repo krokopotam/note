@@ -49,6 +49,13 @@ describe('database bootstrap', () => {
         'architect_events',
         'architect_shapes',
         'architect_presence',
+        'icepanel_projects',
+        'icepanel_members',
+        'icepanel_favorites',
+        'icepanel_model',
+        'icepanel_views',
+        'icepanel_revisions',
+        'icepanel_events',
       ]),
     );
   });
@@ -210,6 +217,7 @@ describe('database bootstrap', () => {
       { version: '027_flappy_bird.sql' },
       { version: '028_gomoku.sql' },
       { version: '029_architect.sql' },
+      { version: '030_icepanel.sql' },
     ]);
     second.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -283,6 +291,7 @@ describe('upgrading a database that predates accounts', () => {
       '027_flappy_bird.sql',
       '028_gomoku.sql',
       '029_architect.sql',
+      '030_icepanel.sql',
     ]);
 
     const owner = findByUsername(db, 'wincyj');
@@ -325,7 +334,7 @@ describe('upgrading a database that predates accounts', () => {
       .all()
       .map((row) => row.app_id);
     // Dokłada też ikonę aplikacji, których konto miało już poukładany pulpit.
-    expect(dock).toEqual(['calculator', 'files', 'chat', 'translator', 'workspace', 'architect']);
+    expect(dock).toEqual(['calculator', 'files', 'chat', 'translator', 'workspace', 'architect', 'icepanel']);
   });
 
   it('does not hand an icon to an account that has no desktop yet', () => {

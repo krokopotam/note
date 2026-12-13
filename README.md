@@ -8,9 +8,12 @@ pogrubienie, podkreślenie, skreślenie, kolory, nagłówki, listy, wyrównanie,
 dołączonym do zaproszonych osób —
 pliki (drag & drop do zasobów, współdzielonych z innymi kontami), czaty — rozmowy z innymi
 kontami, ze zmianą wiadomości przez 5 minut, ze zdjęciami i emotikonkami — tłumacz
-z odczytywaniem zdjęć (przepisze paragon i od razu przetłumaczy) oraz **NOTE Architect** —
+z odczytywaniem zdjęć (przepisze paragon i od razu przetłumaczy), **NOTE Architect** —
 edytor diagramów architektury systemów IT z biblioteką 151 elementów, konektorami, warstwami,
-szablonami i udostępnianiem projektów innym kontom.
+szablonami i udostępnianiem projektów innym kontom — oraz **NOTE IcePanel** — środowisko do
+modelowania architektury C4: jeden model systemu (elementy, relacje, hierarchia) oglądany z
+poziomów kontekst → kontenery → komponenty → kod, z nawigacją w obie strony, udostępnianiem
+i dokumentacją.
 Konta z własną przestrzenią: każdy widzi tylko swoje notatki, karteczki, pliki i układ pulpitu.
 Backend Node + SQLite w pliku, jeden proces, jeden port.
 
@@ -521,6 +524,56 @@ i puls obecności (`architect_presence`). Migracja `029_architect.sql` dokłada 
 i własny `location` w nginx z `client_max_body_size 5m` — reszta API i nginx zostaje nietknięta);
 limit 5000 węzłów i 8000 konektorów. Renderowanie: memoizowane węzły, siatka jako tło CSS,
 podgląd przeciągania bez wejścia do store (jedno committed na gest).
+
+## NOTE IcePanel
+
+**NOTE IcePanel** to środowisko do modelowania architektury systemów IT zgodne z modelem C4,
+inspirowane narzędziem IcePanel (sposób modelowania i nawigacji) i NOTE Architektem (mechanika
+edycji: projekty, role, log zmian, autosave z kontrolą wersji, undo/redo). Architekt stoi dalej
+tykany — IcePanel ma własne tabele, własny router `/api/icepanel/*` i własny katalog
+`frontend/src/apps/icepanel/`.
+
+**Sedno — jeden model, wiele widoków.** Użytkownik nie projektuje czterech niezależnych
+diagramów: projektuje JEDEN system, który ogląda z różnych poziomów szczegółowości. Model
+architektury (elementy z trwałymi id, relacje, hierarchia) żyje jako jeden dokument na projekt,
+a widoki diagramów to tylko sposoby patrzenia na ten model — fokus, poziom C4, pozycje
+elementów i przypięcia/ukrycia. Zmiana nazwy komponentu w C3 jest widoczna w C2, C4 i w każdym
+innym widoku; pozycja elementu na płótnie jest lokalna dla widoku.
+
+**Poziomy C4 i nawigacja.** Context (C1), Container (C2), Component (C3), Code (C4) plus
+Wdrożenie, Dynamiczny i Krajobraz wielu systemów. Klik albo dwuklik w element zagłębia się w
+jego architekturę (system → kontenery → komponenty → kod i z powrotem): okruszki pokazują
+ścieżkę, są przyciski „poziom wyżej” i „wróć” (stos widoków), drzewo Architecture Explorer z
+wyszukiwarką, a ostatni widok projektu jest wspominany między sesjami. Hierarchia jest pilnowana
+regułami C4 (dziecko o poziom niżej; typy grupujące — pakiet, moduł, węzeł, klasa, kontener —
+tolerują dziecko tego samego poziomu), a usunięcie elementu zabiera jego architekturę
+podrzędną i relacje.
+
+**Relacje** to pełnoprawne obiekty modelu: typ (używa, woła, implementuje, dziedziczy, publikuje
+… 11 typów), tryb wymiany (synchronicznie / asynchronicznie / czysta zależność), kierunek
+(jedno- lub dwukierunkowo), technologia i protokół. Relację widać na diagramie tylko wtedy,
+kiedy OBIE jej końce są w widoku — dlatego te same relacje modelowe pojawiają się na właściwych
+poziomach automatycznie, a wiele relacji między tymi samymi elementami (różne kanały) jest
+możliwe.
+
+**Pozostałe funkcje:** Architecture Explorer (drzewo całej architektury), inspektor właściwości
+zależny od typu obiektu, walidacja C4 (sieroty, hierarchia, braki opisów — badge w pasku),
+Dependency Explorer (kto od kogo zależy, ścieżki komunikacji BFS, elementy osierocone),
+wyszukiwarka architektury, 10 szablonów C4 tworzących prawdziwe obiekty modelu (e-commerce,
+banking, SaaS, mikroserwisy, event-driven, monolit, three-tier, IoT, data processing,
+authentication), dokumentacja generowana z modelu (Markdown, druk/PDF, eksport i import JSON),
+autosave modelu i widoku z konfliktami jawnymi, wersje z przywracaniem, udostępnianie
+owner/edit/read z rolą liczoną z bazy oraz synchronizacja bez gniazd jak w Workspace/Architekt.
+
+**Furtka dla LLM:** `commands.ts` wystawia ustrukturyzowane polecenia na model
+(dodaj/aktualizuj/usuń element i relację + zwięzły opis modelu tekstem) — czyste funkcje bez
+fikcyjnej integracji AI, gotowe pod przyszłe sterowanie modelem przez lokalny model językowy.
+
+**Dane:** `icepanel_projects`, `icepanel_members`, `icepanel_favorites`, jeden wiersz modelu na
+projekt (`icepanel_model`), widoki jako prezentacja (`icepanel_views` z fokusem i poziomem w
+kolumnach), wersje (`icepanel_revisions`) i log zmian (`icepanel_events`). Migracja
+`030_icepanel.sql` dokłada ikonę „IcePanel” na istniejące pulpity — ten sam zabieg co przy
+Workspace (019) i Architekcie (029).
 
 ## Gry
 

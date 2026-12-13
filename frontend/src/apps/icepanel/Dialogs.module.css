@@ -1,0 +1,226 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 12, 18, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+
+.dialog {
+  background: var(--ip-panel, #151d2b);
+  border: 1px solid var(--ip-border, #2c3a52);
+  border-radius: 12px;
+  width: min(680px, 92%);
+  max-height: 84%;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ip-border-soft, #232f44);
+}
+
+.header h2 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--ip-text, #e8eefb);
+}
+
+.header button {
+  border: none;
+  background: transparent;
+  color: var(--ip-text-3, #9fb0cc);
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+  padding: 2px 6px;
+}
+
+.body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hint {
+  color: var(--ip-text-4, #8fa0ba);
+  font-size: 13px;
+  margin: 0;
+}
+
+.error {
+  color: var(--ip-danger, #e08a8a);
+  font-size: 13px;
+  margin: 0;
+}
+
+.section {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ip-text-4, #8fa0ba);
+  font-weight: 700;
+  margin: 8px 0 2px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--ip-text-3, #9fb0cc);
+}
+
+.field input,
+.field select,
+.field textarea {
+  background: var(--ip-sunken, #0d131d);
+  border: 1px solid var(--ip-border, #2c3a52);
+  border-radius: 7px;
+  color: var(--ip-text, #e8eefb);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ip-border-soft, #232f44);
+  color: var(--ip-text-2, #c9d6ea);
+}
+
+.table th {
+  color: var(--ip-text-4, #8fa0ba);
+  font-weight: 600;
+}
+
+.table button {
+  border: none;
+  background: transparent;
+  color: var(--ip-link, #9fc1ff);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.buttonRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.buttonRow button,
+.inviteRow button,
+.body > button {
+  border: 1px solid var(--ip-border, #2c3a52);
+  background: var(--ip-raised, #1b2536);
+  color: var(--ip-text-2, #c9d6ea);
+  border-radius: 7px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 12px;
+}
+
+.buttonRow button:hover,
+.inviteRow button:hover,
+.body > button:hover {
+  background: var(--ip-raised-hover, #22304a);
+}
+
+.inviteRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.inviteRow select,
+.inviteRow input {
+  flex: 1;
+  background: var(--ip-sunken, #0d131d);
+  border: 1px solid var(--ip-border, #2c3a52);
+  border-radius: 7px;
+  color: var(--ip-text, #e8eefb);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+.viewList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.viewList li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.viewLink {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--ip-link, #9fc1ff);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.viewLink:hover {
+  background: var(--ip-raised, #1b2536);
+}
+
+.viewMeta {
+  color: var(--ip-text-5, #6d84a8);
+  font-size: 11px;
+}
+
+.danger {
+  color: var(--ip-danger, #e08a8a) !important;
+}
+
+.preview pre {
+  background: var(--ip-sunken, #0d131d);
+  border: 1px solid var(--ip-border-soft, #232f44);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 12px;
+  color: var(--ip-text-2, #c9d6ea);
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+.depList {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ip-text-2, #c9d6ea);
+  font-size: 13px;
+}

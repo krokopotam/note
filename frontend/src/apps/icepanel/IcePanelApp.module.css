@@ -1,0 +1,284 @@
+/*
+ * NOTE IcePanel: jeden motyw (ciemny inżynierski, jak Architekt dark) na
+ * korzeniu `.app`; wszystkie moduły CSS czytają wyłącznie tokeny `--ip-*`.
+ * Kolory ELEMENTÓW na płótnie pochodzą z danych (typ C4), nie stąd.
+ */
+.app {
+  --ip-bg: #10161f;
+  --ip-canvas: #10161f;
+  --ip-grid: rgba(140, 160, 190, 0.35);
+  --ip-surface: #131a26;
+  --ip-panel: #151d2b;
+  --ip-raised: #1b2536;
+  --ip-raised-hover: #22304a;
+  --ip-sunken: #0d131d;
+  --ip-border: #2c3a52;
+  --ip-border-soft: #232f44;
+  --ip-text: #e8eefb;
+  --ip-text-2: #c9d6ea;
+  --ip-text-3: #9fb0cc;
+  --ip-text-4: #8fa0ba;
+  --ip-text-5: #6d84a8;
+  --ip-link: #9fc1ff;
+  --ip-accent: #2f6fed;
+  --ip-on-accent: #ffffff;
+  --ip-ok: #6fbf8b;
+  --ip-warn: #f2b544;
+  --ip-danger: #e08a8a;
+  --ip-tint: #1b2c4a;
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--ip-bg);
+  color: var(--ip-text);
+  font-size: 14px;
+  overflow: hidden;
+}
+
+.loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ip-text-4);
+}
+
+/* --- górny pasek ------------------------------------------------------------------------- */
+
+.topBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--ip-panel);
+  border-bottom: 1px solid var(--ip-border);
+  flex-wrap: wrap;
+}
+
+.back,
+.iconButton {
+  border: 1px solid var(--ip-border);
+  background: var(--ip-raised);
+  color: var(--ip-text-2);
+  border-radius: 7px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.back {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.iconButton {
+  min-width: 30px;
+  height: 30px;
+  font-size: 14px;
+}
+
+.back:hover,
+.iconButton:hover:not(:disabled) {
+  background: var(--ip-raised-hover);
+}
+
+.iconButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.titleBlock {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.appName {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ip-text-4);
+}
+
+.projectName {
+  border: none;
+  background: transparent;
+  color: var(--ip-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.crumbSep {
+  color: var(--ip-text-5);
+}
+
+.crumbs button {
+  border: none;
+  background: transparent;
+  color: var(--ip-link);
+  cursor: pointer;
+  font: inherit;
+  padding: 2px 4px;
+  border-radius: 5px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crumbs button:hover {
+  background: var(--ip-raised);
+}
+
+.levelBadge {
+  background: var(--ip-tint);
+  color: var(--ip-link);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.saveState {
+  display: inline-flex;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ip-text-3);
+}
+
+.saveState .saved {
+  color: var(--ip-ok);
+}
+
+.saveState .dirty {
+  color: var(--ip-warn);
+}
+
+.saveState .saving {
+  color: var(--ip-text-3);
+}
+
+.saveState .conflict,
+.saveState .error {
+  color: var(--ip-danger);
+}
+
+.issueBadge {
+  color: var(--ip-warn);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* --- banery ---------------------------------------------------------------------------------- */
+
+.banners {
+  padding: 6px 12px;
+}
+
+.bannerWarn {
+  background: rgba(242, 181, 68, 0.12);
+  border: 1px solid rgba(242, 181, 68, 0.5);
+  color: var(--ip-warn);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.bannerWarn button {
+  border: none;
+  background: transparent;
+  color: var(--ip-link);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+  padding: 0 2px;
+}
+
+/* --- corpo ------------------------------------------------------------------------------------ */
+
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  background: var(--ip-surface);
+  border-bottom: 1px solid var(--ip-border-soft);
+}
+
+.toolButton,
+.toolActive {
+  min-width: 30px;
+  height: 28px;
+  border: 1px solid var(--ip-border);
+  border-radius: 7px;
+  background: var(--ip-raised);
+  color: var(--ip-text-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+}
+
+.toolActive {
+  background: var(--ip-accent);
+  border-color: var(--ip-accent);
+  color: var(--ip-on-accent);
+}
+
+.toolButton:hover:not(:disabled) {
+  background: var(--ip-raised-hover);
+}
+
+.toolButton:disabled {
+  opacity: 0.4;
+}
+
+.toolHint {
+  margin-left: 8px;
+  color: var(--ip-text-4);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -119,6 +119,26 @@ export function WorkspaceIcon({ size = 48 }: IconProps) {
 }
 
 /**
+ * NOTE IcePanel: góra lodowa — widać tylko czubek (kontekst C1), pod
+ * wodą jest kontenerów i komponentów więcej, niż się za pierwszym razem widzi.
+ */
+export function IcePanelIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      <rect x="4" y="4" width="40" height="40" rx="8" fill="#12233d" />
+      {/* czubek ponad lustrem wody */}
+      <path d="M24 8 L31 21 L17 21 Z" fill="#bfe3ff" />
+      {/* masa pod wodą — większa niż wierzchołek */}
+      <path d="M17 21 L31 21 L38 34 L24 42 L10 34 Z" fill="#4b8ef0" opacity="0.85" />
+      {/* tafla wody */}
+      <path d="M6 21 Q12 19 18 21 T30 21 T42 21" stroke="#7fd4ff" strokeWidth="1.6" fill="none" />
+      {/* warstwy C4 wewnątrz bryły */}
+      <path d="M15 27 L33 27 M13 32 L35 32" stroke="#bfe3ff" strokeWidth="1.2" opacity="0.6" />
+    </svg>
+  );
+}
+
+/**
  * Projekt architektury: trzy węzły połączone konektorami na siatki —
  * diagram systemu, a nie dokument ani okno.
  */

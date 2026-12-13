@@ -3,6 +3,7 @@ import type { ComponentType, LazyExoticComponent } from 'react';
 import { appById } from '@note/shared/manifest';
 import {
   ArchitectIcon,
+  IcePanelIcon,
   Billiard2dIcon,
   Billiard3dIcon,
   BubblesIcon,
@@ -108,6 +109,24 @@ function ArchitectView(props: AppProps) {
 }
 
 /**
+ * NOTE IcePanel (modelowanie C4) waży tyle co Architekt — pełny edytor
+ * modelu z płótnem — więc też ładuje się przy pierwszym otwarciu.
+ */
+const IcePanelLazy = lazy(() =>
+  import('../apps/icepanel/IcePanelApp').then((module) => ({
+    default: module.IcePanelApp,
+  })),
+) as LazyExoticComponent<ComponentType<AppProps>>;
+
+function IcePanelView(props: AppProps) {
+  return (
+    <Suspense fallback={<div style={{ padding: 24, color: '#9fb0cc' }}>Wczytywanie IcePanel…</div>}>
+      <IcePanelLazy {...props} />
+    </Suspense>
+  );
+}
+
+/**
  * Application registry — the only coupling point between the desktop shell and
  * the apps it hosts.
  *
@@ -133,6 +152,7 @@ const APP_VIEWS: Record<string, ComponentType<AppProps>> = {
   translator: TranslatorApp,
   workspace: WorkspaceApp,
   architect: ArchitectView,
+  icepanel: IcePanelView,
   // Games are ordinary windows: no store, no API, nothing to synchronise.
   snake: SnakeApp,
   tetris: TetrisApp,
@@ -194,6 +214,8 @@ export function AppGlyph({ appId, size = 48 }: { appId: string; size?: number })
       return <WorkspaceIcon size={size} />;
     case 'architect':
       return <ArchitectIcon size={size} />;
+    case 'icepanel':
+      return <IcePanelIcon size={size} />;
     case 'snake':
       return <SnakeIcon size={size} />;
     case 'tetris':
