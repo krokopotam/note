@@ -212,4 +212,55 @@ describe('ArchitectApp — edycja', () => {
     expect(within(panel).getByText('PostgreSQL')).toBeTruthy();
     expect(within(panel).getByDisplayValue('postgres')).toBeTruthy();
   });
+
+  it('autozapis nie odznacza elementu, który właśnie edytuję w inspektorze', async () => {
+    await openEditor();
+
+    const { addNode } = await import('./model');
+    const result = addNode(
+      useArchitect.getState().data!,
+      { id: 'rect', base: 'rect', category: 'basic', w: 100, h: 60, fill: '#eee' },
+      10,
+      10,
+    );
+    useArchitect.getState().commit(result.data);
+    useArchitect.getState().setSelection([result.node.id]);
+
+    const panel = await screen.findByTestId('properties-panel');
+    const nameInput = within(panel).getByLabelText('Nazwa') as HTMLInputElement;
+    nameInput.focus();
+    fireEvent.change(nameInput, { target: { value: 'Brama API' } });
+    expect((await screen.findByTestId('save-state')).textContent).toContain('niezapisane zmiany');
+
+    api.saveDiagram.mockResolvedValue({ rev: 2, updated_at: '2026-01-05T11:00:00.000Z' });
+    await useArchitect.getState().saveNow();
+    await waitFor(() => expect(screen.getByTestId('save-state').textContent).toContain('Zapisano'));
+
+    // Polling oddaje echo własnego zapisu — człowiek nadal edytuje ten sam węzeł.
+    api.changes.mockResolvedValue({
+      events: [
+        {
+          seq: 1,
+          kind: 'diagram',
+          diagram_id: 10,
+          diagram: { ...doc().diagrams[0], rev: 2 },
+          data: emptyDiagram(),
+          project: null,
+          member: null,
+          actor_name: 'ala',
+          created_at: '2026-01-05T11:00:00.000Z',
+        },
+      ],
+      watermark: 1,
+      reset: false,
+      project: project(),
+      presence: [],
+    });
+    await useArchitect.getState().poll();
+
+    const livePanel = await screen.findByTestId('properties-panel');
+    expect(within(livePanel).getByLabelText('Nazwa')).toBeTruthy();
+    expect((within(livePanel).getByLabelText('Nazwa') as HTMLInputElement).value).toBe('Brama API');
+    expect(document.activeElement).toBe(within(livePanel).getByLabelText('Nazwa'));
+  });
 });

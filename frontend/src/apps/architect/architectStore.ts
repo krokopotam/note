@@ -465,11 +465,16 @@ export const useArchitect = create<ArchitectStore>((set, get) => ({
 
   replaceData(next) {
     history.clear();
+    // Echo własnego zapisu wraca z logu jak każda cudza zmiana — nie może
+    // odzierać człowieka z edytowanego właśnie elementu. Zaznaczenie zostaje;
+    // wypadają z niego tylko elementy, których w nowych danych już nie ma.
+    const liveNodes = new Set(next.nodes.map((node) => node.id));
+    const liveEdges = new Set(next.edges.map((edge) => edge.id));
     set({
       data: next,
       saveState: 'saved',
-      selection: [],
-      edgeSelection: [],
+      selection: get().selection.filter((id) => liveNodes.has(id)),
+      edgeSelection: get().edgeSelection.filter((id) => liveEdges.has(id)),
       canUndo: false,
       canRedo: false,
       conflict: false,
@@ -570,7 +575,12 @@ export const useArchitect = create<ArchitectStore>((set, get) => ({
       for (const event of changes.events) {
         if (event.kind === 'diagram' && event.diagram) {
           if (event.diagram_id === diagramId && get().data) {
-            if (get().saveState === 'dirty' || get().saveState === 'saving') {
+            if (event.diagram.rev <= get().baseRev) {
+              // Echo własnego zapisu wraca w logu jak każda zmiana — okno ma już
+              // tę wersję. Żadnej wymiany danych, żadnego alarmu, żadnego
+              // odznaczania; odświeżamy tylko metadane z paska.
+              patch.diagram = event.diagram;
+            } else if (get().saveState === 'dirty' || get().saveState === 'saving') {
               remoteDirty = true;
             } else if (event.data) {
               get().replaceData(event.data);

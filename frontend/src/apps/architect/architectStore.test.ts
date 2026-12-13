@@ -272,6 +272,63 @@ describe('store — synchronizacja', () => {
     expect(state.watermark).toBe(1);
   });
 
+  it('echo własnego autozapisu nie odznacza edytowanego elementu', async () => {
+    const { addNode } = await import('./model');
+    const result = addNode(
+      useArchitect.getState().data!,
+      { id: 'rect', base: 'rect', category: 'basic', w: 100, h: 60, fill: '#eee' },
+      0,
+      0,
+    );
+    useArchitect.getState().commit(result.data);
+    useArchitect.getState().setSelection([result.node.id]);
+
+    api.saveDiagram.mockResolvedValue({ rev: 2, updated_at: '2026-01-05T11:00:00.000Z' });
+    await useArchitect.getState().saveNow();
+    expect(useArchitect.getState().saveState).toBe('saved');
+
+    // Serwer loguje każdy zapis — także ten nasz — a polling oddaje go jak
+    // zmianę cudzą. Okno ma już tę wersję, więc nic nie wymienia i nie kasuje
+    // zaznaczenia: człowiek nadal edytuje ten sam element.
+    api.changes.mockResolvedValue({
+      events: [
+        {
+          seq: 1,
+          kind: 'diagram',
+          diagram_id: 10,
+          diagram: diagramMeta({ rev: 2 }),
+          data: emptyDiagram(),
+          project: null,
+          member: null,
+          actor_name: 'ala',
+          created_at: '2026-01-05T11:00:00.000Z',
+        },
+      ],
+      watermark: 1,
+      reset: false,
+      project: project(),
+      presence: [],
+    });
+    await useArchitect.getState().poll();
+
+    const state = useArchitect.getState();
+    expect(state.selection).toEqual([result.node.id]);
+    expect(state.remoteWhileDirty).toBe(false);
+    expect(state.data!.nodes).toHaveLength(1);
+  });
+
+  it('zastąpienie danych trzyma zaznaczenie żywych elementów, wyrzuca niebyłe', async () => {
+    const { addNode } = await import('./model');
+    const first = addNode(useArchitect.getState().data!, { id: 'rect', base: 'rect', category: 'basic', w: 100, h: 60, fill: '#eee' }, 0, 0);
+    const second = addNode(first.data, { id: 'rect', base: 'rect', category: 'basic', w: 100, h: 60, fill: '#eee' }, 200, 0);
+    useArchitect.getState().commit(second.data);
+    useArchitect.getState().setSelection([first.node.id, second.node.id]);
+
+    // Cudza wersja usunęła drugi węzeł — jego zaznaczenie wypada, pierwszy zostaje.
+    useArchitect.getState().replaceData({ ...second.data, nodes: [first.node] });
+    expect(useArchitect.getState().selection).toEqual([first.node.id]);
+  });
+
   it('cudza zmiana przy własnych zmianach tylko podnosi alarm', async () => {
     const data = useArchitect.getState().data!;
     useArchitect.getState().commit({ ...data, format: 1 });
