@@ -281,6 +281,28 @@ describe('architect — diagramy', () => {
     expect(bogus.status).toBe(400);
   });
 
+  it('przyjmuje położenie tekstu węzła i odrzuca wartości spoza listy', async () => {
+    const { owner, projectId, diagramId } = await open();
+    const saved = await owner.api
+      .put(`/api/architect/projects/${projectId}/diagrams/${diagramId}`)
+      .send({
+        base_rev: 1,
+        data: {
+          ...emptyData(),
+          nodes: [node('n1', { text_pos: 'top' }), node('n2', { x: 300, text_pos: 'bottom' })],
+        },
+      });
+    expect(saved.status).toBe(200);
+    const read = await owner.api.get(`/api/architect/projects/${projectId}/diagrams/${diagramId}`);
+    expect(read.body.data.nodes[0].text_pos).toBe('top');
+    expect(read.body.data.nodes[1].text_pos).toBe('bottom');
+
+    const bogus = await owner.api
+      .put(`/api/architect/projects/${projectId}/diagrams/${diagramId}`)
+      .send({ base_rev: 2, data: { ...emptyData(), nodes: [node('n1', { text_pos: 'obok' })] } });
+    expect(bogus.status).toBe(400);
+  });
+
   it('odrzuca zapis na nieaktualnej wersji konfliktem, nie cichym nadpisaniem', async () => {
     const { owner, projectId, diagramId } = await open();
     const editor = await signInAnother({ app: owner.app }, { username: 'ola' });

@@ -238,6 +238,34 @@ describe('ArchitectApp — edycja', () => {
     expect(within(panel).getByDisplayValue('postgres')).toBeTruthy();
   });
 
+  it('inspektor: położenie tekstu nad/pod elementem zapisuje się w węźle', async () => {
+    await openEditor();
+
+    const { addNode } = await import('./model');
+    const result = addNode(
+      useArchitect.getState().data!,
+      { id: 'rect', base: 'rect', category: 'basic', w: 100, h: 60, fill: '#eee' },
+      10,
+      10,
+    );
+    useArchitect.getState().commit(result.data);
+    useArchitect.getState().setSelection([result.node.id]);
+
+    const panel = await screen.findByTestId('properties-panel');
+    const posSelect = within(panel).getByLabelText('Położenie tekstu') as HTMLSelectElement;
+    expect(posSelect.value).toBe('center'); // brak pola = środek
+    expect(within(posSelect).getByText('Nad elementem')).toBeTruthy();
+    expect(within(posSelect).getByText('Pod elementem')).toBeTruthy();
+
+    fireEvent.change(posSelect, { target: { value: 'top' } });
+    let node = useArchitect.getState().data!.nodes.find((item) => item.id === result.node.id)!;
+    expect(node.text_pos).toBe('top');
+
+    fireEvent.change(posSelect, { target: { value: 'bottom' } });
+    node = useArchitect.getState().data!.nodes.find((item) => item.id === result.node.id)!;
+    expect(node.text_pos).toBe('bottom');
+  });
+
   it('autozapis nie odznacza elementu, który właśnie edytuję w inspektorze', async () => {
     await openEditor();
 

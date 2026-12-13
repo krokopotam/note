@@ -495,6 +495,8 @@ każdym żądaniu, a każdy zapis zostawia wiersz w logu zmian.
   (meta dobiera bok sama),
 - kontenery (domeny, moduły, środowiska, trust boundaries) zagnieżdżane, przenoszące zawartość
   i opcjonalnie dociągające rozmiar; warstwy diagramu z widocznością, blokadą i kolejnością,
+- tekst elementu nad, w środku albo pod nim (opcja „Położenie tekstu"; brak pola = środkowy
+  wygląd jak dotąd, poziomo nadal rządzi wyrównanie),
 - inspektor właściwości rysowany z katalogu pól per typ elementu (baza: silnik/port/replikacja;
   mikroserwis: język/endpoint/zależności; API: metoda/endpoint/auth) + własne pola klucz–wartość,
 - undo/redo (stos migawek), snap do siatki, inteligentne prowadnice, wyrównywanie i rozrządzanie,

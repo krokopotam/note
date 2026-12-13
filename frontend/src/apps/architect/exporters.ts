@@ -216,8 +216,9 @@ export function shapeParts(node: ArchitectNode): ShapePart[] {
 }
 
 /**
- * Części tekstu węzła: ikona (jeśli jest) i przewinięte linie, wyśrodkowane
- * w pudełku. Kontenery piszą pod górną belką, notatki niżej załamania.
+ * Części tekstu węzła: ikona (jeśli jest) i przewinięte linie. Domyślnie
+ * wyśrodkowane w pudełku (kontenery piszą pod górną belką, notatki niżej
+ * załamania); `text_pos` przenosi cały blok nad element albo pod niego.
  * Każdy deskryptor niesie treść w `data-text` — React i eksport czytają
  * z tego samego miejsca, więc nie ma rozjazdu między ekranem a plikiem.
  */
@@ -230,10 +231,16 @@ export function textParts(node: ArchitectNode): ShapePart[] {
   const hasIcon = Boolean(node.icon);
   const iconSize = fontSize * 1.6;
   const blockHeight = (hasIcon ? iconSize + 4 : 0) + lines.length * lineHeight;
+  const position = node.text_pos ?? 'center';
+  // `top` dokleja dno bloku 8 px nad elementem, `bottom` startuje 8 px pod nim.
   let cursorY =
-    node.base === 'container' || node.base === 'note'
-      ? node.y + topInset + fontSize
-      : node.y + node.h / 2 - blockHeight / 2 + fontSize;
+    position === 'top'
+      ? node.y - 10 - blockHeight + fontSize
+      : position === 'bottom'
+        ? node.y + node.h + 8 + fontSize
+        : node.base === 'container' || node.base === 'note'
+          ? node.y + topInset + fontSize
+          : node.y + node.h / 2 - blockHeight / 2 + fontSize;
 
   const anchor = node.align === 'left' ? 'start' : node.align === 'right' ? 'end' : 'middle';
   const textX = node.align === 'left' ? node.x + 10 : node.align === 'right' ? node.x + node.w - 10 : node.x + node.w / 2;

@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-14 — TASK-006: Architect — tekst elementu nad / w środku / pod nim
+
+- Opcja „Położenie tekstu" w grupie Tekst inspektora: Nad elementem / Na środku /
+  Pod elementem. Pole `text_pos` na węźle jest opcjonalne — brak pola to dzisiejszy
+  wygląd (kontener pod belką, nota pod zagięciem, figury wyśrodkowane), więc stare
+  dokumenty nie drgnęły i migracji nie ma. Rysuje wspólny `textParts`, więc ekran,
+  PNG i SVG zawsze zgodnie; tekst dzieli rotację węzła, poziomo dalej rządzi `align`.
+- Pliki: `shared/schemas.js`, `frontend/src/apps/architect/{exporters,PropertiesPanel}.tsx?`
+  (+ testy exporters/ArchitectApp, `backend/test/architect.api.test.js`),
+  `README.md`, `PROJECT_STATE.md`.
+
 ## 2026-12-13 — TASK-005: Architect — pięć punktów styku na boku (kotwice ¼ i ¾)
 
 - Enum `ARCHITECT_SIDES` poszerzony o osiem kotwic ćwierciowych (`n1/n3`,

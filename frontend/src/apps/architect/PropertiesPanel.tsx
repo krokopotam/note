@@ -225,6 +225,17 @@ function NodeProperties({
             </button>
           ))}
         </div>
+        <Field label="Położenie tekstu">
+          <select
+            value={node.text_pos ?? 'center'}
+            disabled={readOnly}
+            onChange={(event) => set({ text_pos: event.target.value as 'top' | 'center' | 'bottom' })}
+          >
+            <option value="top">Nad elementem</option>
+            <option value="center">Na środku</option>
+            <option value="bottom">Pod elementem</option>
+          </select>
+        </Field>
       </details>
 
       {node.base === 'image' && (

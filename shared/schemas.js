@@ -633,6 +633,8 @@ export const ArchitectNodeSchema = z.object({
   italic: z.boolean().default(false),
   underline: z.boolean().default(false),
   align: z.enum(['left', 'center', 'right']).default('center'),
+  // Gdzie leży tekst: nad elementem, w nim (brak pola = dziś) albo pod nim.
+  text_pos: z.enum(['top', 'center', 'bottom']).optional(),
   icon: z.string().max(16).default(''),
   container: z.boolean().default(false),
   auto_size: z.boolean().default(false),

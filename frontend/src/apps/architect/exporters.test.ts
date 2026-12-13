@@ -41,6 +41,44 @@ describe('eksport — deskryptory kształtów', () => {
   });
 });
 
+describe('eksport — położenie tekstu (TASK-006)', () => {
+  const figure = () => {
+    const { node } = addNode(emptyDiagram(), { id: 'r', base: 'rect', category: 'basic', w: 120, h: 60, fill: '#fff' }, 0, 0);
+    return node;
+  };
+
+  it('nad elementem: każda linia leży nad górną krawędzią', () => {
+    const node = figure();
+    const texts = nodeParts({ ...node, text: 'Podpis', text_pos: 'top' }).filter((part) => part.tag === 'text');
+    expect(texts.length).toBeGreaterThan(0);
+    for (const part of texts) expect(Number(part.attrs.y)).toBeLessThan(node.y);
+  });
+
+  it('pod elementem: każda linia leży pod dolną krawędzią', () => {
+    const node = figure();
+    const texts = nodeParts({ ...node, text: 'Podpis', text_pos: 'bottom' }).filter((part) => part.tag === 'text');
+    expect(texts.length).toBeGreaterThan(0);
+    for (const part of texts) expect(Number(part.attrs.y)).toBeGreaterThan(node.y + node.h);
+  });
+
+  it('wielolinijkowy blok „nad” wciąż mieści się cały nad elementem', () => {
+    const node = figure();
+    const long = 'trzy linie tekstu które przy szerokości sto dwudziestu pikseli muszą się zawijać';
+    const texts = nodeParts({ ...node, text: long, text_pos: 'top' }).filter((part) => part.tag === 'text');
+    expect(texts.length).toBeGreaterThan(1);
+    for (const part of texts) expect(Number(part.attrs.y)).toBeLessThan(node.y);
+  });
+
+  it('bez pola — tekst w środku pudełka jak dotąd', () => {
+    const node = figure();
+    const texts = nodeParts({ ...node, text: 'Podpis' }).filter((part) => part.tag === 'text');
+    expect(texts.length).toBe(1);
+    const y = Number(texts[0].attrs.y);
+    expect(y).toBeGreaterThan(node.y);
+    expect(y).toBeLessThan(node.y + node.h);
+  });
+});
+
 describe('eksport — SVG', () => {
   it('składa samodzielny SVG z węzłami, konektorami i etykietą', () => {
     const svg = buildSvg(diagram());
