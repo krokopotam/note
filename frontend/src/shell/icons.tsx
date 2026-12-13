@@ -365,6 +365,31 @@ export function FlappyBirdIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function GomokuIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      {plate()}
+      {/* Miniaturka Gomoku: siatka przecięć i czarna piątka w linii —
+          ruch zwycięski. Białe kamienie próbowały blokować, ale spóźniły
+          się o ruch; czerwona kropka to znacznik ostatniego pionka. */}
+      <path
+        d="M12 12h24M12 18h24M12 24h24M12 30h24M12 36h24M12 12v24M18 12v24M24 12v24M30 12v24M36 12v24"
+        stroke="#3a4a66"
+        strokeWidth="1"
+      />
+      <circle cx="18" cy="12" r="3" fill="#e8edf5" />
+      <circle cx="30" cy="12" r="3" fill="#e8edf5" />
+      <circle cx="24" cy="36" r="3" fill="#e8edf5" />
+      <circle cx="12" cy="24" r="3.3" fill="#10141b" stroke="#6b7a94" strokeWidth="0.9" />
+      <circle cx="18" cy="24" r="3.3" fill="#10141b" stroke="#6b7a94" strokeWidth="0.9" />
+      <circle cx="24" cy="24" r="3.3" fill="#10141b" stroke="#6b7a94" strokeWidth="0.9" />
+      <circle cx="30" cy="24" r="3.3" fill="#10141b" stroke="#6b7a94" strokeWidth="0.9" />
+      <circle cx="36" cy="24" r="3.3" fill="#10141b" stroke="#6b7a94" strokeWidth="0.9" />
+      <circle cx="36" cy="24" r="1.1" fill="#e5484d" />
+    </svg>
+  );
+}
+
 export function PipeManiaIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>

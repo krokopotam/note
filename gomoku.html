@@ -1,0 +1,1819 @@
+<!DOCTYPE html>
+<!--
+  Gomoku — jedna gra w jednym pliku, bez żadnych zależności.
+
+  Otwiera się z dysku (file://) i działa bez internetu: cała grafika jest
+  rysowana w Canvas 2D, całość dźwięku generuje Web Audio API, postępy trzymają
+  pamięć przeglądarki (localStorage). Plansza ma zawsze 15×15 przecięć, więc
+  rozmiar okna ani devicePixelRatio nie zmieniają zasad — zmienia się tylko
+  skala rysowania.
+
+  Czyste funkcje silnika (plansza, zwycięstwo, ocena pozycji, AI, statystyki,
+  serializacja partii) siedzą w bloku ===LOGIKA_START=== / ===LOGIKA_KONIEC=== —
+  testy wyciągają go z tego pliku do `?raw` i wykonują bez dokumentu.
+-->
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Gomoku — pięć pionków w jednej linii. Jeden plik, zero zależności, działa offline.">
+<title>Gomoku — pięć w linii</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d2637'/%3E%3Cpath d='M6 10h20M6 16h20M6 22h20M10 6v20M16 6v20M22 6v20' stroke='%233a4a66' stroke-width='1'/%3E%3Ccircle cx='10' cy='16' r='3' fill='%2310141b' stroke='%236b7a94'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%2310141b' stroke='%236b7a94'/%3E%3Ccircle cx='22' cy='16' r='3' fill='%2310141b' stroke='%236b7a94'/%3E%3Ccircle cx='16' cy='10' r='3' fill='%23e8edf5'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --tlo: #0c1420;
+    --tlo-glb: #0a111b;
+    --linia: #1c2c42;
+    --tekst: #e8f0f8;
+    --muted: #8aa6bf;
+    --akcent: #ffc861;
+    --dobrze: #4fd28a;
+    --zle: #ff6b74;
+    --pil: #16283e;
+    --drewno: #c9995c;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--tlo);
+    touch-action: none;
+    overscroll-behavior: none;
+  }
+  body {
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color: var(--tekst);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #gra { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+  /* --- pasek nad planszą --- */
+  #gora {
+    display: flex; align-items: center; gap: 10px;
+    padding: 7px 10px;
+    padding-top: calc(7px + env(safe-area-inset-top));
+    background: var(--tlo-glb); border-bottom: 1px solid var(--linia);
+  }
+  #hud-tytul { display: flex; flex-direction: column; line-height: 1.15; }
+  .tytul { font-size: 15px; font-weight: 800; letter-spacing: 1.4px; color: var(--akcent); }
+  .podtytul { font-size: 9.5px; letter-spacing: 0.5px; color: var(--muted); }
+  #hud-tura {
+    display: flex; align-items: center; gap: 7px;
+    margin-left: auto; padding: 4px 10px;
+    background: #0e1a2b; border: 1px solid var(--linia); border-radius: 999px;
+    font-size: 12px; font-weight: 600; color: #cfe3f4;
+    max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .pionek {
+    width: 14px; height: 14px; border-radius: 50%; flex: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  }
+  .pionek.czarne { background: radial-gradient(circle at 35% 30%, #4a4f58, #0d1015 70%); }
+  .pionek.biale { background: radial-gradient(circle at 35% 30%, #ffffff, #c8ccd4 75%); }
+  #hud-ruch {
+    font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;
+    min-width: 58px; text-align: right;
+  }
+
+  /* --- plansza --- */
+  #obszar { position: relative; flex: 1; min-height: 0; }
+  #plansza {
+    position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+    touch-action: none; outline: none;
+  }
+  /* Bez obrysku focus(): po kliknięciu płótno przejmuje focus i żółta ramka
+     wyglądałaby jak usterka renderowania. Wskazówkę dla klawiatury ma złoty
+     przerywany kółko kursora rysowane na planszy. */
+  #komunikat {
+    position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    max-width: 92%; padding: 8px 14px; border-radius: 10px;
+    background: rgba(8, 17, 28, 0.94); border: 1px solid var(--linia);
+    font-size: 13px; line-height: 1.35; text-align: center; color: #dceaf6;
+    opacity: 0; transition: opacity 0.18s ease; pointer-events: none;
+  }
+  #komunikat.widoczny { opacity: 1; }
+  #komunikat.zle { border-color: #7a2a31; color: #ffd7da; background: rgba(48, 12, 18, 0.95); }
+
+  /* --- pasek pod planszą --- */
+  #dol {
+    display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; align-items: center;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: var(--tlo-glb); border-top: 1px solid var(--linia);
+  }
+  .pil {
+    border: 1px solid #2c4a66; background: var(--pil); color: #cfe9ff;
+    border-radius: 10px; padding: 10px 10px; font-size: 12.5px; font-weight: 700;
+    letter-spacing: 0.3px; min-width: 52px; min-height: 38px; cursor: pointer;
+    font-family: inherit;
+  }
+  .pil:active { background: #1b4a70; }
+  .pil[disabled] { opacity: 0.38; cursor: default; }
+  .pil.akcent { border-color: #7a5c1e; background: #2b2410; color: var(--akcent); }
+
+  /* --- nakładki --- */
+  .ekran {
+    position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px; padding: 20px;
+    background: rgba(6, 12, 21, 0.94); text-align: center; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ekran.ukryte { display: none; }
+  .karta {
+    width: min(400px, 94vw); padding: 18px 16px;
+    border: 1px solid var(--linia); border-radius: 14px;
+    background: #0d1929; display: flex; flex-direction: column; gap: 10px;
+  }
+  .karta h1 { font-size: 26px; letter-spacing: 3px; color: #fff; text-shadow: 0 0 20px rgba(255, 200, 97, 0.4); }
+  .karta h2 { font-size: 19px; color: #fff; letter-spacing: 0.6px; }
+  .karta .podtytul-ekran { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .przycisk {
+    border: 1px solid #2c4a66; background: var(--pil); color: #cfe9ff;
+    border-radius: 10px; padding: 11px 12px; font-size: 14px; font-weight: 700;
+    cursor: pointer; font-family: inherit; min-height: 42px;
+  }
+  .przycisk:active { background: #1b4a70; }
+  .przycisk.glowny { border-color: #7a5c1e; background: #2b2410; color: var(--akcent); }
+  .duzy-wynik { font-size: 22px; font-weight: 800; color: var(--akcent); letter-spacing: 0.5px; }
+  dl.staty {
+    display: grid; grid-template-columns: 1fr auto; gap: 6px 12px;
+    font-size: 13px; text-align: left;
+  }
+  dl.staty dt { color: var(--muted); }
+  dl.staty dd { font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; text-align: right; }
+  ul.instrukcja { text-align: left; font-size: 13px; color: #cfe6f5; line-height: 1.55; }
+  ul.instrukcja li { margin: 0 0 7px 18px; }
+  ul.instrukcja b { color: var(--akcent); }
+  #demo { display: block; margin: 0 auto; border-radius: 8px; }
+  .testy-lista { text-align: left; font-size: 12px; line-height: 1.7; max-height: 46vh; overflow-y: auto; }
+  .testy-lista .ok { color: var(--dobrze); }
+  .testy-lista .zle { color: var(--zle); }
+  #testy-podsum { font-size: 14px; font-weight: 700; color: var(--akcent); }
+  .stopka-karta { font-size: 11px; color: var(--muted); line-height: 1.5; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #komunikat { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="gra">
+  <header id="gora">
+    <div id="hud-tytul">
+      <span class="tytul">GOMOKU</span>
+      <span class="podtytul">pięć pionków w linii</span>
+    </div>
+    <div id="hud-tura" aria-live="polite">
+      <span id="tura-pionek" class="pionek czarne"></span>
+      <span id="tura-tekst">Czarne — Twój ruch</span>
+    </div>
+    <div id="hud-ruch">Ruch: 0</div>
+  </header>
+
+  <div id="obszar">
+    <canvas id="plansza" tabindex="0" aria-label="Plansza Gomoku — 15 na 15 przecięć"></canvas>
+    <div id="komunikat" role="status"></div>
+  </div>
+
+  <footer id="dol">
+    <button id="btn-nowa" class="pil akcent" type="button">Nowa gra</button>
+    <button id="btn-cofnij" class="pil" type="button">Cofnij</button>
+    <button id="btn-tryb" class="pil" type="button">Tryb: Komputer</button>
+    <button id="btn-trudnosc" class="pil" type="button">Trudność: Normalny</button>
+    <button id="btn-dzwiek" class="pil" type="button" aria-pressed="true">Dźwięk: wł.</button>
+    <button id="btn-statystyki" class="pil" type="button">Statystyki</button>
+    <button id="btn-instrukcja" class="pil" type="button">Instrukcja</button>
+  </footer>
+
+  <!-- Koniec gry -->
+  <section id="ekran-koniec" class="ekran ukryte" aria-label="Koniec gry">
+    <div class="karta">
+      <h2 id="koniec-tytul">Koniec gry</h2>
+      <p class="duzy-wynik" id="koniec-wynik"></p>
+      <p class="podtytul-ekran" id="koniec-opis"></p>
+      <button id="btn-koniec-nowa" class="przycisk glowny" type="button">Nowa gra</button>
+      <button id="btn-koniec-zamknij" class="przycisk" type="button">Podgląd planszy</button>
+    </div>
+  </section>
+
+  <!-- Statystyki -->
+  <section id="ekran-statystyki" class="ekran ukryte" aria-label="Statystyki">
+    <div class="karta">
+      <h2>Statystyki</h2>
+      <p class="podtytul-ekran">zapisane w tej przeglądarce (localStorage)</p>
+      <dl class="staty">
+        <dt>Rozegrane gry</dt><dd id="st-gry">0</dd>
+        <dt>Wygrane (vs komputer)</dt><dd id="st-wygrane">0</dd>
+        <dt>Przegrane (vs komputer)</dt><dd id="st-przegrane">0</dd>
+        <dt>Remisy</dt><dd id="st-remisy">0</dd>
+        <dt>Aktualna seria zwycięstw</dt><dd id="st-seria">0</dd>
+        <dt>Najlepsza seria</dt><dd id="st-najlepsza">0</dd>
+      </dl>
+      <button id="btn-testy" class="przycisk" type="button">Testy diagnostyczne</button>
+      <button id="btn-wyczysc" class="przycisk" type="button">Wyzeruj statystyki</button>
+      <button id="btn-zamknij-stat" class="przycisk glowny" type="button">Zamknij</button>
+    </div>
+  </section>
+
+  <!-- Instrukcja -->
+  <section id="ekran-instrukcja" class="ekran ukryte" aria-label="Instrukcja">
+    <div class="karta">
+      <h2>Jak grać</h2>
+      <canvas id="demo" width="300" height="110" aria-hidden="true"></canvas>
+      <ul class="instrukcja">
+        <li><b>Cel:</b> pięć Twoich pionków w jednej linii — w poziomie, w pionie lub po skosie. Linia pięciu <i>albo więcej</i> wygrywa.</li>
+        <li><b>Ruchy na zmianę:</b> czarne stawają pierwsze, potem białe. Jeśli wszystkie 225 pól się zapełni, a linii nie ma — remis.</li>
+        <li><b>Vs komputer:</b> grasz czarnymi i ruszasz pierwszy; komputer bierze białe. Trudność przełączasz guzikiem na dole.</li>
+        <li><b>Vs gracz:</b> dwie osoby stawiają pionki na zmianę na jednym ekranie.</li>
+        <li><b>Sterowanie:</b> dotknięcie lub kliknięcie przecięcia. Na klawiaturze: strzałki przesuwają wybór, Enter lub spacja stawia pionek, <b>U</b> cofa, <b>N</b> zaczyna od nowa, <b>M</b> przełącza dźwięk.</li>
+        <li><b>Cofnij</b> oddaje Twój ostatni ruch (vs komputer: też ruch komputera). Niedokończona partia wraca po zamknięciu okna.</li>
+      </ul>
+      <button id="btn-zamknij-instrukcja" class="przycisk glowny" type="button">Zamknij</button>
+    </div>
+  </section>
+
+  <!-- Testy diagnostyczne -->
+  <section id="ekran-testy" class="ekran ukryte" aria-label="Testy diagnostyczne">
+    <div class="karta">
+      <h2>Testy diagnostyczne</h2>
+      <p class="podtytul-ekran">silnik gry sprawdzany w przeglądarce</p>
+      <div id="testy-lista" class="testy-lista"></div>
+      <p id="testy-podsum"></p>
+      <button id="btn-zamknij-testy" class="przycisk glowny" type="button">Zamknij</button>
+    </div>
+  </section>
+</div>
+
+<noscript><p style="color:#fff;padding:20px">Gomoku potrzebuje JavaScriptu.</p></noscript>
+
+<script>
+'use strict';
+
+/* ===LOGIKA_START=== */
+const LOGIKA = (() => {
+  const ROZMIAR = 15;
+  const PUSTE = 0;
+  const CZARNE = 1;
+  const BIALE = 2;
+
+  // Cztery osie linii: poziomo, pionowo i po obu skosach.
+  const KIERunki = [
+    [1, 0],
+    [0, 1],
+    [1, 1],
+    [1, -1],
+  ];
+
+  // Trudność AI. `glebokosc` to głębokość przeszukania alfa-beta (0 = sama
+  // heurystyka jednego ruchu), `kandydatow` ile najlepiej ocenionych pól bierze
+  // do wagi, `szum` dodaje losowości easy'owskiemu doworowi wyników.
+  const TRUDNOSCI = {
+    latwy: { nazwa: 'Łatwy', glebokosc: 0, kandydatow: 6, szum: 80 },
+    normalny: { nazwa: 'Normalny', glebokosc: 0, kandydatow: 1, szum: 0 },
+    trudny: { nazwa: 'Trudny', glebokosc: 4, kandydatow: 8, szum: 0 },
+  };
+  const TRUDNOSCI_KLUCZE = Object.keys(TRUDNOSCI);
+  const TRYBY = ['komputer', 'gracz'];
+
+  function mulberry32(zeno) {
+    let a = zeno >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const idx = (x, y) => y * ROZMIAR + x;
+  const wGranicy = (x, y) => x >= 0 && x < ROZMIAR && y >= 0 && y < ROZMIAR;
+  const nowaPlansza = () => new Array(ROZMIAR * ROZMIAR).fill(PUSTE);
+  const kopiujaPlansze = (plansza) => plansza.slice();
+  const drugi = (gracz) => (gracz === CZARNE ? BIALE : CZARNE);
+  const odlegloscSrodkowa = (pole) =>
+    Math.max(Math.abs((pole % ROZMIAR) - 7), Math.abs(Math.floor(pole / ROZMIAR) - 7));
+
+  // Ile kamieni `gracz` stoi continuum od (x, y) w stronę (dx, dy)?
+  // Sam (x, y) nie jest liczone — funkcja pyta o serię *za* nim.
+  function dlugoscSerii(plansza, x, y, gracz, dx, dy) {
+    let n = 0;
+    let cx = x;
+    let cy = y;
+    while (wGranicy(cx, cy) && plansza[idx(cx, cy)] === gracz) {
+      n++;
+      cx += dx;
+      cy += dy;
+    }
+    return n;
+  }
+
+  // Czy kamień położony w (x, y) domyka linię pięciu (albo więcej)?
+  // Zwraca { gracz, linia } z pełną linią (może mieć ponad pięć pól),
+  // w przeciwnym razie null.
+  function zwyciestwo(plansza, x, y, gracz) {
+    if (!wGranicy(x, y) || plansza[idx(x, y)] !== gracz) return null;
+    for (const [dx, dy] of KIERunki) {
+      const przod = dlugoscSerii(plansza, x + dx, y + dy, gracz, dx, dy);
+      const tyl = dlugoscSerii(plansza, x - dx, y - dy, gracz, -dx, -dy);
+      const razem = tyl + 1 + przod;
+      if (razem >= 5) {
+        const linia = [];
+        for (let i = -tyl; i <= przod; i++) linia.push([x + dx * i, y + dy * i]);
+        return { gracz, linia };
+      }
+    }
+    return null;
+  }
+
+  const remis = (plansza) => plansza.every((p) => p !== PUSTE);
+
+  // Punkty za linię `dlugosc` kamieni jednego koloru z `otwarte` wolnymi
+  // końcami (0–2). Pięć wygrywa zawsze, więc jej waga góruje nad wszystkim.
+  const WZORY = {
+    1: [0, 1, 10],
+    2: [0, 10, 100],
+    3: [0, 100, 1000],
+    4: [0, 1000, 10000],
+    5: [100000, 100000, 100000],
+  };
+
+  function punktyLini(dlugosc, otwarte) {
+    if (dlugosc >= 5) return WZORY[5][0];
+    return WZORY[dlugosc][otwarte];
+  }
+
+  // Ocena pola (x, y) dla kamienia `gracz`, który miałby tam stanąć:
+  // suma wzorów przez wszystkie cztery osie. Puste pole, inaczej 0.
+  function ocenPunkt(plansza, x, y, gracz) {
+    if (!wGranicy(x, y) || plansza[idx(x, y)] !== PUSTE) return 0;
+    let suma = 0;
+    for (const [dx, dy] of KIERunki) {
+      const przod = dlugoscSerii(plansza, x + dx, y + dy, gracz, dx, dy);
+      const tyl = dlugoscSerii(plansza, x - dx, y - dy, gracz, -dx, -dy);
+      const dlugosc = tyl + 1 + przod;
+      let otwarte = 0;
+      const tx = x - dx * (tyl + 1);
+      const ty = y - dy * (tyl + 1);
+      const px = x + dx * (przod + 1);
+      const py = y + dy * (przod + 1);
+      if (wGranicy(tx, ty) && plansza[idx(tx, ty)] === PUSTE) otwarte++;
+      if (wGranicy(px, py) && plansza[idx(px, py)] === PUSTE) otwarte++;
+      suma += punktyLini(dlugosc, otwarte);
+    }
+    return suma;
+  }
+
+  // Ocena całej pozycji z punktu widzenia `gracz`: własne linie minus linie
+  // przeciwnika (przeciwnik jest wyceniany slightly taniej — obrona ma
+  // premium, ale nie ustawia ofensywy).
+  const WAGA_OBRONY = 0.9;
+
+  function ocena(plansza, gracz) {
+    const przeciwnik = drugi(gracz);
+    let moje = 0;
+    let jego = 0;
+    for (let y = 0; y < ROZMIAR; y++) {
+      for (let x = 0; x < ROZMIAR; x++) {
+        const p = plansza[idx(x, y)];
+        if (p === PUSTE) continue;
+        for (const [dx, dy] of KIERunki) {
+          // Linię liczymy tylko od jej początku: pole za nią musi być
+          // innego koloru (albo poza planszą), inaczej dolicilibyśmy
+          // tę samą serię wielokrotnie.
+          const bx = x - dx;
+          const by = y - dy;
+          if (wGranicy(bx, by) && plansza[idx(bx, by)] === p) continue;
+          const dlugosc = 1 + dlugoscSerii(plansza, x + dx, y + dy, p, dx, dy);
+          let otwarte = 0;
+          if (wGranicy(bx, by) && plansza[idx(bx, by)] === PUSTE) otwarte++;
+          const ex = x + dx * dlugosc;
+          const ey = y + dy * dlugosc;
+          if (wGranicy(ex, ey) && plansza[idx(ex, ey)] === PUSTE) otwarte++;
+          const pkt = punktyLini(dlugosc, otwarte);
+          if (p === gracz) moje += pkt;
+          else jego += pkt;
+        }
+      }
+    }
+    return moje - WAGA_OBRONY * jego;
+  }
+
+  // Puste pola w promieniu `promien` od każdego kamienia; na pustej planszy
+  // środek. Ruch AI nie ma sensu daleko od gry.
+  function kandydaci(plansza, promien = 2) {
+    const widoczne = new Set();
+    let jakisKamien = false;
+    for (let y = 0; y < ROZMIAR; y++) {
+      for (let x = 0; x < ROZMIAR; x++) {
+        if (plansza[idx(x, y)] === PUSTE) continue;
+        jakisKamien = true;
+        for (let dy = -promien; dy <= promien; dy++) {
+          for (let dx = -promien; dx <= promien; dx++) {
+            const nx = x + dx;
+            const ny = y + dy;
+            if (wGranicy(nx, ny) && plansza[idx(nx, ny)] === PUSTE) widoczne.add(idx(nx, ny));
+          }
+        }
+      }
+    }
+    if (!jakisKamien) return [{ x: 7, y: 7 }];
+    return [...widoczne].map((i) => ({ x: i % ROZMIAR, y: Math.floor(i / ROZMIAR) }));
+  }
+
+  // Przeszukowanie alfa-beta z negamaxem: zwraca wartość pozycji z punktu
+  // widzenia `gracz` (tego, kto jest na ruszy). Zwycięstwo jest wyceniane
+  // wyżej niż jakakolwiek heurystyka, a krótsze zwycięstwo niższe `glebokosc`
+  // oznacza wygraną szybszą.
+  function alphaBeta(plansza, glebokosc, alfa, beta, gracz, kandydatowMax) {
+    if (glebokosc === 0) return ocena(plansza, gracz);
+    const przeciwnik = drugi(gracz);
+    const kandydaciDoRozwagi = kandydaci(plansza)
+      .map((c) => ({
+        c,
+        s: ocenPunkt(plansza, c.x, c.y, gracz) + WAGA_OBRONY * ocenPunkt(plansza, c.x, c.y, przeciwnik),
+      }))
+      .sort((a, b) => b.s - a.s || odlegloscSrodkowa(idx(a.c.x, a.c.y)) - odlegloscSrodkowa(idx(b.c.x, b.c.y)))
+      .slice(0, kandydatowMax);
+    if (kandydaciDoRozwagi.length === 0) return ocena(plansza, gracz);
+    let najlepsze = -Infinity;
+    for (const { c } of kandydaciDoRozwagi) {
+      const p = kopiujaPlansze(plansza);
+      p[idx(c.x, c.y)] = gracz;
+      let v;
+      if (zwyciestwo(p, c.x, c.y, gracz)) {
+        v = 900000 + glebokosc * 1000;
+      } else {
+        v = -alphaBeta(p, glebokosc - 1, -beta, -alfa, przeciwnik, kandydatowMax);
+      }
+      if (v > najlepsze) najlepsze = v;
+      if (najlepsze > alfa) alfa = najlepsze;
+      if (alfa >= beta) break;
+    }
+    return najlepsze;
+  }
+
+  function walidujTrudnosc(k) {
+    return TRUDNOSCI_KLUCZE.includes(k) ? k : 'normalny';
+  }
+  function walidujTryb(k) {
+    return TRYBY.includes(k) ? k : 'komputer';
+  }
+
+  // Wybór ruchu AI. Najpierw ruch wygrywający, potem blokada wygrywającego
+  // ruchu przeciwnika — to obowiązkowe na każdej trudności. Potem heurystyka
+  // (łatwy: z szumem i z szerszą rotacją; normalny: atak + obrona; trudny:
+  // jeszcze przeszukanie alfa-beta). Zwraca { x, y } albo null (plansza pełna).
+  function wybierzRuch(plansza, gracz, trudnosc, rng) {
+    const params = TRUDNOSCI[walidujTrudnosc(trudnosc)];
+    const przeciwnik = drugi(gracz);
+    const cand = kandydaci(plansza);
+    if (cand.length === 0) return null;
+
+    for (const c of cand) {
+      const p = kopiujaPlansze(plansza);
+      p[idx(c.x, c.y)] = gracz;
+      if (zwyciestwo(p, c.x, c.y, gracz)) return c;
+    }
+    for (const c of cand) {
+      const p = kopiujaPlansze(plansza);
+      p[idx(c.x, c.y)] = przeciwnik;
+      if (zwyciestwo(p, c.x, c.y, przeciwnik)) return c;
+    }
+
+    const zeSzumem = (punkt) => punkt + (params.szum > 0 ? (rng() - 0.5) * 2 * params.szum : 0);
+    const ocenKandydata = (c) =>
+      zeSzumem(ocenPunkt(plansza, c.x, c.y, gracz) + WAGA_OBRONY * ocenPunkt(plansza, c.x, c.y, przeciwnik));
+    const posortowani = cand
+      .map((c) => ({ c, s: ocenKandydata(c) }))
+      .sort(
+        (a, b) =>
+          b.s - a.s ||
+          odlegloscSrodkowa(idx(a.c.x, a.c.y)) - odlegloscSrodkowa(idx(b.c.x, b.c.y)) ||
+          a.c.y - b.c.y ||
+          a.c.x - b.c.x,
+      );
+
+    if (params.glebokosc === 0) {
+      if (params.szum > 0) {
+        const top = posortowani.slice(0, Math.min(params.kandydatow, posortowani.length));
+        return top[Math.min(top.length - 1, Math.floor(rng() * top.length))].c;
+      }
+      return posortowani[0].c;
+    }
+
+    const top = posortowani.slice(0, params.kandydatow);
+    let najlepszy = top[0].c;
+    let najlepszaWartosc = -Infinity;
+    for (const { c } of top) {
+      const p = kopiujaPlansze(plansza);
+      p[idx(c.x, c.y)] = gracz;
+      const v = -alphaBeta(p, params.glebokosc - 1, -Infinity, Infinity, przeciwnik, params.kandydatow);
+      if (v > najlepszaWartosc) {
+        najlepszaWartosc = v;
+        najlepszy = c;
+      }
+    }
+    return najlepszy;
+  }
+
+  // Statystyki z perspektywy gracza: `wynik` to 'wygrana' | 'przegrana' |
+  // 'remis' | null (null = gra dwóch osób, liczy się tylko do `gry`).
+  const STATYSTYKI = {
+    puste: () => ({ gry: 0, wygrane: 0, przegrane: 0, remisy: 0, seria: 0, najlepsza: 0 }),
+    policz: (s, wynik) => {
+      const nowy = { gry: s.gry + 1, wygrane: s.wygrane, przegrane: s.przegrane, remisy: s.remisy, seria: s.seria, najlepsza: s.najlepsza };
+      if (wynik === 'wygrana') {
+        nowy.wygrane += 1;
+        nowy.seria = s.seria + 1;
+        nowy.najlepsza = Math.max(s.najlepsza, nowy.seria);
+      } else if (wynik === 'przegrana') {
+        nowy.przegrane += 1;
+        nowy.seria = 0;
+      } else if (wynik === 'remis') {
+        nowy.remisy += 1;
+        nowy.seria = 0;
+      }
+      return nowy;
+    },
+  };
+
+  // Wynik zakończonej partii z perspektywy gracza (gracz w trybie vs komputer
+  // zawsze gra czarnymi i rusza pierwszy).
+  function wynikDlaCzlowieku(tryb, zwyciezca, czyRemis) {
+    if (tryb !== 'komputer') return null;
+    if (czyRemis) return 'remis';
+    return zwyciezca === CZARNE ? 'wygrana' : 'przegrana';
+  }
+
+  // Zapis trwającej partii: sama historia ruchów wystarcza — pozycję, turę
+  // i kolory odtworzy deserializacja.
+  function serializujPartii({ historia, tryb, trudnosc }) {
+    return { historia: historia.slice(), tryb: walidujTryb(tryb), trudnosc: walidujTrudnosc(trudnosc) };
+  }
+
+  // Odtworzenie partii z historii. Dane uszkodzone (zły kształt, zduplikowane
+  // pole, pole spoza planszy, historia kończąca się zwycięstwem) → null.
+  function deserializujPartii(dane) {
+    if (!dane || typeof dane !== 'object') return null;
+    const { historia, tryb, trudnosc } = dane;
+    if (!Array.isArray(historia) || historia.length === 0 || historia.length > ROZMIAR * ROZMIAR) return null;
+    const plansza = nowaPlansza();
+    const widoczne = new Set();
+    for (let i = 0; i < historia.length; i++) {
+      const pole = historia[i];
+      if (!Number.isInteger(pole) || pole < 0 || pole >= ROZMIAR * ROZMIAR) return null;
+      if (widoczne.has(pole)) return null;
+      widoczne.add(pole);
+      plansza[pole] = i % 2 === 0 ? CZARNE : BIALE;
+    }
+    // Partia z już postawioną piątką nie jest partią „w trakcie" — taka
+    // historia powinna zostać wyrzucona, a nie wznowiona.
+    for (let i = 0; i < historia.length; i++) {
+      const x = historia[i] % ROZMIAR;
+      const y = Math.floor(historia[i] / ROZMIAR);
+      if (zwyciestwo(plansza, x, y, plansza[historia[i]])) return null;
+    }
+    return {
+      plansza,
+      historia: historia.slice(),
+      graczNaTuri: historia.length % 2 === 0 ? CZARNE : BIALE,
+      tryb: walidujTryb(tryb),
+      trudnosc: walidujTrudnosc(trudnosc),
+    };
+  }
+
+  // Odczyt/zapis przez wstrzyknięte „pamięć" (metody getItem/setItem), żeby
+  // blok logiki znał tylko czyste kontrakty i działał też bez przeglądarki.
+  function storePobierz(store, klucz, domyslny) {
+    try {
+      const surowe = store.getItem(klucz);
+      if (surowe === null || surowe === undefined) return domyslny;
+      return JSON.parse(surowe);
+    } catch {
+      return domyslny;
+    }
+  }
+
+  function storeZapisz(store, klucz, wartosc) {
+    try {
+      store.setItem(klucz, JSON.stringify(wartosc));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return {
+    ROZMIAR,
+    PUSTE,
+    CZARNE,
+    BIALE,
+    KIERunki,
+    TRUDNOSCI,
+    TRYBY,
+    WAGA_OBRONY,
+    idx,
+    wGranicy,
+    nowaPlansza,
+    kopiujaPlansze,
+    drugi,
+    odlegloscSrodkowa,
+    mulberry32,
+    dlugoscSerii,
+    zwyciestwo,
+    remis,
+    punktyLini,
+    ocenPunkt,
+    ocena,
+    kandydaci,
+    alphaBeta,
+    wybierzRuch,
+    walidujTrudnosc,
+    walidujTryb,
+    STATYSTYKI,
+    wynikDlaCzlowieku,
+    serializujPartii,
+    deserializujPartii,
+    storePobierz,
+    storeZapisz,
+  };
+})();
+/* ===LOGIKA_KONIEC=== */
+
+(() => {
+  const L = LOGIKA;
+  const $ = (id) => document.getElementById(id);
+
+  const KLUCZ_STATY = 'gomoku.v1.staty';
+  const KLUCZ_USTAWIENIA = 'gomoku.v1.ustawienia';
+  const KLUCZ_PARTIA = 'gomoku.v1.partia';
+
+  // ---------------------------------------------------------------------------
+  // Stan gry
+  // ---------------------------------------------------------------------------
+
+  const stan = {
+    plansza: L.nowaPlansza(),
+    historia: [], // indeksy pól po kolei; parzyste = czarne, nieparzyste = białe
+    graczNaTuri: L.CZARNE,
+    tryb: 'komputer',
+    trudnosc: 'normalny',
+    zwyciezca: null, // null = w grze; 0 = remis; 1/2 = zwycięzca
+    zwyciezcaLinia: null, // [[x,y],...] do podświetlenia
+    myslAce: false,
+    statZapisane: false, // partia policzona do statystyk (ochrona przed podwójnym zaliczeniem)
+    kursor: { x: 7, y: 7, widoczny: false },
+    animacja: null, // { pole, start } — wjeżdżający pionek
+    pulsStart: 0, // gdy jest zwycięzca: od tej chwili pulsujemy linią
+  };
+
+  let rngPartii = L.mulberry32((Date.now() ^ 0x9e3779b9) >>> 0);
+  let timerAce = null;
+  let timerKoniec = null;
+
+  const reduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
+
+  const pamiec = {
+    getItem: (k) => {
+      try {
+        return window.localStorage.getItem(k);
+      } catch {
+        return null;
+      }
+    },
+    setItem: (k, v) => {
+      try {
+        window.localStorage.setItem(k, v);
+      } catch {
+        /* tryb prywatny / brak pamięci — gra działa bez zapisów */
+      }
+    },
+    removeItem: (k) => {
+      try {
+        window.localStorage.removeItem(k);
+      } catch {
+        /* j.w. */
+      }
+    },
+  };
+
+  // ---------------------------------------------------------------------------
+  // Dźwięk — krótkie blipy z Web Audio API, zero plików. AudioContext powstaje
+  // przy pierwszej interakcji (przeglądarki nie lubią inaczej).
+  // ---------------------------------------------------------------------------
+
+  const dzwiek = (() => {
+    let ctx = null;
+    let wlaczony = true;
+
+    function uruchom() {
+      if (!ctx) {
+        const AudioCtor = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtor) ctx = new AudioCtor();
+      }
+      if (ctx && ctx.state === 'suspended') ctx.resume();
+    }
+
+    function ton(t, czest, tlog, glos, typ = 'triangle', przesuwnia = 0) {
+      if (!wlaczony || !ctx || ctx.state !== 'running') return;
+      const osc = ctx.createOscillator();
+      const wzmocnienie = ctx.createGain();
+      osc.type = typ;
+      osc.frequency.setValueAtTime(czest, t);
+      if (przesuwnia) osc.frequency.exponentialRampToValueAtTime(Math.max(30, czest + przesuwnia), t + tlog);
+      wzmocnienie.gain.setValueAtTime(0.0001, t);
+      wzmocnienie.gain.exponentialRampToValueAtTime(glos, t + 0.012);
+      wzmocnienie.gain.exponentialRampToValueAtTime(0.0001, t + tlog);
+      osc.connect(wzmocnienie).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + tlog + 0.02);
+    }
+
+    return {
+      uruchom,
+      ustaw: (v) => {
+        wlaczony = !!v;
+      },
+      czyWlaczony: () => wlaczony,
+      polozenie: () => {
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        ton(t, 210, 0.07, 0.25, 'triangle', -90);
+        ton(t, 1400, 0.02, 0.06, 'square', -700);
+      },
+      klik: () => {
+        if (!ctx) return;
+        ton(ctx.currentTime, 760, 0.03, 0.08, 'sine', -140);
+      },
+      wygrana: () => {
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        [523, 659, 784, 1047].forEach((czest, i) => ton(t + i * 0.09, czest, 0.16, 0.16, 'triangle'));
+      },
+      przegrana: () => {
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        [392, 330, 262].forEach((czest, i) => ton(t + i * 0.13, czest, 0.2, 0.14, 'sine', -20));
+      },
+      remis: () => {
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        ton(t, 440, 0.14, 0.12, 'sine');
+        ton(t + 0.16, 440, 0.18, 0.1, 'sine');
+      },
+    };
+  })();
+
+  // ---------------------------------------------------------------------------
+  // Rysowanie
+  // ---------------------------------------------------------------------------
+
+  const płótno = $('plansza');
+  const kontekst = płótno.getContext('2d');
+  const wymiary = { szer: 0, wys: 0, dpr: 1, komórka: 0, lewoX: 0, lewoY: 0 };
+
+  function przeliczWymiary() {
+    const prost = $('obszar').getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    wymiary.szer = Math.max(1, Math.floor(prost.width));
+    wymiary.wys = Math.max(1, Math.floor(prost.height));
+    wymiary.dpr = dpr;
+    płótno.width = Math.floor(wymiary.szer * dpr);
+    płótno.height = Math.floor(wymiary.wys * dpr);
+    const dostepne = Math.min(wymiary.szer, wymiary.wys);
+    wymiary.komórka = dostepne / (L.ROZMIAR + 1);
+    wymiary.lewoX = (wymiary.szer - wymiary.komórka * (L.ROZMIAR - 1)) / 2;
+    wymiary.lewoY = (wymiary.wys - wymiary.komórka * (L.ROZMIAR - 1)) / 2;
+  }
+
+  const srodekPola = (x, y) => ({
+    x: wymiary.lewoX + x * wymiary.komórka,
+    y: wymiary.lewoY + y * wymiary.komórka,
+  });
+
+  function poleZPointer(event) {
+    const rekord = płótno.getBoundingClientRect();
+    const x = Math.round((event.clientX - rekord.left - wymiary.lewoX) / wymiary.komórka);
+    const y = Math.round((event.clientY - rekord.top - wymiary.lewoY) / wymiary.komórka);
+    if (!L.wGranicy(x, y)) return null;
+    const srodek = srodekPola(x, y);
+    const dx = event.clientX - rekord.left - srodek.x;
+    const dy = event.clientY - rekord.top - srodek.y;
+    if (Math.hypot(dx, dy) > wymiary.komórka * 0.48) return null;
+    return { x, y };
+  }
+
+  // Deski drewniane nie mogą migać przy każdym odrysowaniu: słoje rysują się
+  // raz, na statickim ziarnie z ustalonego ziarna.
+  const ziarno = (() => {
+    const rng = L.mulberry32(20261213);
+    const linie = [];
+    for (let i = 0; i < 26; i++) {
+      linie.push({ y: rng(), wys: 0.4 + rng() * 1.4, krzywa: (rng() - 0.5) * 8, przezroczystosc: 0.05 + rng() * 0.07 });
+    }
+    return linie;
+  })();
+
+  function rysujDrewno(x, y, szer, wys) {
+    const gradient = kontekst.createLinearGradient(x, y, x, y + wys);
+    gradient.addColorStop(0, '#cf9f61');
+    gradient.addColorStop(0.5, '#c2925a');
+    gradient.addColorStop(1, '#b5854e');
+    kontekst.fillStyle = gradient;
+    kontekst.beginPath();
+    kontekst.roundRect(x, y, szer, wys, wymiary.komórka * 0.5);
+    kontekst.fill();
+    kontekst.save();
+    kontekst.clip();
+    for (const linia of ziarno) {
+      kontekst.strokeStyle = `rgba(122, 82, 40, ${linia.przezroczystosc})`;
+      kontekst.lineWidth = linia.wys;
+      kontekst.beginPath();
+      const yLinii = y + linia.y * wys;
+      kontekst.moveTo(x, yLinii);
+      kontekst.bezierCurveTo(
+        x + szer * 0.3, yLinii + linia.krzywa,
+        x + szer * 0.7, yLinii - linia.krzywa,
+        x + szer, yLinii + linia.krzywa * 0.4,
+      );
+      kontekst.stroke();
+    }
+    kontekst.restore();
+    kontekst.strokeStyle = 'rgba(74, 52, 24, 0.85)';
+    kontekst.lineWidth = 2;
+    kontekst.beginPath();
+    kontekst.roundRect(x + 1, y + 1, szer - 2, wys - 2, wymiary.komórka * 0.5);
+    kontekst.stroke();
+  }
+
+  function rysujSiatke() {
+    const k = wymiary.komórka;
+    const pierwszy = srodekPola(0, 0);
+    const ostatni = srodekPola(L.ROZMIAR - 1, L.ROZMIAR - 1);
+    kontekst.strokeStyle = 'rgba(61, 42, 20, 0.9)';
+    kontekst.lineWidth = Math.max(1, k * 0.03);
+    kontekst.beginPath();
+    for (let i = 0; i < L.ROZMIAR; i++) {
+      const p = srodekPola(i, 0);
+      kontekst.moveTo(p.x, pierwszy.y);
+      kontekst.lineTo(p.x, ostatni.y);
+      const q = srodekPola(0, i);
+      kontekst.moveTo(pierwszy.x, q.y);
+      kontekst.lineTo(ostatni.x, q.y);
+    }
+    kontekst.stroke();
+    // gwiazdy (hoshi): tradycyjne punkty 15×15
+    kontekst.fillStyle = 'rgba(48, 32, 14, 0.95)';
+    for (const [gx, gy] of [[3, 3], [11, 3], [3, 11], [11, 11], [7, 7]]) {
+      const s = srodekPola(gx, gy);
+      kontekst.beginPath();
+      kontekst.arc(s.x, s.y, Math.max(2, k * 0.09), 0, Math.PI * 2);
+      kontekst.fill();
+    }
+  }
+
+  function rysujPionek(x, y, gracz, skala = 1, przezroczystosc = 1) {
+    const k = wymiary.komórka;
+    const srodek = srodekPola(x, y);
+    const promien = k * 0.44 * skala;
+    if (promien <= 0.5) return;
+    kontekst.save();
+    kontekst.globalAlpha = przezroczystosc;
+    kontekst.shadowColor = 'rgba(30, 18, 6, 0.45)';
+    kontekst.shadowBlur = k * 0.12;
+    kontekst.shadowOffsetY = k * 0.05;
+    const gradient = kontekst.createRadialGradient(
+      srodek.x - promien * 0.35, srodek.y - promien * 0.4, promien * 0.15,
+      srodek.x, srodek.y, promien,
+    );
+    if (gracz === L.CZARNE) {
+      gradient.addColorStop(0, '#565c66');
+      gradient.addColorStop(0.55, '#23272e');
+      gradient.addColorStop(1, '#0b0e13');
+    } else {
+      gradient.addColorStop(0, '#ffffff');
+      gradient.addColorStop(0.7, '#eef0f4');
+      gradient.addColorStop(1, '#c3c8d2');
+    }
+    kontekst.fillStyle = gradient;
+    kontekst.beginPath();
+    kontekst.arc(srodek.x, srodek.y, promien, 0, Math.PI * 2);
+    kontekst.fill();
+    kontekst.shadowColor = 'transparent';
+    kontekst.strokeStyle = gracz === L.CZARNE ? 'rgba(255,255,255,0.14)' : 'rgba(90, 100, 120, 0.35)';
+    kontekst.lineWidth = 1;
+    kontekst.beginPath();
+    kontekst.arc(srodek.x, srodek.y, promien - 0.5, 0, Math.PI * 2);
+    kontekst.stroke();
+    kontekst.restore();
+  }
+
+  function rysujKursor() {
+    if (!stan.kursor.widoczny) return;
+    const k = wymiary.komórka;
+    const srodek = srodekPola(stan.kursor.x, stan.kursor.y);
+    kontekst.save();
+    kontekst.strokeStyle = 'rgba(255, 200, 97, 0.95)';
+    kontekst.lineWidth = Math.max(1.5, k * 0.06);
+    kontekst.setLineDash([k * 0.18, k * 0.12]);
+    kontekst.beginPath();
+    kontekst.arc(srodek.x, srodek.y, k * 0.5, 0, Math.PI * 2);
+    kontekst.stroke();
+    kontekst.restore();
+  }
+
+  function rysujZwyciestwo(czas) {
+    if (!stan.zwyciezcaLinia) return;
+    const k = wymiary.komórka;
+    const linia = stan.zwyciezcaLinia;
+    const poczatek = srodekPola(linia[0][0], linia[0][1]);
+    const koniec = srodekPola(linia[linia.length - 1][0], linia[linia.length - 1][1]);
+    const puls = reduced ? 0.6 : 0.5 + 0.5 * Math.sin((czas - stan.pulsStart) / 260);
+    kontekst.save();
+    kontekst.strokeStyle = `rgba(255, 200, 97, ${0.55 + 0.4 * puls})`;
+    kontekst.lineWidth = Math.max(2, k * 0.14);
+    kontekst.lineCap = 'round';
+    kontekst.beginPath();
+    kontekst.moveTo(poczatek.x, poczatek.y);
+    kontekst.lineTo(koniec.x, koniec.y);
+    kontekst.stroke();
+    for (const [x, y] of linia) {
+      const srodek = srodekPola(x, y);
+      kontekst.strokeStyle = `rgba(255, 236, 190, ${0.6 + 0.4 * puls})`;
+      kontekst.lineWidth = Math.max(1.5, k * 0.07);
+      kontekst.beginPath();
+      kontekst.arc(srodek.x, srodek.y, k * 0.52, 0, Math.PI * 2);
+      kontekst.stroke();
+    }
+    kontekst.restore();
+  }
+
+  function rysujOstatni() {
+    if (stan.historia.length === 0) return;
+    const pole = stan.historia[stan.historia.length - 1];
+    const x = pole % L.ROZMIAR;
+    const y = Math.floor(pole / L.ROZMIAR);
+    if (stan.zwyciezca) return; // zwycięska linia ma własne podświetlenie
+    const srodek = srodekPola(x, y);
+    kontekst.fillStyle = '#e5484d';
+    kontekst.beginPath();
+    kontekst.arc(srodek.x, srodek.y, Math.max(2, wymiary.komórka * 0.11), 0, Math.PI * 2);
+    kontekst.fill();
+  }
+
+  let potrzebnyRysunek = true;
+
+  function rysuj(czas = performance.now()) {
+    kontekst.setTransform(wymiary.dpr, 0, 0, wymiary.dpr, 0, 0);
+    kontekst.clearRect(0, 0, wymiary.szer, wymiary.wys);
+    const k = wymiary.komórka;
+    const pas = k * 0.75;
+    rysujDrewno(
+      wymiary.lewoX - pas,
+      wymiary.lewoY - pas,
+      k * (L.ROZMIAR - 1) + pas * 2,
+      k * (L.ROZMIAR - 1) + pas * 2,
+    );
+    rysujSiatke();
+    for (let y = 0; y < L.ROZMIAR; y++) {
+      for (let x = 0; x < L.ROZMIAR; x++) {
+        const p = stan.plansza[L.idx(x, y)];
+        if (p === L.PUSTE) continue;
+        let skala = 1;
+        if (stan.animacja && stan.animacja.pole === L.idx(x, y) && !reduced) {
+          const postep = Math.min(1, (czas - stan.animacja.start) / 130);
+          skala = 0.4 + 0.6 * (1 - Math.pow(1 - postep, 3));
+          if (postep >= 1) stan.animacja = null;
+        }
+        rysujPionek(x, y, p, skala);
+      }
+    }
+    if (stan.kursor.widoczny && stan.zwyciezca === null && stan.plansza[L.idx(stan.kursor.x, stan.kursor.y)] === L.PUSTE) {
+      rysujPionek(stan.kursor.x, stan.kursor.y, stan.graczNaTuri, 0.9, 0.35);
+    }
+    rysujOstatni();
+    rysujZwyciestwo(czas);
+    rysujKursor();
+  }
+
+  function petla(czas) {
+    const czyAniuje = stan.animacja !== null || (stan.zwyciezcaLinia && !reduced);
+    if (potrzebnyRysunek || czyAniuje) {
+      rysuj(czas);
+      potrzebnyRysunek = false;
+    }
+    window.requestAnimationFrame(petla);
+  }
+
+  // ---------------------------------------------------------------------------
+  // HUD i nakładki
+  // ---------------------------------------------------------------------------
+
+  function tekstTury() {
+    if (stan.zwyciezca !== null) {
+      if (stan.zwyciezca === 0) return 'Remis';
+      return stan.zwyciezca === L.CZARNE ? 'Wygrywają czarne' : 'Wygrywają białe';
+    }
+    if (stan.myslAce) return 'Białe — komputer myśli…';
+    if (stan.tryb === 'komputer') return stan.graczNaTuri === L.CZARNE ? 'Czarne — Twój ruch' : 'Białe — komputer';
+    return stan.graczNaTuri === L.CZARNE ? 'Czarne — Twój ruch' : 'Białe — Twój ruch';
+  }
+
+  function aktualizujHUD() {
+    $('tura-tekst').textContent = tekstTury();
+    const pionek = $('tura-pionek');
+    pionek.className = 'pionek ' + (stan.graczNaTuri === L.CZARNE ? 'czarne' : 'biale');
+    if (stan.zwyciezca === 0) pionek.className = 'pionek czarne';
+    $('hud-ruch').textContent = 'Ruch: ' + stan.historia.length;
+    $('btn-cofnij').disabled = stan.historia.length === 0 || stan.myslAce;
+    $('btn-tryb').textContent = 'Tryb: ' + (stan.tryb === 'komputer' ? 'Komputer' : 'Gracz');
+    $('btn-trudnosc').textContent = 'Trudność: ' + L.TRUDNOSCI[stan.trudnosc].nazwa;
+    $('btn-trudnosc').disabled = stan.tryb !== 'komputer';
+    const dzwiekGuzik = $('btn-dzwiek');
+    dzwiekGuzik.textContent = dzwiek.czyWlaczony() ? 'Dźwięk: wł.' : 'Dźwięk: wył.';
+    dzwiekGuzik.setAttribute('aria-pressed', dzwiek.czyWlaczony() ? 'true' : 'false');
+  }
+
+  let komunikatTimer = null;
+  function pokazKomunikat(tekst, zle = false) {
+    const element = $('komunikat');
+    element.textContent = tekst;
+    element.className = 'widoczny' + (zle ? ' zle' : '');
+    window.clearTimeout(komunikatTimer);
+    komunikatTimer = window.setTimeout(() => {
+      element.className = '';
+    }, 1900);
+  }
+
+  function pokaz(nazwa) {
+    for (const ekran of document.querySelectorAll('.ekran')) ekran.classList.add('ukryte');
+    if (nazwa) $('ekran-' + nazwa).classList.remove('ukryte');
+    potrzebnyRysunek = true;
+  }
+
+  function aktualizujStatystykiWidok() {
+    const s = L.storePobierz(pamiec, KLUCZ_STATY, L.STATYSTYKI.puste());
+    $('st-gry').textContent = String(s.gry);
+    $('st-wygrane').textContent = String(s.wygrane);
+    $('st-przegrane').textContent = String(s.przegrane);
+    $('st-remisy').textContent = String(s.remisy);
+    $('st-seria').textContent = String(s.seria);
+    $('st-najlepsza').textContent = String(s.najlepsza);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pętla gry
+  // ---------------------------------------------------------------------------
+
+  function zapiszUstawienia() {
+    L.storeZapisz(pamiec, KLUCZ_USTAWIENIA, { dzwiek: dzwiek.czyWlaczony(), tryb: stan.tryb, trudnosc: stan.trudnosc });
+  }
+
+  function zapiszPartie() {
+    if (stan.zwyciezca !== null) {
+      pamiec.removeItem(KLUCZ_PARTIA);
+      return;
+    }
+    L.storeZapisz(pamiec, KLUCZ_PARTIA, L.serializujPartii({ historia: stan.historia, tryb: stan.tryb, trudnosc: stan.trudnosc }));
+  }
+
+  function przemieszajHistorie() {
+    stan.plansza = L.nowaPlansza();
+    for (let i = 0; i < stan.historia.length; i++) {
+      stan.plansza[stan.historia[i]] = i % 2 === 0 ? L.CZARNE : L.BIALE;
+    }
+    stan.graczNaTuri = stan.historia.length % 2 === 0 ? L.CZARNE : L.BIALE;
+  }
+
+  function nowaGra() {
+    window.clearTimeout(timerAce);
+    window.clearTimeout(timerKoniec);
+    timerAce = null;
+    stan.historia = [];
+    stan.plansza = L.nowaPlansza();
+    stan.graczNaTuri = L.CZARNE;
+    stan.zwyciezca = null;
+    stan.zwyciezcaLinia = null;
+    stan.myslAce = false;
+    stan.statZapisane = false;
+    stan.animacja = null;
+    stan.kursor = { x: 7, y: 7, widoczny: stan.kursor.widoczny };
+    pokaz(null);
+    aktualizujHUD();
+    zapiszPartie();
+    potrzebnyRysunek = true;
+  }
+
+  function zakoncz(zwyciezca, linia) {
+    stan.zwyciezca = zwyciezca;
+    stan.zwyciezcaLinia = linia;
+    stan.pulsStart = performance.now();
+    stan.myslAce = false;
+    window.clearTimeout(timerAce);
+
+    if (!stan.statZapisane) {
+      const staty = L.storePobierz(pamiec, KLUCZ_STATY, L.STATYSTYKI.puste());
+      const wynik = L.wynikDlaCzlowieku(stan.tryb, zwyciezca, zwyciezca === 0);
+      L.storeZapisz(pamiec, KLUCZ_STATY, L.STATYSTYKI.policz(staty, wynik));
+      stan.statZapisane = true;
+    }
+    zapiszPartie();
+
+    // Dźwięk i ekran końcowy — z perspektywy gracza w trybie vs komputer.
+    const czyGraczWygral = stan.tryb === 'komputer' && zwyciezca === L.CZARNE;
+    if (zwyciezca === 0) dzwiek.remis();
+    else if (stan.tryb === 'komputer') {
+      if (czyGraczWygral) dzwiek.wygrana();
+      else dzwiek.przegrana();
+    } else {
+      dzwiek.wygrana();
+    }
+
+    window.clearTimeout(timerKoniec);
+    timerKoniec = window.setTimeout(() => {
+      const tytul = $('koniec-tytul');
+      const wynik = $('koniec-wynik');
+      const opis = $('koniec-opis');
+      if (zwyciezca === 0) {
+        tytul.textContent = 'Remis';
+        wynik.textContent = 'Plansza pełna';
+        opis.textContent = '225 pól, ani jednej linii — podział punktów.';
+      } else if (stan.tryb === 'komputer') {
+        if (zwyciezca === L.CZARNE) {
+          tytul.textContent = 'Wygrywasz!';
+          wynik.textContent = 'Pięć czarnych w linii';
+          opis.textContent = 'Ruch numer ' + stan.historia.length + '. Komputer przyznał rację.';
+        } else {
+          tytul.textContent = 'Komputer wygrywa';
+          wynik.textContent = 'Pięć białych w linii';
+          opis.textContent = 'Ruch numer ' + stan.historia.length + '. Następnym razem zablokuj wcześniej.';
+        }
+      } else {
+        tytul.textContent = zwyciezca === L.CZARNE ? 'Czarne wygrywają!' : 'Białe wygrywają!';
+        wynik.textContent = 'Pięć w linii';
+        opis.textContent = 'Ruch numer ' + stan.historia.length + '.';
+      }
+      pokaz('koniec');
+    }, reduced ? 250 : 800);
+    aktualizujHUD();
+    potrzebnyRysunek = true;
+  }
+
+  function zagraj(x, y) {
+    if (stan.zwyciezca !== null) {
+      pokazKomunikat('Partia zakończona — „Nowa gra" postawi wszystko od nowa.', true);
+      return false;
+    }
+    if (stan.myslAce) {
+      pokazKomunikat('Komputer właśnie myśli — chwiluszka.', true);
+      return false;
+    }
+    if (stan.tryb === 'komputer' && stan.graczNaTuri !== L.CZARNE) return false;
+    if (!L.wGranicy(x, y)) return false;
+    const pole = L.idx(x, y);
+    if (stan.plansza[pole] !== L.PUSTE) {
+      pokazKomunikat('To pole jest już zajęte.', true);
+      return false;
+    }
+    stan.plansza[pole] = stan.graczNaTuri;
+    stan.historia.push(pole);
+    stan.animacja = { pole, start: performance.now() };
+    stan.kursor = { x, y, widoczny: stan.kursor.widoczny };
+    dzwiek.polozenie();
+
+    const zwyciestwoRuchu = L.zwyciestwo(stan.plansza, x, y, stan.graczNaTuri);
+    if (zwyciestwoRuchu) {
+      zakoncz(zwyciestwoRuchu.gracz, zwyciestwoRuchu.linia);
+      return true;
+    }
+    if (L.remis(stan.plansza)) {
+      zakoncz(0, null);
+      return true;
+    }
+    stan.graczNaTuri = L.drugi(stan.graczNaTuri);
+    aktualizujHUD();
+    zapiszPartie();
+    potrzebnyRysunek = true;
+
+    if (stan.tryb === 'komputer' && stan.graczNaTuri === L.BIALE) zaproszAce();
+    return true;
+  }
+
+  function zaproszAce() {
+    stan.myslAce = true;
+    aktualizujHUD();
+    window.clearTimeout(timerAce);
+    timerAce = window.setTimeout(() => {
+      timerAce = null;
+      if (stan.zwyciezca !== null) {
+        stan.myslAce = false;
+        return;
+      }
+      const ruch = L.wybierzRuch(stan.plansza, L.BIALE, stan.trudnosc, rngPartii);
+      stan.myslAce = false;
+      if (!ruch) {
+        aktualizujHUD();
+        return;
+      }
+      // Ten sam tor co ruch gracza: animacja, dźwięk, sprawdzenie zwycięstwa.
+      stan.plansza[L.idx(ruch.x, ruch.y)] = L.BIALE;
+      stan.historia.push(L.idx(ruch.x, ruch.y));
+      stan.animacja = { pole: L.idx(ruch.x, ruch.y), start: performance.now() };
+      dzwiek.polozenie();
+      const zwyciestwoRuchu = L.zwyciestwo(stan.plansza, ruch.x, ruch.y, L.BIALE);
+      if (zwyciestwoRuchu) {
+        zakoncz(zwyciestwoRuchu.gracz, zwyciestwoRuchu.linia);
+        return;
+      }
+      if (L.remis(stan.plansza)) {
+        zakoncz(0, null);
+        return;
+      }
+      stan.graczNaTuri = L.CZARNE;
+      aktualizujHUD();
+      zapiszPartie();
+      potrzebnyRysunek = true;
+    }, reduced ? 120 : 320);
+  }
+
+  function cofnij() {
+    if (stan.historia.length === 0 || stan.myslAce) return;
+    window.clearTimeout(timerKoniec);
+    stan.historia.pop();
+    if (stan.tryb === 'komputer' && stan.historia.length % 2 === 1) {
+      // Vs komputer: po zdjęciu białego ruchu zostaje nieparzysta liczba
+      // ruchów — to nadal nie ruch gracza. Schodzimy o jeden więcej, żeby
+      // gracz wyczuł, że plansza wraca do „jego" sytuacji.
+      stan.historia.pop();
+    }
+    stan.zwyciezca = null;
+    stan.zwyciezcaLinia = null;
+    stan.animacja = null;
+    stan.statZapisane = false;
+    przemieszajHistorie();
+    pokaz(null);
+    aktualizujHUD();
+    zapiszPartie();
+    potrzebnyRysunek = true;
+  }
+
+  function ustawTryb(tryb) {
+    stan.tryb = L.walidujTryb(tryb);
+    zapiszUstawienia();
+    nowaGra();
+    pokazKomunikat(stan.tryb === 'komputer' ? 'Tryb vs komputer — grasz czarnymi.' : 'Tryb vs gracz — dwóm na jedną planszę.');
+  }
+
+  function ustawTrudnosc(trudnosc) {
+    stan.trudnosc = L.walidujTrudnosc(trudnosc);
+    zapiszUstawienia();
+    aktualizujHUD();
+    pokazKomunikat('Trudność komputera: ' + L.TRUDNOSCI[stan.trudnosc].nazwa + '.');
+  }
+
+  function przelDzwiek() {
+    dzwiek.ustaw(!dzwiek.czyWlaczony());
+    zapiszUstawienia();
+    aktualizujHUD();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Wydarzenia
+  // ---------------------------------------------------------------------------
+
+  płótno.addEventListener('pointerdown', (event) => {
+    dzwiek.uruchom();
+    płótno.focus();
+    const pole = poleZPointer(event);
+    if (!pole) return;
+    event.preventDefault();
+    zagraj(pole.x, pole.y);
+  });
+
+  płótno.addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'mouse') return;
+    const pole = poleZPointer(event);
+    if (pole) {
+      stan.kursor = { x: pole.x, y: pole.y, widoczny: true };
+    } else {
+      stan.kursor.widoczny = false;
+    }
+    potrzebnyRysunek = true;
+  });
+
+  płótno.addEventListener('pointerleave', () => {
+    stan.kursor.widoczny = false;
+    potrzebnyRysunek = true;
+  });
+
+  płótno.addEventListener('keydown', (event) => {
+    const klawisz = event.key;
+    if (klawisz === 'ArrowLeft' || klawisz === 'ArrowRight' || klawisz === 'ArrowUp' || klawisz === 'ArrowDown') {
+      event.preventDefault();
+      dzwiek.uruchom();
+      const krok = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[klawisz];
+      stan.kursor.x = Math.max(0, Math.min(L.ROZMIAR - 1, stan.kursor.x + krok[0]));
+      stan.kursor.y = Math.max(0, Math.min(L.ROZMIAR - 1, stan.kursor.y + krok[1]));
+      stan.kursor.widoczny = true;
+      potrzebnyRysunek = true;
+      return;
+    }
+    if (klawisz === 'Enter' || klawisz === ' ') {
+      event.preventDefault();
+      dzwiek.uruchom();
+      zagraj(stan.kursor.x, stan.kursor.y);
+      return;
+    }
+    if (klawisz === 'u' || klawisz === 'U' || klawisz === 'z' || klawisz === 'Z') {
+      event.preventDefault();
+      cofnij();
+      return;
+    }
+    if (klawisz === 'n' || klawisz === 'N') {
+      event.preventDefault();
+      dzwiek.uruchom();
+      nowaGra();
+      return;
+    }
+    if (klawisz === 'm' || klawisz === 'M') {
+      event.preventDefault();
+      dzwiek.uruchom();
+      przelDzwiek();
+    }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') pokaz(null);
+  });
+
+  $('btn-nowa').addEventListener('click', () => {
+    dzwiek.uruchom();
+    dzwiek.klik();
+    nowaGra();
+  });
+  $('btn-cofnij').addEventListener('click', () => {
+    dzwiek.uruchom();
+    dzwiek.klik();
+    cofnij();
+  });
+  $('btn-tryb').addEventListener('click', () => {
+    dzwiek.uruchom();
+    dzwiek.klik();
+    ustawTryb(stan.tryb === 'komputer' ? 'gracz' : 'komputer');
+  });
+  $('btn-trudnosc').addEventListener('click', () => {
+    dzwiek.uruchom();
+    dzwiek.klik();
+    const kolejnosc = ['latwy', 'normalny', 'trudny'];
+    const nastepny = kolejnosc[(kolejnosc.indexOf(stan.trudnosc) + 1) % kolejnosc.length];
+    ustawTrudnosc(nastepny);
+  });
+  $('btn-dzwiek').addEventListener('click', () => {
+    dzwiek.uruchom();
+    przelDzwiek();
+    dzwiek.klik();
+  });
+  $('btn-statystyki').addEventListener('click', () => {
+    dzwiek.uruchom();
+    dzwiek.klik();
+    aktualizujStatystykiWidok();
+    pokaz('statystyki');
+  });
+  $('btn-instrukcja').addEventListener('click', () => {
+    dzwiek.uruchom();
+    dzwiek.klik();
+    pokaz('instrukcja');
+  });
+  $('btn-koniec-nowa').addEventListener('click', () => {
+    dzwiek.klik();
+    nowaGra();
+  });
+  $('btn-koniec-zamknij').addEventListener('click', () => {
+    dzwiek.klik();
+    pokaz(null);
+  });
+  $('btn-zamknij-stat').addEventListener('click', () => {
+    dzwiek.klik();
+    pokaz(null);
+  });
+  $('btn-zamknij-instrukcja').addEventListener('click', () => {
+    dzwiek.klik();
+    pokaz(null);
+  });
+  $('btn-zamknij-testy').addEventListener('click', () => {
+    dzwiek.klik();
+    pokaz(null);
+  });
+  $('btn-testy').addEventListener('click', () => {
+    dzwiek.klik();
+    runDiagnostyka();
+  });
+  $('btn-wyczysc').addEventListener('click', () => {
+    dzwiek.klik();
+    pamiec.removeItem(KLUCZ_STATY);
+    aktualizujStatystykiWidok();
+    pokazKomunikat('Statystyki wyzerowane.');
+  });
+
+  window.addEventListener('resize', () => {
+    przeliczWymiary();
+    potrzebnyRysunek = true;
+  });
+
+  // ---------------------------------------------------------------------------
+  // Instrukcja — statyczny przykład: czarna piątka w linii wygrywa.
+  // ---------------------------------------------------------------------------
+
+  function rysujDemo() {
+    const demo = $('demo');
+    const ctx = demo.getContext('2d');
+    const k = 18;
+    ctx.fillStyle = '#c2925a';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, demo.width, demo.height, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(61, 42, 20, 0.9)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i <= 4; i++) {
+      ctx.moveTo(30, 20 + i * k);
+      ctx.lineTo(30 + 4 * k, 20 + i * k);
+      ctx.moveTo(30 + i * k, 20);
+      ctx.lineTo(30 + i * k, 20 + 4 * k);
+    }
+    ctx.stroke();
+    const pionek = (x, y, gracz) => {
+      const srodekX = 30 + x * k;
+      const srodekY = 20 + y * k;
+      const gradient = ctx.createRadialGradient(srodekX - 2, srodekY - 3, 1, srodekX, srodekY, k * 0.42);
+      if (gracz === 1) {
+        gradient.addColorStop(0, '#565c66');
+        gradient.addColorStop(1, '#0b0e13');
+      } else {
+        gradient.addColorStop(0, '#ffffff');
+        gradient.addColorStop(1, '#c3c8d2');
+      }
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(srodekX, srodekY, k * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    // Piątna czarnych w wierszu środkowym i białe, które spóźniły się o ruch.
+    for (let x = 0; x < 5; x++) pionek(x, 2, 1);
+    pionek(1, 1, 2);
+    pionek(3, 3, 2);
+    ctx.strokeStyle = 'rgba(255, 200, 97, 0.9)';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(30, 20 + 2 * k);
+    ctx.lineTo(30 + 4 * k, 20 + 2 * k);
+    ctx.stroke();
+    ctx.fillStyle = '#5d4322';
+    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.fillText('pięć w linii = zwycięstwo', 148, 62);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Diagnostyka — #testy w adresie albo guzik w Statystykach.
+  // ---------------------------------------------------------------------------
+
+  function planszaZ(kamienie) {
+    const p = L.nowaPlansza();
+    for (const [x, y, gracz] of kamienie) p[L.idx(x, y)] = gracz;
+    return p;
+  }
+
+  function diagnostyka() {
+    const wyniki = [];
+    const test = (nazwa, funkcja) => {
+      try {
+        const detal = funkcja();
+        wyniki.push({ nazwa, ok: true, detal: typeof detal === 'string' ? detal : '' });
+      } catch (error) {
+        wyniki.push({ nazwa, ok: false, detal: error && error.message ? error.message : String(error) });
+      }
+    };
+    const wymagaj = (warunek, komunikat) => {
+      if (!warunek) throw new Error(komunikat);
+    };
+
+    test('Plansza ma 15×15 pól i na starcie jest pusta', () => {
+      const p = L.nowaPlansza();
+      wymagaj(p.length === 225, 'oczekiwano 225 pól');
+      wymagaj(p.every((pole) => pole === L.PUSTE), 'starcie nie jest puste');
+      return '225 pól';
+    });
+
+    test('Zwycięstwo w poziomie', () => {
+      const p = planszaZ([[3, 7, 1], [4, 7, 1], [5, 7, 1], [6, 7, 1], [7, 7, 1]]);
+      const z = L.zwyciestwo(p, 7, 7, 1);
+      wymagaj(z && z.linia.length === 5, 'brak linii pięciu');
+      wymagaj(z.linia[0][0] === 3 && z.linia[4][0] === 7, 'linia na zewnątrz');
+    });
+
+    test('Zwycięstwo w pionie', () => {
+      const p = planszaZ([[2, 10, 2], [2, 11, 2], [2, 12, 2], [2, 13, 2], [2, 14, 2]]);
+      const z = L.zwyciestwo(p, 2, 12, 2);
+      wymagaj(z && z.linia.length === 5, 'brak linii pięciu');
+    });
+
+    test('Zwycięstwo po obu skosach', () => {
+      const skos = planszaZ([[2, 2, 1], [3, 3, 1], [4, 4, 1], [5, 5, 1], [6, 6, 1]]);
+      wymagaj(L.zwyciestwo(skos, 4, 4, 1), 'brak skosu ↘');
+      const przeciwny = planszaZ([[2, 12, 1], [3, 11, 1], [4, 10, 1], [5, 9, 1], [6, 8, 1]]);
+      wymagaj(L.zwyciestwo(przeciwny, 4, 10, 1), 'brak skosu ↗');
+    });
+
+    test('Cztery to nie zwycięstwo, sześć to zwycięstwo', () => {
+      const cztery = planszaZ([[3, 3, 1], [4, 3, 1], [5, 3, 1], [6, 3, 1]]);
+      wymagaj(L.zwyciestwo(cztery, 5, 3, 1) === null, 'czwórka uznała zwycięstwo');
+      const szesc = planszaZ([[2, 3, 1], [3, 3, 1], [4, 3, 1], [5, 3, 1], [6, 3, 1], [7, 3, 1]]);
+      const z = L.zwyciestwo(szesc, 4, 3, 1);
+      wymagaj(z && z.linia.length === 6, 'szóstka nie uznała zwycięstwa');
+    });
+
+    test('Linia przy samej krawędzi planszy', () => {
+      const krawedz = planszaZ([[0, 0, 1], [1, 0, 1], [2, 0, 1], [3, 0, 1], [4, 0, 1]]);
+      const z = L.zwyciestwo(krawedz, 0, 0, 1);
+      wymagaj(z && z.linia.length === 5, 'brak linii przy krawędzi');
+      wymagaj(L.zwyciestwo(krawedz, 0, 0, 2) === null, 'ktoś inny niż czarny wygrał');
+    });
+
+    test('AI bierze wygrywający ruch (każda trudność)', () => {
+      const p = planszaZ([
+        [5, 5, 2], [6, 5, 2], [7, 5, 2], [8, 5, 2],
+        [0, 0, 1], [1, 0, 1], [0, 1, 1], [14, 14, 1],
+      ]);
+      for (const trudnosc of ['latwy', 'normalny', 'trudny']) {
+        const ruch = L.wybierzRuch(p, 2, trudnosc, L.mulberry32(1));
+        wymagaj(ruch, 'brak ruchu');
+        const wygrywa = ruch.x === 4 || ruch.x === 9;
+        wymagaj(wygrywa && ruch.y === 5, `trudność ${trudnosc} zagrała ${ruch.x},${ruch.y}`);
+      }
+      return '4,5 lub 9,5';
+    });
+
+    test('AI blokuje otwartą czwórkę (każda trudność)', () => {
+      const p = planszaZ([
+        [5, 7, 1], [6, 7, 1], [7, 7, 1], [8, 7, 1],
+        [0, 14, 2], [1, 14, 2], [2, 13, 2], [13, 0, 2],
+      ]);
+      for (const trudnosc of ['latwy', 'normalny', 'trudny']) {
+        const ruch = L.wybierzRuch(p, 2, trudnosc, L.mulberry32(7));
+        wymagaj(ruch, 'brak ruchu');
+        const blokuje = (ruch.x === 4 && ruch.y === 7) || (ruch.x === 9 && ruch.y === 7);
+        wymagaj(blokuje, `trudność ${trudnosc} nie zblokowała: ${ruch.x},${ruch.y}`);
+      }
+      return '4,7 lub 9,7';
+    });
+
+    test('AI nigdy nie gra na zajętym polu ani spoza planszy', () => {
+      const rng = L.mulberry32(99);
+      for (let proba = 0; proba < 12; proba++) {
+        const p = L.nowaPlansza();
+        const ile = 4 + Math.floor(rng() * 40);
+        for (let i = 0; i < ile; i++) {
+          const x = Math.floor(rng() * L.ROZMIAR);
+          const y = Math.floor(rng() * L.ROZMIAR);
+          p[L.idx(x, y)] = i % 2 === 0 ? 1 : 2;
+        }
+        const gracz = proba % 2 === 0 ? 1 : 2;
+        const trudnosc = ['latwy', 'normalny', 'trudny'][proba % 3];
+        const ruch = L.wybierzRuch(p, gracz, trudnosc, L.mulberry32(proba));
+        wymagaj(ruch && L.wGranicy(ruch.x, ruch.y), 'ruch spoza planszy');
+        wymagaj(p[L.idx(ruch.x, ruch.y)] === L.PUSTE, 'ruch na zajęte pole');
+      }
+      return '12 pozycji × 3 trudności';
+    });
+
+    test('Kandydaci: pusta plansza daje środek, reszta trzyma się kamieni', () => {
+      const puste = L.kandydaci(L.nowaPlansza());
+      wymagaj(puste.length === 1 && puste[0].x === 7 && puste[0].y === 7, 'środek inny niż 7,7');
+      const p = planszaZ([[7, 7, 1], [8, 8, 2]]);
+      const cand = L.kandydaci(p, 2);
+      wymagaj(cand.length > 0, 'brak kandydatów');
+      for (const c of cand) {
+        wymagaj(L.wGranicy(c.x, c.y), 'kandydat spoza planszy');
+        wymagaj(p[L.idx(c.x, c.y)] === L.PUSTE, 'kandydat na zajętym polu');
+      }
+      return cand.length + ' kandydatów';
+    });
+
+    test('Ocena pozycji: otwarta czwórka wyceniona wyżej od pustej planszy', () => {
+      const pusta = L.nowaPlansza();
+      const czworka = planszaZ([[5, 7, 1], [6, 7, 1], [7, 7, 1], [8, 7, 1]]);
+      wymagaj(L.ocena(pusta, 1) === 0, 'pusta plansza nie jest zerem');
+      wymagaj(L.ocena(czworka, 1) > L.ocena(pusta, 1), 'czwórka nie wyceniona wyżej');
+      wymagaj(L.ocena(czworka, 2) < 0, 'obrona białych nie widzi zagrożenia');
+    });
+
+    test('Statystyki: liczniki, serie i gra dwóch osób', () => {
+      let s = L.STATYSTYKI.puste();
+      s = L.STATYSTYKI.policz(s, 'wygrana');
+      s = L.STATYSTYKI.policz(s, 'wygrana');
+      s = L.STATYSTYKI.policz(s, null);
+      s = L.STATYSTYKI.policz(s, 'przegrana');
+      wymagaj(s.gry === 4, 'źle zliczone gry');
+      wymagaj(s.wygrane === 2 && s.przegrane === 1, 'źle zliczone zwycięstwa');
+      wymagaj(s.seria === 0, 'seria nie zresetowana');
+      wymagaj(s.najlepsza === 2, 'najlepsza seria inna niż 2');
+      s = L.STATYSTYKI.policz(s, 'remis');
+      wymagaj(s.remisy === 1 && s.seria === 0, 'remis liczony źle');
+      return 'gry 5, najlepsza 2';
+    });
+
+    test('Pamięć: odczyt-zapis i uszkodzony JSON', () => {
+      const mapa = new Map();
+      const store = {
+        getItem: (k) => (mapa.has(k) ? mapa.get(k) : null),
+        setItem: (k, v) => mapa.set(k, v),
+      };
+      wymagaj(L.storeZapisz(store, 'k', { a: [1, 2] }) === true, 'zapis nie powiódł się');
+      wymagaj(JSON.stringify(L.storePobierz(store, 'k', null)) === '{"a":[1,2]}', 'odczyt inny niż zapis');
+      wymagaj(L.storePobierz(store, 'brak', 'zapas') === 'zapas', 'brak klucza zwraca domyślny');
+      mapa.set('k', '{nie json');
+      wymagaj(L.storePobierz(store, 'k', 'zapas') === 'zapas', 'uszkodzony JSON nie spada na zapas');
+    });
+
+    test('Partia: zapis-odtworzenie i odrzucenie zepsutej historii', () => {
+      // Dwa ruchy (czarny + biały) — po nich nadal ruszają czarne.
+      const historia = [L.idx(7, 7), L.idx(8, 8)];
+      const zapis = L.serializujPartii({ historia, tryb: 'komputer', trudnosc: 'trudny' });
+      const odtworzona = L.deserializujPartii(zapis);
+      wymagaj(odtworzona, 'uczciwa historia odrzucona');
+      wymagaj(odtworzona.graczNaTuri === L.CZARNE, 'po parzystej liczbie ruchów nie ruszają czarne');
+      wymagaj(odtworzona.plansza[L.idx(7, 7)] === L.CZARNE, 'pierwszy ruch nie jest czarny');
+      wymagaj(odtworzona.plansza[L.idx(8, 8)] === L.BIALE, 'drugi ruch nie jest biały');
+      wymagaj(L.deserializujPartii({ historia: [] }) === null, 'pusta historia przyjmiona');
+      wymagaj(L.deserializujPartii({ historia: [5, 5] }) === null, 'duplikat pola przyjęty');
+      wymagaj(L.deserializujPartii({ historia: [999] }) === null, 'pole spoza planszy przyjęte');
+      // Czarna piątka domknięta ostatnim ruchem: taka partia już się skończyła,
+      // więc nie wolno jej wznowić jako „w trakcie".
+      const zwycieska = [
+        L.idx(0, 0), L.idx(14, 14),
+        L.idx(1, 0), L.idx(13, 14),
+        L.idx(2, 0), L.idx(12, 14),
+        L.idx(3, 0), L.idx(11, 14),
+        L.idx(4, 0),
+      ];
+      wymagaj(L.deserializujPartii({ historia: zwycieska }) === null, 'historia ze zwycięstwem wznowiona');
+    });
+
+    test('mulberry32: determinizm i zakres [0,1)', () => {
+      const a = L.mulberry32(42);
+      const b = L.mulberry32(42);
+      for (let i = 0; i < 100; i++) {
+        const x = a();
+        wymagaj(x === b(), 'serie rozeszły się');
+        wymagaj(x >= 0 && x < 1, 'poza [0,1)');
+      }
+    });
+
+    test('Trudny AI mieści się w limicie czasu ruchu', () => {
+      const rng = L.mulberry32(2026);
+      const p = L.nowaPlansza();
+      for (let i = 0; i < 24; i++) {
+        const x = 3 + Math.floor(rng() * 9);
+        const y = 3 + Math.floor(rng() * 9);
+        if (p[L.idx(x, y)] === L.PUSTE) p[L.idx(x, y)] = i % 2 === 0 ? 1 : 2;
+      }
+      const start = performance.now();
+      const ruch = L.wybierzRuch(p, 1, 'trudny', rng);
+      const koszt = performance.now() - start;
+      wymagaj(ruch, 'brak ruchu');
+      wymagaj(koszt < 1500, 'AI myślała za długo: ' + Math.round(koszt) + ' ms');
+      return Math.round(koszt) + ' ms';
+    });
+
+    test('Interfejs: plansza i przyciski mają rozmiar dotyku', () => {
+      const canvas = $('plansza');
+      wymagaj(canvas && canvas.width > 0 && canvas.height > 0, 'płótno bez wymiarów');
+      const guziki = document.querySelectorAll('#dol .pil');
+      wymagaj(guziki.length >= 7, 'za mało guzików na dole');
+      for (const guzik of guziki) {
+        const wysoka = parseFloat(getComputedStyle(guzik).minHeight);
+        wymagaj(wysoka >= 36, 'guzik niższy niż 36 px: ' + guzik.textContent);
+      }
+      return guziki.length + ' guzików';
+    });
+
+    test('Interfejs: HUD mówi prawdę o stanie', () => {
+      const tekst = $('tura-tekst').textContent;
+      if (stan.zwyciezca === null && stan.historia.length === 0) {
+        wymagaj(tekst.includes('Czarne'), 'start nie jest opisany jako ruch czarnych');
+      }
+      wymagaj($('hud-ruch').textContent === 'Ruch: ' + stan.historia.length, 'licznik ruchów nie zgadza się');
+    });
+
+    test('Interfejs: nakładki istnieją i na starcie są schowane', () => {
+      for (const nazwa of ['koniec', 'statystyki', 'instrukcja', 'testy']) {
+        const ekran = $('ekran-' + nazwa);
+        wymagaj(ekran, 'brak nakładki ' + nazwa);
+        wymagaj(ekran.classList.contains('ukryte'), 'nakładka ' + nazwa + ' widoczna na starcie');
+      }
+    });
+
+    test('Ustawienia dźwięku mają stan aria-pressed', () => {
+      const guzik = $('btn-dzwiek');
+      wymagaj(guzik.hasAttribute('aria-pressed'), 'brak aria-pressed');
+      wymagaj(['true', 'false'].includes(guzik.getAttribute('aria-pressed')), 'aria-pressed nie jest boolean');
+    });
+
+    test('Preferowany ruch: reduced-motion jest odczytany', () => {
+      wymagaj(typeof reduced === 'boolean', 'flaga reduced nie jest boolean');
+      return reduced ? 'reduced' : 'pełne animacje';
+    });
+
+    return wyniki;
+  }
+
+  function runDiagnostyka() {
+    const wyniki = diagnostyka();
+    const lista = $('testy-lista');
+    lista.textContent = '';
+    let zaliczone = 0;
+    for (const w of wyniki) {
+      if (w.ok) zaliczone++;
+      const div = document.createElement('div');
+      div.className = w.ok ? 'ok' : 'zle';
+      div.textContent = (w.ok ? '✓ ' : '✗ ') + w.nazwa + (w.detal ? ' — ' + w.detal : '');
+      lista.appendChild(div);
+    }
+    $('testy-podsum').textContent = zaliczone + '/' + wyniki.length + ' testów zaliczonych';
+    pokaz('testy');
+    return wyniki;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Start
+  // ---------------------------------------------------------------------------
+
+  function wczytajUstawienia() {
+    const ustawienia = L.storePobierz(pamiec, KLUCZ_USTAWIENIA, {});
+    if (ustawienia && typeof ustawienia === 'object') {
+      stan.tryb = L.walidujTryb(ustawienia.tryb);
+      stan.trudnosc = L.walidujTrudnosc(ustawienia.trudnosc);
+      dzwiek.ustaw(ustawienia.dzwiek !== false);
+    }
+  }
+
+  function wczytajPartie() {
+    const zapis = L.storePobierz(pamiec, KLUCZ_PARTIA, null);
+    const partia = L.deserializujPartii(zapis);
+    if (!partia) {
+      nowaGra();
+      return;
+    }
+    stan.historia = partia.historia;
+    stan.plansza = partia.plansza;
+    stan.graczNaTuri = partia.graczNaTuri;
+    stan.tryb = partia.tryb;
+    stan.trudnosc = partia.trudnosc;
+    stan.zwyciezca = null;
+    stan.zwyciezcaLinia = null;
+    aktualizujHUD();
+    potrzebnyRysunek = true;
+    // Wznowienie po ruchu gracza, z zamkniętą myślą komputera: komputer
+    // dociska swój ruch sam, gracz nie musi zgadywać, gdzie był.
+    if (stan.tryb === 'komputer' && stan.graczNaTuri === L.BIALE) zaproszAce();
+  }
+
+  wczytajUstawienia();
+  przeliczWymiary();
+  rysujDemo();
+  wczytajPartie();
+  aktualizujHUD();
+
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      przeliczWymiary();
+      potrzebnyRysunek = true;
+    }).observe($('obszar'));
+  }
+
+  if (window.location.hash === '#testy') {
+    runDiagnostyka();
+  }
+
+  window.requestAnimationFrame(petla);
+
+  // Uchwyty dla konsoli i ewentualnych testów zewnętrznych.
+  window.__gomoku = {
+    LOGIKA: L,
+    stan,
+    zagraj,
+    cofnij,
+    nowaGra,
+    ustawTryb,
+    ustawTrudnosc,
+    diagnostyka,
+    runDiagnostyka,
+  };
+})();
+</script>
+</body>
+</html>

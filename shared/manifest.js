@@ -130,6 +130,10 @@ export const GAMES = [
   // paskiem wyników na górze. Okno jest wąskie jak Graveyard, bo plansza i tak
   // skaluje się do wysokości — szerokość bierze tyle, ile może dać prostokąt.
   { id: 'flappybird', title: 'Flappy Bird', width: 520, height: 780 },
+  // Gomoku z osobnego pliku HTML: kwadratowa plansza 15×15 z paskiem guzików
+  // na dole. Okno jest pionowe jak u sąsiadów — plansza i tak bierze tyle
+  // szerokości, ile może, a kwadrat po prostu zostawia pas góry i dołu.
+  { id: 'gomoku', title: 'Gomoku', width: 620, height: 860 },
 ];
 
 /** @param {string} id */
