@@ -205,17 +205,20 @@ export function routeEdge(
 
   if (horizontalFrom && horizontalTo) {
     const midX = (s0.x + s1.x) / 2;
-    points.push({ x: midX, y: s0.y }, { x: midX, y: s1.y });
+    points.push({ x: midX, y: s0.y }, { x: midX, y: s1.y }, s1);
   } else if (!horizontalFrom && !horizontalTo) {
     const midY = (s0.y + s1.y) / 2;
-    points.push({ x: s0.x, y: midY }, { x: s1.x, y: midY });
+    points.push({ x: s0.x, y: midY }, { x: s1.x, y: midY }, s1);
   } else if (horizontalFrom && !horizontalTo) {
-    points.push({ x: s1.x, y: s0.y });
+    // Źródło na wysokości kotwicy: róg łokcia spadłby dokładnie na `end`, a
+    // ogon `s1 → end` narysowałby słupek wystający nad portem (tam i z
+    // powrotem po tych samych pikselach). Wtedy linia wjeżdża prosto w port.
+    if (Math.abs(s0.y - end.y) >= 1) points.push({ x: s1.x, y: s0.y }, s1);
   } else {
-    points.push({ x: s0.x, y: s1.y });
+    if (Math.abs(s0.x - end.x) >= 1) points.push({ x: s0.x, y: s1.y }, s1);
   }
 
-  points.push(s1, end);
+  points.push(end);
   return finish(dedupe(points), start, end);
 }
 

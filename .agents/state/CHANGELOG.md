@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-13 — TASK-004: Architect — koniec kikuta nad portem przy poziomym podejściu
+
+- Routing ortogonalny miał degenerację: gdy źródło leży na wysokości kotwicy
+  bocznej (np. `e → n`) albo w osi X kotwicy poziomej, róg łokcia pokrywał się
+  z `end`, a ucieczka `s1 → end` rysowała 14-px słupek tam i z powrotem po tych
+  samych pikselach (zgłoszenie z produkcji, zrzut). Teraz taka trasa wjeżdża
+  prosto w port (`[start, s0, end]`, próg 1 px); przypadki nie zdegenerowane i
+  eksport (ten sam `routeEdge`) bez zmian.
+- Pliki: `frontend/src/apps/architect/geometry.ts` (+ `geometry.test.ts`).
+
 ## 2026-12-13 — TASK-003: Architect — przyczeplanie konektorów do rogów elementów
 
 - Kotwice konektorów poszerzone o cztery rogi (`nw/ne/se/sw`): enum

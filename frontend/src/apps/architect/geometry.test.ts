@@ -145,6 +145,31 @@ describe('geometria — trasy', () => {
     expect(ortho.points[ortho.points.length - 1]).toEqual({ x: 200, y: 100 });
   });
 
+  it('poziome podejście na wysokości kotwicy północnej — słupek nie wystaje nad port', () => {
+    // Zdjęcie od użytkownika: źródło na tej samej wysokości co górna krawędź
+    // celu. Róg łokcia pada dokładnie na end, a ucieczka do s1 rysuje kreskę
+    // w górę i z powrotem na tych samych pikselach.
+    const from = node({ x: 0, y: 70, w: 100, h: 60 }); // wsch. kotwica (100, 100)
+    const to = node({ x: 200, y: 100, w: 200, h: 120 }); // północna kotwica (300, 100)
+    const route = routeEdge(edge({ from_side: 'e', to_side: 'n' }), from, to);
+    expect(route.points).toEqual([
+      { x: 100, y: 100 },
+      { x: 114, y: 100 },
+      { x: 300, y: 100 },
+    ]);
+  });
+
+  it('lustrzany wypadek: kotwica południowa źródła w osi X z kotwicą wschodnią celu', () => {
+    const from = node({ x: 200, y: 0, w: 200, h: 100 }); // pd. kotwica (300, 100)
+    const to = node({ x: 200, y: 200, w: 100, h: 60 }); // wsch. kotwica (300, 230)
+    const route = routeEdge(edge({ from_side: 's', to_side: 'e' }), from, to);
+    expect(route.points).toEqual([
+      { x: 300, y: 100 },
+      { x: 300, y: 114 },
+      { x: 300, y: 230 },
+    ]);
+  });
+
   it('linia prosta łączy kotwice', () => {
     const route = routeEdge(edge({ style: 'straight' }), node(), node({ x: 200, y: 0 }));
     expect(route.points).toHaveLength(2);
