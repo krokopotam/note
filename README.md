@@ -501,7 +501,9 @@ każdym żądaniu, a każdy zapis zostawia wiersz w logu zmian.
   mikroserwis: język/endpoint/zależności; API: metoda/endpoint/auth) + własne pola klucz–wartość,
 - undo/redo (stos migawek), snap do siatki, inteligentne prowadnice, wyrównywanie i rozrządzanie,
   automatyczne rozmieszczanie (hierarchiczny, drzewo, koło, siatka, siły), wyszukiwarka w diagramu,
-  walidacja (osierocone komponenty), minimapa, skróty klawiaturowe, menu kontekstowe, motyw ciemny/jasny,
+  walidacja (osierocone komponenty), minimapa, skróty klawiaturowe, menu kontekstowe,
+  cztery motywy apki (Ciemny / Jasny / Sepia / Blueszkic) wybierane ikoną przekreślonego
+  prostokąta na pasku górnym (preferencja w localStorage, całe UI przez tokeny CSS),
 - eksport PNG (1–3×), SVG, JSON diagramu i JSON całego projektu + import z walidacją, wydruk,
   18 szablonów startowych (Three-Tier, mikroserwisy, C4, Kubernetes, CI/CD i inne),
 - synchronizacja bez gniazd jak w Workspace: zapis buforuje się (800 ms), okno pyta o zmiany co 2,5 s,

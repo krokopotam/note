@@ -11,6 +11,7 @@ import { architectApi } from './architectApi';
 import { clipboardReset } from './clipboard';
 import { History } from './history';
 import { clone, normalizeData } from './model';
+import { readStoredTheme, storeTheme, type ArchitectTheme } from './theme';
 import { templateById } from './templates';
 import type {
   ArchitectCustomShape,
@@ -47,15 +48,7 @@ export type Tool = 'select' | 'pan' | 'connect';
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'conflict' | 'error';
 
 const DRAFT_KEY = (projectId: number, diagramId: number) => `note-architect-draft:${projectId}:${diagramId}`;
-const THEME_KEY = 'note-architect-theme';
 
-function readTheme(): 'dark' | 'light' {
-  try {
-    return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
-  } catch {
-    return 'dark';
-  }
-}
 
 /** Szkic to przywilej, nie obowiązek: brak localStorage (tryb prywatny, testy) nie może wywrócić zapisu. */
 function removeDraft(projectId: number, diagramId: number): void {
@@ -120,9 +113,9 @@ interface ArchitectStore {
   /** Rozmiar płótna w px — biblioteka kładzie nowe elementy na jego środku. */
   canvasSize: { width: number; height: number };
   setCanvasSize: (size: { width: number; height: number }) => void;
-  /** Motyw płótna (dark/light) — preferencja jednej osoby, żyje w localStorage. */
-  theme: 'dark' | 'light';
-  setTheme: (theme: 'dark' | 'light') => void;
+  /** Motyw apki — preferencja jednej osoby, żyje w localStorage (zob. theme.ts). */
+  theme: ArchitectTheme;
+  setTheme: (theme: ArchitectTheme) => void;
   /** Licznik próśb o dopasowanie widoku — Canvas nasłuchuje i centruje zawartość. */
   fitViewToken: number;
   requestFitView: () => void;
@@ -229,17 +222,13 @@ export const useArchitect = create<ArchitectStore>((set, get) => ({
   setCanvasSize(canvasSize) {
     set({ canvasSize });
   },
-  theme: readTheme(),
+  theme: readStoredTheme(),
   fitViewToken: 0,
   requestFitView() {
     set({ fitViewToken: get().fitViewToken + 1 });
   },
   setTheme(theme) {
-    try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch {
-      // Motyw to przywilej, nie transakcja.
-    }
+    storeTheme(theme);
     set({ theme });
   },
 

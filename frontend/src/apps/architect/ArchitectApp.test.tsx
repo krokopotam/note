@@ -316,4 +316,26 @@ describe('ArchitectApp — edycja', () => {
     expect((within(livePanel).getByLabelText('Nazwa') as HTMLInputElement).value).toBe('Brama API');
     expect(document.activeElement).toBe(within(livePanel).getByLabelText('Nazwa'));
   });
+  it('przycisk motywu w górnym pasku: menu z czterema paletami i przełączenie', async () => {
+    await openEditor();
+
+    fireEvent.click(screen.getByLabelText('Motyw'));
+    expect(screen.getByRole('menu', { name: 'Motyw' })).toBeTruthy();
+    expect(screen.getByRole('menuitemradio', { name: /Jasny/ })).toBeTruthy();
+    expect(screen.getByRole('menuitemradio', { name: /Sepia/ })).toBeTruthy();
+    expect(screen.getByRole('menuitemradio', { name: /Blueszkic/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Sepia/ }));
+    expect(useArchitect.getState().theme).toBe('sepia');
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    // ponownie otwarte: aktualny motyw odhaczony, Escape zamyka
+    fireEvent.click(screen.getByLabelText('Motyw'));
+    const sepia = screen.getByRole('menuitemradio', { name: /Sepia/ });
+    expect(sepia.getAttribute('aria-checked')).toBe('true');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    useArchitect.getState().setTheme('dark');
+  });
 });

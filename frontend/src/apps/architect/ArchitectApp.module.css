@@ -1,4 +1,111 @@
 /*
+ * Palety motywów. Wszystkie moduły CSS Architecta czytają wyłącznie tokeny
+ * `--a-*`; wartości poniżej definiują cztery motywy wybrane w menu na pasku
+ * (theme.ts). Ciemne „chipy” banerów i plakietek są wspólne dla wszystkich —
+ * to samoistne plakietki, nie powierzchnie.
+ */
+.app,
+.app[data-theme='dark'] {
+  --a-bg: #10161f;
+  --a-canvas: #10161f;
+  --a-grid: rgba(140, 160, 190, 0.35);
+  --a-surface: #131a26;
+  --a-panel: #151d2b;
+  --a-raised: #1b2536;
+  --a-raised-hover: #22304a;
+  --a-sunken: #0d131d;
+  --a-border: #2c3a52;
+  --a-border-soft: #232f44;
+  --a-text: #e8eefb;
+  --a-text-2: #c9d6ea;
+  --a-text-3: #9fb0cc;
+  --a-text-4: #8fa0ba;
+  --a-text-5: #6d84a8;
+  --a-link: #9fc1ff;
+  --a-accent: #2f6fed;
+  --a-on-accent: #ffffff;
+  --a-ok: #6fbf8b;
+  --a-warn: #f2b544;
+  --a-danger: #e08a8a;
+  --a-tint: #1b2c4a;
+}
+
+.app[data-theme='light'] {
+  --a-bg: #e8ecf3;
+  --a-canvas: #f2f4f8;
+  --a-grid: rgba(60, 80, 110, 0.25);
+  --a-surface: #ffffff;
+  --a-panel: #f7f9fc;
+  --a-raised: #e9edf4;
+  --a-raised-hover: #dde4ef;
+  --a-sunken: #e2e8f1;
+  --a-border: #c4cfe0;
+  --a-border-soft: #d9e0ea;
+  --a-text: #17202e;
+  --a-text-2: #2a3648;
+  --a-text-3: #55647c;
+  --a-text-4: #6a7890;
+  --a-text-5: #8b98ad;
+  --a-link: #2458c9;
+  --a-accent: #2f6fed;
+  --a-on-accent: #ffffff;
+  --a-ok: #237a4b;
+  --a-warn: #8f6410;
+  --a-danger: #b42318;
+  --a-tint: #dce8fb;
+}
+
+.app[data-theme='sepia'] {
+  --a-bg: #ede3cf;
+  --a-canvas: #f5edda;
+  --a-grid: rgba(120, 95, 60, 0.3);
+  --a-surface: #f8f1e1;
+  --a-panel: #f3ebd9;
+  --a-raised: #e9dcc2;
+  --a-raised-hover: #e0d0af;
+  --a-sunken: #e5d8bc;
+  --a-border: #c9b791;
+  --a-border-soft: #dbcdad;
+  --a-text: #3a2f1c;
+  --a-text-2: #4f4128;
+  --a-text-3: #7a6b4d;
+  --a-text-4: #8a7a5c;
+  --a-text-5: #a3906c;
+  --a-link: #8a4f12;
+  --a-accent: #b0682c;
+  --a-on-accent: #ffffff;
+  --a-ok: #4e7a3a;
+  --a-warn: #8a5a10;
+  --a-danger: #a13a24;
+  --a-tint: #ead9b6;
+}
+
+.app[data-theme='blueprint'] {
+  --a-bg: #081c30;
+  --a-canvas: #0e2a44;
+  --a-grid: rgba(130, 190, 240, 0.35);
+  --a-surface: #0f2c4b;
+  --a-panel: #0d2846;
+  --a-raised: #174068;
+  --a-raised-hover: #1e4c7b;
+  --a-sunken: #061526;
+  --a-border: #2c5680;
+  --a-border-soft: #1f4670;
+  --a-text: #e3f0fc;
+  --a-text-2: #bcd8f2;
+  --a-text-3: #8fb8dd;
+  --a-text-4: #7aa7d0;
+  --a-text-5: #5f8cb5;
+  --a-link: #8ecbff;
+  --a-accent: #2f86d8;
+  --a-on-accent: #ffffff;
+  --a-ok: #6fd3a0;
+  --a-warn: #ffd35c;
+  --a-danger: #ff9d9d;
+  --a-tint: #14406b;
+}
+
+/*
  * Rama okna daje aplikacji kontener z `overflow: auto`, więc wysokość apki bierze
  * się z `height: 100%` — dokładnie jak w Workspace. Bez tego biblioteka (sto kart)
  * ciągnęła treść na kilka tysięcy pikseli, a rama okna zaczynała scrollować.
@@ -9,8 +116,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: #10161f;
-  color: #e8eefb;
+  background: var(--a-bg);
+  color: var(--a-text);
   overflow: hidden;
 }
 
@@ -19,7 +126,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #8fa0ba;
+  color: var(--a-text-4);
   font-size: 14px;
 }
 
@@ -28,16 +135,16 @@
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-bottom: 1px solid #232f44;
-  background: #131a26;
+  border-bottom: 1px solid var(--a-border-soft);
+  background: var(--a-surface);
   flex-wrap: wrap;
 }
 
 .back {
   background: none;
-  border: 1px solid #2c3a52;
+  border: 1px solid var(--a-border);
   border-radius: 8px;
-  color: #9fb0cc;
+  color: var(--a-text-3);
   font-size: 12.5px;
   padding: 5px 10px;
   cursor: pointer;
@@ -45,8 +152,8 @@
 }
 
 .back:hover {
-  background: #1b2536;
-  color: #dce6f5;
+  background: var(--a-raised);
+  color: var(--a-text-2);
 }
 
 .titleBlock {
@@ -61,13 +168,13 @@
   font-weight: 700;
   letter-spacing: 0.6px;
   text-transform: uppercase;
-  color: #6d84a8;
+  color: var(--a-text-5);
 }
 
 .projectName {
   background: none;
   border: none;
-  color: #e8eefb;
+  color: var(--a-text);
   font-size: 14.5px;
   font-weight: 600;
   cursor: pointer;
@@ -80,24 +187,24 @@
 }
 
 .projectName:hover {
-  color: #9fc1ff;
+  color: var(--a-link);
 }
 
 .diagramSelect {
-  background: #0d131d;
-  border: 1px solid #2c3a52;
+  background: var(--a-sunken);
+  border: 1px solid var(--a-border);
   border-radius: 8px;
-  color: #c9d6ea;
+  color: var(--a-text-2);
   font-size: 12.5px;
   padding: 5px 8px;
   max-width: 180px;
 }
 
 .iconButton {
-  background: #1b2536;
-  border: 1px solid #2c3a52;
+  background: var(--a-raised);
+  border: 1px solid var(--a-border);
   border-radius: 8px;
-  color: #c9d6ea;
+  color: var(--a-text-2);
   font-size: 14px;
   min-width: 32px;
   height: 30px;
@@ -106,7 +213,7 @@
 }
 
 .iconButton:hover:not(:disabled) {
-  background: #22304a;
+  background: var(--a-raised-hover);
 }
 
 .iconButton:disabled {
@@ -116,25 +223,25 @@
 
 .saveState {
   font-size: 12px;
-  color: #8fa0ba;
+  color: var(--a-text-4);
   white-space: nowrap;
 }
 
 .saveState.saved {
-  color: #6fbf8b;
+  color: var(--a-ok);
 }
 
 .saveState.dirty {
-  color: #f2b544;
+  color: var(--a-warn);
 }
 
 .saveState.saving {
-  color: #9fc1ff;
+  color: var(--a-link);
 }
 
 .saveState.conflict,
 .saveState.error {
-  color: #e08a8a;
+  color: var(--a-danger);
 }
 
 .spacer {
@@ -143,8 +250,8 @@
 
 .presence {
   font-size: 12px;
-  color: #9fc1ff;
-  background: #1b2c4a;
+  color: var(--a-link);
+  background: var(--a-tint);
   border-radius: 10px;
   padding: 3px 9px;
   white-space: nowrap;
@@ -161,7 +268,7 @@
 .bannerInfo {
   font-size: 12.5px;
   padding: 7px 12px;
-  border-bottom: 1px solid #232f44;
+  border-bottom: 1px solid var(--a-border-soft);
 }
 
 .bannerWarn {
@@ -171,12 +278,12 @@
 
 .bannerError {
   background: #2c1b1b;
-  color: #e08a8a;
+  color: var(--a-danger);
 }
 
 .bannerInfo {
   background: #16233a;
-  color: #9fc1ff;
+  color: var(--a-link);
 }
 
 .bannerWarn button,
@@ -210,15 +317,15 @@
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border-bottom: 1px solid #232f44;
-  background: #131a26;
+  border-bottom: 1px solid var(--a-border-soft);
+  background: var(--a-surface);
 }
 
 .toolButton {
-  background: #1b2536;
-  border: 1px solid #2c3a52;
+  background: var(--a-raised);
+  border: 1px solid var(--a-border);
   border-radius: 8px;
-  color: #c9d6ea;
+  color: var(--a-text-2);
   font-size: 14px;
   min-width: 32px;
   height: 28px;
@@ -226,7 +333,7 @@
 }
 
 .toolButton:hover:not(:disabled) {
-  background: #22304a;
+  background: var(--a-raised-hover);
 }
 
 .toolButton:disabled {
@@ -234,14 +341,14 @@
 }
 
 .toolActive {
-  background: #2f6fed;
-  border-color: #2f6fed;
+  background: var(--a-accent);
+  border-color: var(--a-accent);
   color: #ffffff;
 }
 
 .toolHint {
   font-size: 12px;
-  color: #7787a0;
+  color: var(--a-text-4);
   margin-left: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -250,9 +357,82 @@
 
 .selectionInfo {
   font-size: 12px;
-  color: #9fc1ff;
+  color: var(--a-link);
   margin-left: auto;
   white-space: nowrap;
+}
+
+/* Menu wyboru motywu (ikona prostokąta na pasku). */
+.themeWrap {
+  position: relative;
+  display: flex;
+}
+
+.themeMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 4px;
+  background: var(--a-surface);
+  border: 1px solid var(--a-border);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(4, 10, 20, 0.35);
+}
+
+.themeItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  background: none;
+  border: none;
+  border-radius: 7px;
+  color: var(--a-text-2);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.themeItem:hover {
+  background: var(--a-raised-hover);
+}
+
+.themeItemActive {
+  color: var(--a-text);
+  background: var(--a-tint);
+}
+
+.themeSwatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1px solid var(--a-border);
+  flex: none;
+}
+
+.themeSwatch[data-swatch='dark'] {
+  background: #10161f;
+}
+
+.themeSwatch[data-swatch='light'] {
+  background: #f2f4f8;
+}
+
+.themeSwatch[data-swatch='sepia'] {
+  background: #f5edda;
+}
+
+.themeSwatch[data-swatch='blueprint'] {
+  background: #0e2a44;
+}
+
+.themeCheck {
+  margin-left: auto;
+  color: var(--a-ok);
 }
 
 @media (max-width: 900px) {

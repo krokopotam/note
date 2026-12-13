@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ARCHITECT_POLL_MS } from '@note/shared/manifest';
 import { useArchitect, flushArchitectSave, ARCHITECT_SYNC } from './architectStore';
+import { ARCHITECT_THEMES } from './theme';
 import { Canvas } from './Canvas';
 import { ExportDialog } from './ExportDialog';
 import { LayersPanel } from './LayersPanel';
@@ -280,6 +281,7 @@ export function ArchitectApp(_props: AppProps) {
             <button type="button" className={styles.iconButton} onClick={() => useArchitect.getState().openRevisions()} title="Historia wersji">
               🕘
             </button>
+            <ThemeMenu />
             <button type="button" className={styles.iconButton} onClick={() => useArchitect.getState().setSettingsOpen(true)} title="Ustawienia projektu">
               ⚙
             </button>
@@ -367,6 +369,73 @@ export function ArchitectApp(_props: AppProps) {
         </>
       ) : (
         <ProjectsHome />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Wybór motywu z paska górnego: prostokąt przecięty po przekątnej (pół na pół
+ * czarno-biały) otwiera menu palet. Klik poza menu i Escape zamykają.
+ */
+function ThemeMenu() {
+  const theme = useArchitect((state) => state.theme);
+  const setTheme = useArchitect((state) => state.setTheme);
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrap.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className={styles.themeWrap} ref={wrap}>
+      <button
+        type="button"
+        className={styles.iconButton}
+        onClick={() => setOpen((value) => !value)}
+        title="Motyw"
+        aria-label="Motyw"
+        aria-expanded={open}
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <rect x="1.7" y="3.7" width="12.6" height="8.6" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          <path d="M2.8 11.6 L13.2 4.5 L13.2 11.6 Z" fill="currentColor" />
+          <path d="M2.4 12 L13.6 4" stroke="currentColor" strokeWidth="1.1" />
+        </svg>
+      </button>
+      {open && (
+        <div className={styles.themeMenu} role="menu" aria-label="Motyw">
+          {ARCHITECT_THEMES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={theme === item.id}
+              className={`${styles.themeItem} ${theme === item.id ? styles.themeItemActive : ''}`}
+              onClick={() => {
+                setTheme(item.id);
+                setOpen(false);
+              }}
+            >
+              <span className={styles.themeSwatch} data-swatch={item.id} />
+              {item.name}
+              {theme === item.id && <span className={styles.themeCheck}>✓</span>}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

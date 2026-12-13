@@ -3,8 +3,8 @@
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #232f44;
-  background: #131a26;
+  border-right: 1px solid var(--a-border-soft);
+  background: var(--a-surface);
   min-height: 0;
 }
 
@@ -12,32 +12,32 @@
   display: flex;
   gap: 6px;
   padding: 10px;
-  border-bottom: 1px solid #232f44;
+  border-bottom: 1px solid var(--a-border-soft);
 }
 
 .search {
   flex: 1;
   min-width: 0;
-  background: #0d131d;
-  border: 1px solid #2c3a52;
+  background: var(--a-sunken);
+  border: 1px solid var(--a-border);
   border-radius: 6px;
-  color: #e8eefb;
+  color: var(--a-text);
   padding: 6px 8px;
   font-size: 13px;
 }
 
 .addCustom {
   width: 30px;
-  border: 1px solid #2c3a52;
+  border: 1px solid var(--a-border);
   border-radius: 6px;
-  background: #1b2536;
-  color: #9fc1ff;
+  background: var(--a-raised);
+  color: var(--a-link);
   font-size: 16px;
   cursor: pointer;
 }
 
 .addCustom:hover {
-  background: #22304a;
+  background: var(--a-raised-hover);
 }
 
 .list {
@@ -47,7 +47,7 @@
 }
 
 .category {
-  border-bottom: 1px solid #1c2637;
+  border-bottom: 1px solid var(--a-border-soft);
 }
 
 .categoryHead {
@@ -57,7 +57,7 @@
   align-items: center;
   background: none;
   border: none;
-  color: #9fb0cc;
+  color: var(--a-text-3);
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
@@ -67,7 +67,7 @@
 }
 
 .categoryHead:hover {
-  color: #dce6f5;
+  color: var(--a-text-2);
 }
 
 .chevron {
@@ -87,16 +87,16 @@
   align-items: center;
   gap: 4px;
   padding: 6px 4px;
-  border: 1px solid #232f44;
+  border: 1px solid var(--a-border-soft);
   border-radius: 8px;
-  background: #182130;
+  background: var(--a-raised);
   cursor: grab;
   user-select: none;
 }
 
 .card:hover {
-  border-color: #3b4d6d;
-  background: #1d2839;
+  border-color: var(--a-border);
+  background: var(--a-raised-hover);
 }
 
 .card:active {
@@ -105,7 +105,7 @@
 
 .cardLabel {
   font-size: 10.5px;
-  color: #c2cfe2;
+  color: var(--a-text-2);
   text-align: center;
   line-height: 1.2;
   max-height: 2.4em;
@@ -114,6 +114,6 @@
 
 .empty {
   padding: 16px;
-  color: #7787a0;
+  color: var(--a-text-4);
   font-size: 13px;
 }

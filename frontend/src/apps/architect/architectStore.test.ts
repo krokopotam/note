@@ -7,6 +7,7 @@ import { ApiError } from '../../api/client';
 import { architectApi } from './architectApi';
 import { resetArchitect, useArchitect } from './architectStore';
 import { emptyDiagram } from './model';
+import { readStoredTheme, THEME_KEY } from './theme';
 import type {
   ArchitectDiagram,
   ArchitectDiagramDetail,
@@ -424,5 +425,28 @@ describe('store — udostępnianie i wersje', () => {
     expect(useArchitect.getState().data).not.toBe(oldData);
     expect(useArchitect.getState().revisionsOpen).toBe(false);
     void oldData;
+  });
+});
+describe('motyw (preferencja localStorage)', () => {
+  afterEach(() => {
+    localStorage.removeItem(THEME_KEY);
+    useArchitect.getState().setTheme('dark');
+  });
+
+  it('readStoredTheme przyjmuje znane wartości, śmieci i brak klucza kierują na ciemny', () => {
+    localStorage.setItem(THEME_KEY, 'sepia');
+    expect(readStoredTheme()).toBe('sepia');
+    localStorage.setItem(THEME_KEY, 'light'); // stara wartość wciąż ważna
+    expect(readStoredTheme()).toBe('light');
+    localStorage.setItem(THEME_KEY, 'fioletowy');
+    expect(readStoredTheme()).toBe('dark');
+    localStorage.removeItem(THEME_KEY);
+    expect(readStoredTheme()).toBe('dark');
+  });
+
+  it('setTheme zapisuje motyw w stanie i w localStorage', () => {
+    useArchitect.getState().setTheme('blueprint');
+    expect(useArchitect.getState().theme).toBe('blueprint');
+    expect(localStorage.getItem(THEME_KEY)).toBe('blueprint');
   });
 });

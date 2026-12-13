@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-14 — TASK-007: Architect — wybór motywu z górnego paska (4 motywy)
+
+- Dotychczasowy „jasny" rozjaśniał tylko płótno; panele trzymały kolory na
+  sztywno. Wszystkie osiem modułów CSS przeszło na tokeny `--a-*` (surface,
+  panel, raised, sunken, border, 5 poziomów tekstu, link, akcent, kolory
+  sygnalne, tło/płótno/siatka) definiowane na korzeniu apki per `data-theme`.
+  Cztery motywy: Ciemny (bez zmian), Jasny, Sepia, Blueszkic; wybór ikoną
+  przekreślonego prostokąta w topBarze (menu z próbkami) albo w Ustawieniach;
+  preferencja w localStorage (stare wartości ważne). Eksport zostaje białym.
+- Pliki: `frontend/src/apps/architect/theme.ts` (nowy), `architectStore.ts`,
+  `ArchitectApp.tsx`, `SettingsDialog.tsx`, `*.module.css` (+ testy store/apka).
+
 ## 2026-12-14 — TASK-006: Architect — tekst elementu nad / w środku / pod nim
 
 - Opcja „Położenie tekstu" w grupie Tekst inspektora: Nad elementem / Na środku /

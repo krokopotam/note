@@ -4,12 +4,8 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: #10161f;
+  background: var(--a-canvas, #10161f);
   touch-action: none;
-}
-
-.canvas[data-theme='light'] {
-  background: #f2f4f8;
 }
 
 .svg {
@@ -25,11 +21,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: radial-gradient(circle, rgba(140, 160, 190, 0.35) 1px, transparent 1px);
-}
-
-.canvas[data-theme='light'] .grid {
-  background-image: radial-gradient(circle, rgba(60, 80, 110, 0.25) 1px, transparent 1px);
+  background-image: radial-gradient(circle, var(--a-grid, rgba(140, 160, 190, 0.35)) 1px, transparent 1px);
 }
 
 .empty {
@@ -37,7 +29,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #8fa0ba;
+  color: var(--a-text-4);
 }
 
 .textEditor {
@@ -50,7 +42,7 @@
   width: 100%;
   height: 100%;
   resize: none;
-  border: 1.5px solid #2f6fed;
+  border: 1.5px solid var(--a-accent);
   border-radius: 6px;
   background: #ffffff;
   color: #17202e;
@@ -67,7 +59,7 @@
   display: flex;
   gap: 4px;
   background: rgba(16, 22, 32, 0.85);
-  border: 1px solid #2c3a52;
+  border: 1px solid var(--a-border);
   border-radius: 8px;
   padding: 3px;
 }
@@ -78,13 +70,13 @@
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: #c9d6ea;
+  color: var(--a-text-2);
   font-size: 14px;
   cursor: pointer;
 }
 
 .zoomBar button:hover {
-  background: #22304a;
+  background: var(--a-raised-hover);
 }
 
 .zoomValue {

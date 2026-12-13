@@ -1,6 +1,6 @@
 .panel {
-  border-top: 1px solid #232f44;
-  background: #131a26;
+  border-top: 1px solid var(--a-border-soft);
+  background: var(--a-surface);
   max-height: 220px;
   display: flex;
   flex-direction: column;
@@ -16,14 +16,14 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.4px;
-  color: #9fb0cc;
+  color: var(--a-text-3);
 }
 
 .head button {
-  background: #1b2536;
-  border: 1px solid #2c3a52;
+  background: var(--a-raised);
+  border: 1px solid var(--a-border);
   border-radius: 6px;
-  color: #9fc1ff;
+  color: var(--a-link);
   width: 22px;
   height: 22px;
   cursor: pointer;
@@ -45,7 +45,7 @@
 }
 
 .row:hover {
-  background: #182130;
+  background: var(--a-raised);
 }
 
 .eye,
@@ -63,7 +63,7 @@
   min-width: 0;
   background: none;
   border: none;
-  color: #d5deed;
+  color: var(--a-text-2);
   font-size: 12.5px;
   text-align: left;
   cursor: default;
@@ -74,17 +74,17 @@
 }
 
 .count {
-  color: #66788f;
+  color: var(--a-text-4);
   font-size: 11px;
 }
 
 .rename {
   flex: 1;
   min-width: 0;
-  background: #0d131d;
-  border: 1px solid #2c3a52;
+  background: var(--a-sunken);
+  border: 1px solid var(--a-border);
   border-radius: 4px;
-  color: #e8eefb;
+  color: var(--a-text);
   font-size: 12.5px;
   padding: 2px 4px;
 }
@@ -97,7 +97,7 @@
 .controls button {
   background: none;
   border: none;
-  color: #8fa0ba;
+  color: var(--a-text-4);
   cursor: pointer;
   font-size: 12px;
   padding: 2px 4px;
@@ -105,8 +105,8 @@
 }
 
 .controls button:hover:not(:disabled) {
-  background: #22304a;
-  color: #dce6f5;
+  background: var(--a-raised-hover);
+  color: var(--a-text-2);
 }
 
 .controls button:disabled {

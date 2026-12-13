@@ -3,7 +3,7 @@
   right: 12px;
   bottom: 52px;
   background: rgba(16, 22, 32, 0.85);
-  border: 1px solid #2c3a52;
+  border: 1px solid var(--a-border);
   border-radius: 8px;
   padding: 4px;
   line-height: 0;

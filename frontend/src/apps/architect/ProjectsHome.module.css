@@ -4,8 +4,8 @@
   min-height: 0;
   overflow-y: auto;
   padding: 20px 24px;
-  background: #10161f;
-  color: #e8eefb;
+  background: var(--a-bg);
+  color: var(--a-text);
 }
 
 .header {
@@ -23,7 +23,7 @@
 
 .subtitle {
   margin: 2px 0 0;
-  color: #8fa0ba;
+  color: var(--a-text-4);
   font-size: 13px;
 }
 
@@ -36,19 +36,19 @@
 .search {
   flex: 1;
   max-width: 360px;
-  background: #131a26;
-  border: 1px solid #2c3a52;
+  background: var(--a-surface);
+  border: 1px solid var(--a-border);
   border-radius: 8px;
-  color: #e8eefb;
+  color: var(--a-text);
   padding: 8px 10px;
   font-size: 13px;
 }
 
 .toolbar select {
-  background: #131a26;
-  border: 1px solid #2c3a52;
+  background: var(--a-surface);
+  border: 1px solid var(--a-border);
   border-radius: 8px;
-  color: #c9d6ea;
+  color: var(--a-text-2);
   padding: 8px 10px;
   font-size: 13px;
 }
@@ -60,8 +60,8 @@
 }
 
 .card {
-  background: #151d2b;
-  border: 1px solid #232f44;
+  background: var(--a-panel);
+  border: 1px solid var(--a-border-soft);
   border-radius: 12px;
   padding: 14px;
   cursor: pointer;
@@ -72,7 +72,7 @@
 }
 
 .card:hover {
-  border-color: #3b4d6d;
+  border-color: var(--a-border);
 }
 
 .cardHead {
@@ -85,7 +85,7 @@
 .cardTitle {
   background: none;
   border: none;
-  color: #e8eefb;
+  color: var(--a-text);
   font-size: 15px;
   font-weight: 600;
   text-align: left;
@@ -99,7 +99,7 @@
 .star {
   background: none;
   border: none;
-  color: #f2b544;
+  color: var(--a-warn);
   font-size: 16px;
   cursor: pointer;
   padding: 0 2px;
@@ -107,7 +107,7 @@
 
 .cardDesc {
   margin: 0;
-  color: #9fb0cc;
+  color: var(--a-text-3);
   font-size: 12.5px;
   line-height: 1.4;
   max-height: 3.6em;
@@ -118,14 +118,14 @@
   display: flex;
   gap: 6px;
   align-items: center;
-  color: #7787a0;
+  color: var(--a-text-4);
   font-size: 12px;
   flex-wrap: wrap;
 }
 
 .role {
-  background: #1b2c4a;
-  color: #9fc1ff;
+  background: var(--a-tint);
+  color: var(--a-link);
   border-radius: 4px;
   padding: 1px 6px;
   font-size: 11px;
@@ -140,14 +140,14 @@
 }
 
 .cardDate {
-  color: #5d6e88;
+  color: var(--a-text-5);
   font-size: 11.5px;
 }
 
 .empty {
   text-align: center;
   padding: 48px 0;
-  color: #8fa0ba;
+  color: var(--a-text-4);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -155,7 +155,7 @@
 }
 
 .primary {
-  background: #2f6fed;
+  background: var(--a-accent);
   border: none;
   border-radius: 8px;
   color: #ffffff;
@@ -175,7 +175,7 @@
 }
 
 .error {
-  color: #e08a8a;
+  color: var(--a-danger);
   font-size: 13px;
 }
 
@@ -190,8 +190,8 @@
 }
 
 .dialog {
-  background: #151d2b;
-  border: 1px solid #2c3a52;
+  background: var(--a-panel);
+  border: 1px solid var(--a-border);
   border-radius: 14px;
   padding: 20px;
   width: min(480px, calc(100vw - 40px));
@@ -212,16 +212,16 @@
   flex-direction: column;
   gap: 4px;
   font-size: 12.5px;
-  color: #9fb0cc;
+  color: var(--a-text-3);
 }
 
 .dialog input,
 .dialog textarea,
 .dialog select {
-  background: #0d131d;
-  border: 1px solid #2c3a52;
+  background: var(--a-sunken);
+  border: 1px solid var(--a-border);
   border-radius: 8px;
-  color: #e8eefb;
+  color: var(--a-text);
   padding: 8px 10px;
   font-size: 13px;
   font-family: inherit;
@@ -229,7 +229,7 @@
 
 .templateDesc {
   margin: 0;
-  color: #7787a0;
+  color: var(--a-text-4);
   font-size: 12px;
 }
 
@@ -241,10 +241,10 @@
 }
 
 .actions button {
-  background: #1b2536;
-  border: 1px solid #2c3a52;
+  background: var(--a-raised);
+  border: 1px solid var(--a-border);
   border-radius: 8px;
-  color: #c9d6ea;
+  color: var(--a-text-2);
   padding: 8px 14px;
   font-size: 13px;
   cursor: pointer;

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ARCHITECT_GRID_SIZES } from '@note/shared/manifest';
 import { formatStamp } from '../../shared/format';
 import { useArchitect } from './architectStore';
+import { ARCHITECT_THEMES, type ArchitectTheme } from './theme';
 import { TEMPLATES } from './templates';
 import styles from './Dialogs.module.css';
 
@@ -156,9 +157,12 @@ export function SettingsDialog() {
           </label>
           <label className={styles.check}>
             Motyw
-            <select value={theme} onChange={(event) => setTheme(event.target.value as 'dark' | 'light')}>
-              <option value="dark">Ciemny</option>
-              <option value="light">Jasny</option>
+            <select value={theme} onChange={(event) => setTheme(event.target.value as ArchitectTheme)}>
+              {ARCHITECT_THEMES.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
             </select>
           </label>
           <label className={styles.check}>

@@ -9,8 +9,8 @@
 }
 
 .dialog {
-  background: #151d2b;
-  border: 1px solid #2c3a52;
+  background: var(--a-panel);
+  border: 1px solid var(--a-border);
   border-radius: 14px;
   padding: 20px;
   width: min(560px, calc(100vw - 40px));
@@ -19,7 +19,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  color: #e8eefb;
+  color: var(--a-text);
 }
 
 .dialog h2 {
@@ -32,7 +32,7 @@
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.4px;
-  color: #8fa0ba;
+  color: var(--a-text-4);
 }
 
 .row {
@@ -45,10 +45,10 @@
 .row select {
   flex: 1;
   min-width: 0;
-  background: #0d131d;
-  border: 1px solid #2c3a52;
+  background: var(--a-sunken);
+  border: 1px solid var(--a-border);
   border-radius: 8px;
-  color: #e8eefb;
+  color: var(--a-text);
   padding: 8px 10px;
   font-size: 13px;
 }
@@ -66,8 +66,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #10161f;
-  border: 1px solid #232f44;
+  background: var(--a-sunken);
+  border: 1px solid var(--a-border-soft);
   border-radius: 8px;
   padding: 8px 10px;
   font-size: 13px;
@@ -82,23 +82,23 @@
 }
 
 .list li select {
-  background: #0d131d;
-  border: 1px solid #2c3a52;
+  background: var(--a-sunken);
+  border: 1px solid var(--a-border);
   border-radius: 6px;
-  color: #c9d6ea;
+  color: var(--a-text-2);
   padding: 4px 6px;
   font-size: 12px;
 }
 
 .owner {
-  color: #f2b544;
+  color: var(--a-warn);
   font-size: 11px;
 }
 
 .danger {
   background: none;
   border: none;
-  color: #d99;
+  color: var(--a-danger);
   cursor: pointer;
   font-size: 12px;
   padding: 4px 6px;
@@ -110,7 +110,7 @@
 }
 
 .primary {
-  background: #2f6fed;
+  background: var(--a-accent);
   border: none;
   border-radius: 8px;
   color: #ffffff;
@@ -126,10 +126,10 @@
 }
 
 .ghost {
-  background: #1b2536;
-  border: 1px solid #2c3a52;
+  background: var(--a-raised);
+  border: 1px solid var(--a-border);
   border-radius: 8px;
-  color: #c9d6ea;
+  color: var(--a-text-2);
   font-size: 13px;
   padding: 8px 14px;
   cursor: pointer;
@@ -143,13 +143,13 @@
 }
 
 .error {
-  color: #e08a8a;
+  color: var(--a-danger);
   font-size: 13px;
   margin: 0;
 }
 
 .hint {
-  color: #7787a0;
+  color: var(--a-text-4);
   font-size: 12px;
   margin: 0;
   line-height: 1.5;
@@ -163,23 +163,23 @@
 
 .table th {
   text-align: left;
-  color: #8fa0ba;
+  color: var(--a-text-4);
   font-weight: 600;
   padding: 4px 6px;
-  border-bottom: 1px solid #232f44;
+  border-bottom: 1px solid var(--a-border-soft);
 }
 
 .table td {
   padding: 6px;
-  border-bottom: 1px solid #1c2637;
-  color: #c9d6ea;
+  border-bottom: 1px solid var(--a-border-soft);
+  color: var(--a-text-2);
 }
 
 .table button {
-  background: #1b2536;
-  border: 1px solid #2c3a52;
+  background: var(--a-raised);
+  border: 1px solid var(--a-border);
   border-radius: 6px;
-  color: #9fc1ff;
+  color: var(--a-link);
   font-size: 12px;
   padding: 4px 10px;
   cursor: pointer;
@@ -189,15 +189,15 @@
   flex-direction: column;
   gap: 4px;
   font-size: 12.5px;
-  color: #9fb0cc;
+  color: var(--a-text-3);
 }
 
 .fieldLabel input,
 .fieldLabel textarea {
-  background: #0d131d;
-  border: 1px solid #2c3a52;
+  background: var(--a-sunken);
+  border: 1px solid var(--a-border);
   border-radius: 8px;
-  color: #e8eefb;
+  color: var(--a-text);
   padding: 8px 10px;
   font-size: 13px;
   font-family: inherit;
@@ -208,15 +208,15 @@
   align-items: center;
   gap: 6px;
   font-size: 12.5px;
-  color: #c2cfe2;
+  color: var(--a-text-2);
   cursor: pointer;
 }
 
 .check select {
-  background: #0d131d;
-  border: 1px solid #2c3a52;
+  background: var(--a-sunken);
+  border: 1px solid var(--a-border);
   border-radius: 6px;
-  color: #c9d6ea;
+  color: var(--a-text-2);
   padding: 4px 6px;
   font-size: 12px;
 }
@@ -224,7 +224,7 @@
 .diagramName {
   background: none;
   border: none;
-  color: #c9d6ea;
+  color: var(--a-text-2);
   cursor: pointer;
   text-align: left;
   flex: 1;
@@ -237,5 +237,5 @@
 }
 
 .diagramNameActive {
-  color: #9fc1ff;
+  color: var(--a-link);
 }
