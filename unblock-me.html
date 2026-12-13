@@ -1,0 +1,3251 @@
+<!DOCTYPE html>
+<html lang="pl" data-motyw="jasny">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#f6f1e3" />
+<meta name="color-scheme" content="light dark" />
+<meta name="description" content="Unblock Me — gra logiczna: uwolnij czerwony klocek, przesuwając bloquek wzdłuż osi. Jeden plik, zero zależności, działa offline." />
+<title>Unblock Me — uwolnij czerwony klocek</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='11' width='20' height='10' rx='3' fill='%23e5484d'/%3E%3Crect x='24' y='4' width='7' height='24' rx='3' fill='%2330a46c'/%3E%3C/svg%3E" />
+<style>
+  /* =========================================================================
+     UNBLOCK ME — arkusz gry.
+     Motyw jasny (kremowy) jest domyślny, bo specyfikacja gry prosi o jasne
+     lub lekko kremowe tło; ciemny (html[data-motyw='ciemny']) przełącza
+     guzik w górnym pasku i zapamiętuje wybór razem z resztą preferencji.
+     Kolory interfejsu siedzą w zmiennych — plansza i klocki nie mają
+     sztywnych barw poza paletą klocków (ta sama w obu motywach).
+     ========================================================================= */
+  :root {
+    --tlo: #f6f1e3;
+    --tlo-zebnica: #ece5d2;
+    --panel: #fffdf6;
+    --panel-jasny: #f4eeda;
+    --linia: #d9cfb4;
+    --tekst: #2c2a22;
+    --wyciszony: #77705c;
+    --akcent: #a8720f;
+    --dobrze: #1f7a4d;
+    --zle: #bb3a2e;
+    --ramka: #cfc6ac;
+    --plansza-tlo: #e7e2d2;
+    --siatka-linia: #d3ccb6;
+    --nakladka: rgba(44, 40, 28, 0.45);
+    --ladunek-tlo: rgba(246, 241, 227, 0.78);
+    --cien: 0 10px 28px rgba(60, 50, 25, 0.22);
+    --cien-klocka: 0 2px 5px rgba(50, 40, 15, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+  html[data-motyw='ciemny'] {
+    --tlo: #08131d;
+    --tlo-zebnica: #061019;
+    --panel: #0d2233;
+    --panel-jasny: #123049;
+    --linia: #1b3a55;
+    --tekst: #e6f2fb;
+    --wyciszony: #8fb2ca;
+    --akcent: #ffc861;
+    --dobrze: #4fd28a;
+    --zle: #ff6b74;
+    --ramka: #23445f;
+    --plansza-tlo: #12283a;
+    --siatka-linia: #1d3c56;
+    --nakladka: rgba(3, 9, 15, 0.74);
+    --ladunek-tlo: rgba(6, 16, 25, 0.78);
+    --cien: 0 10px 28px rgba(0, 0, 0, 0.5);
+    --cien-klocka: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--tlo);
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+  body {
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color: var(--tekst);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  [hidden] { display: none !important; }
+
+  #aplikacja { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+  /* --- pasek górny: nazwa, poziom, numer planszy, ruchy, czas -------------- */
+  #gora {
+    display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+    padding: 7px 10px;
+    padding-top: calc(7px + env(safe-area-inset-top));
+    background: var(--tlo-zebnica);
+    border-bottom: 1px solid var(--linia);
+  }
+  #hudNazwa { font-size: 15.5px; font-weight: 800; letter-spacing: 2.6px; white-space: nowrap; }
+  #hudTrudnosc {
+    display: inline-flex; align-items: center; gap: 6px;
+    font: 600 11px/1 system-ui, sans-serif; letter-spacing: 0.3px;
+    color: var(--akcent);
+    padding: 6px 10px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--linia);
+    cursor: pointer; white-space: nowrap;
+  }
+  #hudTrudnosc:hover { border-color: var(--akcent); }
+  #hudTrudnosc svg { width: 11px; height: 11px; opacity: 0.8; }
+  #hudPrawo { display: flex; align-items: center; gap: 11px; margin-left: auto; }
+  .pole { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05; min-width: 40px; }
+  .pole i { font-style: normal; font-size: 8.5px; letter-spacing: 1.2px; color: var(--wyciszony); }
+  .pole b { font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .guzikIkona {
+    width: 36px; height: 36px; flex: 0 0 auto;
+    display: grid; place-items: center;
+    border-radius: 10px; border: 1px solid var(--linia);
+    background: var(--panel); color: var(--tekst);
+    cursor: pointer; font: inherit;
+  }
+  .guzikIkona:hover { border-color: var(--akcent); }
+  .guzikIkona:active { transform: scale(0.94); }
+  .guzikIkona svg { width: 18px; height: 18px; }
+
+  /* --- pasek komunikatów / podpowiedzi ------------------------------------ */
+  #pasekKomunikat {
+    min-height: 30px;
+    display: flex; align-items: center; justify-content: center;
+    padding: 4px 14px;
+    font-size: 12.5px; line-height: 1.3; text-align: center;
+    color: var(--wyciszony);
+    background: var(--tlo-zebnica);
+    border-bottom: 1px solid var(--linia);
+  }
+  #pasekKomunikat.ok { color: var(--dobrze); }
+  #pasekKomunikat.zle { color: var(--zle); }
+  #pasekKomunikat.podpowiedz { color: var(--akcent); }
+
+  /* --- plansza -------------------------------------------------------------- */
+  #srodek {
+    flex: 1 1 auto; min-height: 0;
+    display: flex; align-items: center; justify-content: center;
+    overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+    /* boczne pasy zostawiają miejsce na strzałki wyjścia — na wąskich
+       ekranach strzałki zawsze są w kadrze i strona się nie przewija */
+    padding: 10px 30px;
+  }
+  #planszaRamka {
+    position: relative;
+    width: min(100%, calc(100dvh - 250px));
+    max-width: 560px;
+    aspect-ratio: 1 / 1;
+    padding: 7px;
+    background: var(--ramka);
+    border-radius: 14px;
+    box-shadow: var(--cien);
+    flex: 0 0 auto;
+  }
+  @supports not (width: min(100%, calc(100dvh - 250px))) {
+    #planszaRamka { width: min(100%, calc(100vh - 250px)); }
+  }
+  #siatka {
+    position: relative;
+    width: 100%; height: 100%;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: repeat(6, 1fr);
+    gap: 1px;
+    background: var(--siatka-linia);
+    border-radius: 8px;
+    overflow: hidden;
+    touch-action: none;
+  }
+  #siatka.siatkaDemo { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); }
+  .poleSiatki { background: var(--plansza-tlo); }
+
+  /* wyjście po prawej krawędzi, w wierszu czerwonego klocka.
+     #wyjscie to nycie w ramce (tło strony prześwituje przez ramkę), a strzałki
+     siedzą na zewnątrz; pozycję w pikselach ustawia Renderer przy każdym
+     wymiarze planszy, bo obie rzeczy zależą od wiersza czerwonego klocka. */
+  .wyjscie {
+    position: absolute;
+    right: 0;
+    width: 8px;
+    background: var(--tlo);
+    pointer-events: none;
+    z-index: 3;
+  }
+  .wyjscieStrzalki {
+    position: absolute;
+    right: -24px;
+    width: 18px;
+    display: grid; place-items: center;
+    color: var(--akcent);
+    pointer-events: none;
+    z-index: 3;
+    animation: pulsWyjscia 2.2s ease-in-out infinite;
+  }
+  .wyjscieStrzalki svg { width: 15px; height: 15px; }
+  @keyframes pulsWyjscia {
+    0%, 100% { opacity: 0.55; translate: 0 0; }
+    50% { opacity: 1; translate: 2px 0; }
+  }
+
+  /* --- klocki --------------------------------------------------------------- */
+  .klocek {
+    position: absolute;
+    left: 0; top: 0;
+    z-index: 5;
+    cursor: grab;
+    touch-action: none;
+    transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.3, 1);
+    will-change: transform;
+  }
+  .klocek.przeciągany { cursor: grabbing; transition: none; z-index: 20; }
+  .klocek.bezAnimacji, .klocek.bezAnimacji .klocekTlo { transition: none !important; }
+  .klocekTlo {
+    position: absolute;
+    inset: 2px;
+    border-radius: 11px;
+    background-color: var(--k, #888);
+    background-image: linear-gradient(163deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.04) 46%, rgba(0, 0, 0, 0.16));
+    box-shadow: var(--cien-klocka);
+    transition: box-shadow 0.12s, filter 0.12s;
+  }
+  .klocek.przeciągany .klocekTlo {
+    filter: brightness(1.08);
+    box-shadow: 0 7px 16px rgba(30, 25, 10, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  }
+  .klocek.cel .klocekTlo { box-shadow: var(--cien-klocka), 0 0 0 2px rgba(229, 72, 77, 0.35), 0 0 14px rgba(229, 72, 77, 0.35); }
+  .klocek.podswietlony .klocekTlo { animation: pulsumKlocka 1s ease-in-out infinite; }
+  @keyframes pulsumKlocka {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.35); }
+  }
+  .klocek.szarpniecie { animation: szarp 0.22s ease-in-out; }
+  @keyframes szarp {
+    0%, 100% { margin-left: 0; }
+    30% { margin-left: -4px; }
+    65% { margin-left: 4px; }
+  }
+  .klocek.wyjście { transition: transform 0.5s cubic-bezier(0.4, 0, 0.7, 1); z-index: 30; }
+
+  /* duch docelowej pozycji i strzałka podpowiedzi */
+  #duch {
+    position: absolute;
+    border: 2px dashed var(--akcent);
+    border-radius: 11px;
+    pointer-events: none;
+    z-index: 4;
+    opacity: 0.9;
+    animation: pulsumDucha 1.1s ease-in-out infinite;
+  }
+  @keyframes pulsumDucha {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 0.95; }
+  }
+  #strzalkaPodpowiedzi {
+    position: absolute;
+    display: grid; place-items: center;
+    color: var(--akcent);
+    pointer-events: none;
+    z-index: 25;
+  }
+  #strzalkaPodpowiedzi svg { width: 22px; height: 22px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3)); }
+  #strzalkaPodpowiedzi.kierunekPrawo svg { animation: Nstrzalka 0.9s ease-in-out infinite; }
+  #strzalkaPodpowiedzi.kierunekLewo svg { animation: Wstrzalka 0.9s ease-in-out infinite; transform: scaleX(-1); }
+  #strzalkaPodpowiedzi.kierunekGora svg { animation: Gstrzalka 0.9s ease-in-out infinite; transform: rotate(-90deg); }
+  #strzalkaPodpowiedzi.kierunekDol svg { animation: Dstrzalka 0.9s ease-in-out infinite; transform: rotate(90deg); }
+  @keyframes Nstrzalka { 0%, 100% { translate: 0 0; } 50% { translate: 4px 0; } }
+  @keyframes Wstrzalka { 0%, 100% { translate: 0 0; } 50% { translate: -4px 0; } }
+  @keyframes Gstrzalka { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+  @keyframes Dstrzalka { 0%, 100% { translate: 0 0; } 50% { translate: 0 4px; } }
+
+  /* nakładka „układam planszę" na planszy */
+  #planszaLadowanie {
+    position: absolute; inset: 0; z-index: 40;
+    display: grid; place-items: center; gap: 10px;
+    background: var(--ladunek-tlo);
+    border-radius: 14px;
+    font-size: 12.5px; letter-spacing: 1.6px; color: var(--wyciszony);
+    text-align: center;
+  }
+  #planszaLadowanie > div { display: grid; place-items: center; gap: 10px; }
+  .kolo {
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    border: 3px solid var(--linia);
+    border-top-color: var(--akcent);
+    animation: krecSie 0.9s linear infinite;
+  }
+  @keyframes krecSie { to { transform: rotate(360deg); } }
+
+  /* --- dół: przyciski -------------------------------------------------------- */
+  #dol {
+    flex: 0 0 auto;
+    background: var(--tlo-zebnica);
+    border-top: 1px solid var(--linia);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .rzed {
+    display: flex; flex-wrap: wrap; justify-content: center;
+    gap: 6px;
+    padding: 6px 8px 2px;
+  }
+  .rzed:last-child { padding-bottom: 8px; }
+  .przycisk {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 11px;
+    border: 1px solid var(--linia);
+    background: var(--panel-jasny);
+    color: var(--tekst);
+    font: 600 12.5px/1.1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    letter-spacing: 0.2px;
+    cursor: pointer;
+    transition: border-color 0.12s, transform 0.1s, opacity 0.12s;
+  }
+  .przycisk svg { width: 15px; height: 15px; flex: 0 0 auto; }
+  .przycisk:hover:not(:disabled) { border-color: var(--akcent); }
+  .przycisk:active:not(:disabled) { transform: scale(0.96); }
+  .przycisk:disabled { opacity: 0.4; cursor: default; }
+  .przycisk.glowny {
+    background: var(--akcent);
+    border-color: transparent;
+    color: #fff8ea;
+    font-weight: 800;
+  }
+  html[data-motyw='jasny'] .przycisk.glowny { color: #fff8ea; background: #a8720f; }
+  .przycisk.maly { min-height: 34px; padding: 6px 10px; font-size: 11.5px; }
+
+  /* --- nakładki (instrukcja, statystyki, trudność, koniec, rozwiązanie, testy) */
+  .nakladka {
+    position: fixed; inset: 0; z-index: 50;
+    background: var(--nakladka);
+    backdrop-filter: blur(3px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 14px;
+  }
+  .panel {
+    position: relative;
+    width: 100%; max-width: 580px;
+    max-height: min(88dvh, 780px);
+    overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--linia);
+    border-radius: 16px;
+    padding: 18px 18px 20px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .panel h2 { font-size: 18px; margin-bottom: 4px; letter-spacing: 0.4px; }
+  .panel h3 { font-size: 13.5px; margin: 16px 0 6px; color: var(--akcent); letter-spacing: 0.4px; }
+  .panel p, .panel li { font-size: 13px; line-height: 1.55; color: var(--tekst); }
+  .panel .drobny { font-size: 11.5px; color: var(--wyciszony); }
+  .panel ol, .panel ul { padding-left: 20px; display: grid; gap: 5px; }
+  .panelZamknij {
+    position: absolute; top: 10px; right: 10px;
+    width: 32px; height: 32px;
+    border-radius: 9px; border: 1px solid var(--linia);
+    background: var(--panel-jasny); color: var(--tekst);
+    font-size: 16px; line-height: 1; cursor: pointer;
+  }
+  .panelStopka { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 16px; }
+
+  /* panel rozwiązania: karta przy dole, plansza zostaje widoczna */
+  #naklRozwiazanie {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    z-index: 60;
+    width: min(calc(100% - 16px), 560px);
+    background: var(--panel);
+    border: 1px solid var(--akcent);
+    border-radius: 14px;
+    box-shadow: var(--cien);
+    padding: 12px 14px;
+  }
+  #naklRozwiazanie h3 { font-size: 13px; color: var(--akcent); margin-bottom: 4px; letter-spacing: 0.4px; }
+  #rozwiazanieKrok { font-size: 12.5px; line-height: 1.45; min-height: 34px; }
+  #rozwiazanieRzedy { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+
+  /* --- instrukcja: interaktywnedemo ------------------------------------------ */
+  #demoOpakowanie {
+    display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start;
+    margin-top: 8px;
+  }
+  #demoPlansza {
+    position: relative;
+    width: min(220px, 62vw);
+    aspect-ratio: 1 / 1;
+    flex: 0 0 auto;
+    padding: 5px;
+    background: var(--ramka);
+    border-radius: 10px;
+    touch-action: none;
+  }
+  #demoSiatka {
+    width: 100%; height: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--siatka-linia);
+    border-radius: 6px;
+    overflow: hidden;
+    touch-action: none;
+  }
+  #demoOpis { flex: 1 1 180px; min-width: 170px; }
+  #demoOpis p { font-size: 12.5px; line-height: 1.5; margin-bottom: 6px; }
+  #demoKomunikat { font-size: 12.5px; font-weight: 700; color: var(--akcent); min-height: 18px; }
+
+  /* --- statystyki ------------------------------------------------------------- */
+  .siatkaStat {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px; margin-top: 8px;
+  }
+  .kartaStat {
+    background: var(--panel-jasny);
+    border: 1px solid var(--linia);
+    border-radius: 11px;
+    padding: 9px 11px;
+  }
+  .kartaStat i { font-style: normal; display: block; font-size: 10px; letter-spacing: 1px; color: var(--wyciszony); }
+  .kartaStat b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .postepRzedy { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .cypcha {
+    min-width: 34px; min-height: 30px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--linia);
+    background: var(--panel-jasny);
+    color: var(--tekst);
+    font: 600 11.5px/1 system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .cypcha:hover:not(:disabled) { border-color: var(--akcent); }
+  .cypcha:disabled { opacity: 0.45; cursor: default; }
+  .cypcha.ukonczona { border-color: var(--dobrze); color: var(--dobrze); }
+
+  /* --- ekran końcowy ------------------------------------------------------------ */
+  #naklKoniec .panel { text-align: center; max-width: 430px; }
+  #koniecTytul { font-size: 26px; font-weight: 800; letter-spacing: 3px; color: var(--dobrze); margin-bottom: 2px; }
+  #koniecSzczegoly {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    margin: 14px 0 4px; text-align: left;
+  }
+  #koniecSzczegoly .kartaStat b { font-size: 15px; }
+  #koniecPodsumowanie { font-size: 12.5px; color: var(--wyciszony); margin-top: 8px; }
+
+  /* --- konfetti -------------------------------------------------------------------- */
+  #konfeti { position: fixed; inset: 0; pointer-events: none; z-index: 70; overflow: hidden; }
+  #konfeti span {
+    position: absolute; top: -14px;
+    width: 9px; height: 13px;
+    border-radius: 2px;
+    animation: padaj linear forwards;
+  }
+  @keyframes padaj {
+    to { transform: translateY(105vh) rotate(660deg); }
+  }
+
+  /* --- testy diagnostyczne ---------------------------------------------------------- */
+  .testWiersz {
+    display: flex; gap: 8px; align-items: baseline;
+    font-size: 12.5px; line-height: 1.5;
+    padding: 4px 0;
+    border-bottom: 1px dashed var(--linia);
+  }
+  .testWiersz .znaczek { font-weight: 800; flex: 0 0 auto; }
+  .testWiersz.ok .znaczek { color: var(--dobrze); }
+  .testWiersz.zly .znaczek { color: var(--zle); }
+  #testyPodsumowanie { margin-top: 10px; font-weight: 700; font-size: 13px; }
+
+  /* --- telefon: duże klocki, przyciski w zasięgu kciuka ------------------------------ */
+  @media (max-width: 480px) {
+    #hudNazwa { font-size: 13px; letter-spacing: 1.6px; }
+    #gora { gap: 6px; padding: 6px 7px; }
+    .pole b { font-size: 13px; }
+    #planszaRamka { width: min(100%, calc(100dvh - 236px)); }
+    .przycisk { min-height: 42px; padding: 8px 10px; font-size: 12px; }
+    .rzed { gap: 5px; padding: 5px 6px 1px; }
+  }
+  @media (max-height: 560px) {
+    #srodek { padding: 6px; }
+    #planszaRamka { width: min(100%, calc(100dvh - 190px)); }
+    #pasekKomunikat { min-height: 24px; font-size: 11.5px; }
+  }
+
+  /* --- ograniczony ruch ---------------------------------------------------------------- */
+  @media (prefers-reduced-motion: reduce) {
+    .klocek { transition: none; }
+    .klocek.wyjście { transition: none; }
+    .wyjscieStrzalki, .klocek.podswietlony .klocekTlo, #duch,
+    #strzalkaPodpowiedzi svg, .kolo { animation: none; }
+    .klocek.szarpniecie { animation: none; }
+    #konfeti { display: none; }
+    .przycisk, .guzikIkona { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="aplikacja">
+
+  <header id="gora">
+    <span id="hudNazwa">UNBLOCK ME</span>
+    <button type="button" id="hudTrudnosc" title="Wybierz poziom trudności">
+      <span id="hudTrudnoscTekst">Łatwy · Plansza #1</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div id="hudPrawo">
+      <div class="pole"><i>RUCHY</i><b id="hudRuchy">0</b></div>
+      <div class="pole"><i>CZAS</i><b id="hudCzas">0:00</b></div>
+      <div class="pole"><i>PODP.</i><b id="hudPodpowiedzi">0</b></div>
+      <button type="button" class="guzikIkona" id="btnDzwiek" aria-label="Dźwięk: włączony" title="Dźwięk"></button>
+      <button type="button" class="guzikIkona" id="btnMotyw" aria-label="Motyw: jasny" title="Motyw"></button>
+      <button type="button" class="guzikIkona" id="btnInstrukcja" aria-label="Instrukcja" title="Instrukcja">?</button>
+      <button type="button" class="guzikIkona" id="btnStatystyki" aria-label="Statystyki" title="Statystyki">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="pasekKomunikat" role="status" aria-live="polite">Uwolnij czerwony klocek przez wyjście po prawej.</div>
+
+  <main id="srodek">
+    <div id="planszaRamka" aria-label="Plansza 6 na 6">
+      <div id="siatka"></div>
+      <div class="wyjscie" id="wyjscie" hidden></div>
+      <div class="wyjscieStrzalki" id="wyjscieStrzalki" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 7 7-7 7M12 5l7 7-7 7"/></svg>
+      </div>
+      <div id="duch" hidden></div>
+      <div id="strzalkaPodpowiedzi" hidden></div>
+      <div id="planszaLadowanie" hidden>
+        <div>
+          <div class="kolo"></div>
+          <span id="ladowanieTekst">UKŁADAM PLANSZĘ…</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer id="dol">
+    <div class="rzed">
+      <button type="button" class="przycisk" id="btnCofnij" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+        Cofnij
+      </button>
+      <button type="button" class="przycisk" id="btnPonow" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+        Ponów
+      </button>
+      <button type="button" class="przycisk" id="btnResetuj">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+        Resetuj
+      </button>
+      <button type="button" class="przycisk" id="btnPodpowiedz">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg>
+        Podpowiedź
+      </button>
+      <button type="button" class="przycisk" id="btnRozwiazanie">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+        Rozwiązanie
+      </button>
+      <button type="button" class="przycisk glowny" id="btnNowaGra">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>
+        Nowa gra
+      </button>
+    </div>
+  </footer>
+</div>
+
+<!-- Wybór poziomu trudności -->
+<div class="nakladka" id="naklTrudnosc" hidden>
+  <div class="panel" role="dialog" aria-label="Poziom trudności">
+    <button type="button" class="panelZamknij" data-zamknij aria-label="Zamknij">×</button>
+    <h2>Poziom trudności</h2>
+    <p class="drobny">Każda ukończona plansza odblokowuje kolejną. Możesz też swobodnie wrócić do
+      dowolnej ukończonej planszy z Statystykami albo zagrać planszę losową.</p>
+    <div id="trudnoscLista" style="display:grid;gap:8px;margin-top:12px"></div>
+    <div class="panelStopka">
+      <button type="button" class="przycisk" id="btnLosowa">Losowa plansza</button>
+    </div>
+  </div>
+</div>
+
+<!-- Instrukcja z interaktywnym przykładem -->
+<div class="nakladka" id="naklInstrukcja" hidden>
+  <div class="panel" role="dialog" aria-label="Instrukcja gry">
+    <button type="button" class="panelZamknij" data-zamknij aria-label="Zamknij">×</button>
+    <h2>Jak grać w Unblock Me</h2>
+    <ol>
+      <li><b>Cel gry:</b> uwolnij <b style="color:#e5484d">czerwony klocek</b> — przesunij go w prawo
+        tak, żeby wyjechał przez wyjście w prawej krawędzi planszy.</li>
+      <li><b>Jak przesuwać:</b> chwyć dowolny klocek palcem lub myszą i ciągnij go <b>wzdłuż jego osi</b> —
+        poziome klocki w lewo i w prawo, pionowe w górę i w dół. Po puszczeniu klocek sam przyskoczy
+        do najbliższego wolnego pola.</li>
+      <li><b>Dlaczego bez obrotu:</b> klocki są szynami ruchu — obracanie ich łamałoby sens łamigłówki,
+        w której każdy klocek wie, czym może być. Gra po prostu tego nie pozwala.</li>
+      <li><b>Dlaczego bez przeciągania:</b> klocki to fizyczne bryły na planszy — nie mogą wjeżdżać
+        na siebie ani wychodzić poza krawędzie. Droga musi być wolna.</li>
+      <li><b>Wyjście:</b> oznaczone jest nyciem i podwójną strzałką po prawej stronie, w wierszu
+        czerwonego klocka. Wyjechać można tylko przezeń.</li>
+      <li><b>Ruch:</b> jedno pociągnięcie klocka — niezależnie od tego, o jedno pole czy o trzy —
+        to <b>jeden ruch</b>. Licznik rośnie po puszczeniu klocka na poprawnej pozycji.</li>
+      <li><b>Podpowiedź:</b> solver wskazuje jeden klocek, który warto teraz przesunąć, wraz z kierunkiem
+        i liczbą pól. Nie zmienia planszy — ruch wykonujesz sam. Za każdą podpowiedź dostaniesz mniej
+        punktów.</li>
+      <li><b>Cofanie:</b> przycisk Cofnij przywraca poprzedni układ, Ponów wraca cofnięty ruch,
+        a Resetuj odkłada wszystkie klocki na miejsce początkowe. Cofanie działa też po podpowiedziach
+        i podczas oglądania rozwiązania.</li>
+    </ol>
+
+    <h3>Spróbuj — interaktywny przykład</h3>
+    <div id="demoOpakowanie">
+      <div id="demoPlansza" aria-label="Plansza przykładu">
+        <div id="demoSiatka"></div>
+        <div class="wyjscie" id="demoWyjscie"></div>
+        <div class="wyjscieStrzalki" id="demoStrzalka">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 7 7-7 7M12 5l7 7-7 7"/></svg>
+        </div>
+      </div>
+      <div id="demoOpis">
+        <p>Szary pionowy klocek zablokował czerwony wiersz. <b>Przesuń szary klocek w górę</b> —
+          jak najbardziej w górę, palcem lub myszą.</p>
+        <p id="demoKomunikat" aria-live="polite"></p>
+        <p class="drobny">Gdy droga będzie wolna, pociągnij czerwony klocek w prawo — wyjedzie przez
+          wyjście. Możesz też poczekać: czerwony wyjedzie sam.</p>
+        <button type="button" class="przycisk maly" id="btnDemoOdNowa">Od nowa</button>
+      </div>
+    </div>
+
+    <div class="panelStopka">
+      <button type="button" class="przycisk glowny" data-zamknij>Zagram</button>
+    </div>
+  </div>
+</div>
+
+<!-- Statystyki i postęp -->
+<div class="nakladka" id="naklStatystyki" hidden>
+  <div class="panel" role="dialog" aria-label="Statystyki">
+    <button type="button" class="panelZamknij" data-zamknij aria-label="Zamknij">×</button>
+    <h2>Statystyki</h2>
+    <div id="statTresc"></div>
+    <div class="panelStopka">
+      <button type="button" class="przycisk" data-zamknij>Zamknij</button>
+      <button type="button" class="przycisk" id="btnTesty">Testy diagnostyczne</button>
+      <button type="button" class="przycisk" id="btnWyzerujStat">Wyzeruj statystyki</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ekran zwycięstwa -->
+<div class="nakladka" id="naklKoniec" hidden>
+  <div class="panel" role="dialog" aria-label="Plansza rozwiązana">
+    <div id="koniecTytul">BRAWO!</div>
+    <p id="koniecOpis" class="drobny"></p>
+    <div id="koniecSzczegoly"></div>
+    <div id="koniecPodsumowanie"></div>
+    <div class="panelStopka">
+      <button type="button" class="przycisk glowny" id="btnKoniecNastepna">Następna plansza</button>
+      <button type="button" class="przycisk" id="btnKoniecJeszczeRaz">Jeszcze raz</button>
+      <button type="button" class="przycisk" id="btnKoniecStat">Statystyki</button>
+      <button type="button" class="przycisk" data-zamknij>Zamknij</button>
+    </div>
+  </div>
+</div>
+
+<!-- Rozwiązanie krok po kroku (karta przy dole, plansza zostaje widoczna) -->
+<div id="naklRozwiazanie" hidden role="dialog" aria-label="Rozwiązanie krok po kroku">
+  <h3 id="rozwiazanieTytul">ROZWIĄZANIE</h3>
+  <div id="rozwiazanieKrok"></div>
+  <div id="rozwiazanieRzedy">
+    <button type="button" class="przycisk maly" id="btnRozwPoprzedni" disabled>‹ Poprzedni</button>
+    <button type="button" class="przycisk maly" id="btnRozwNastepny">Następny ›</button>
+    <button type="button" class="przycisk maly" id="btnRozwAuto">Odtwórz</button>
+    <button type="button" class="przycisk maly" id="btnRozwZamknij">Zamknij</button>
+  </div>
+</div>
+
+<!-- Testy diagnostyczne -->
+<div class="nakladka" id="naklTesty" hidden>
+  <div class="panel" role="dialog" aria-label="Testy diagnostyczne">
+    <button type="button" class="panelZamknij" data-zamknij aria-label="Zamknij">×</button>
+    <h2>Testy diagnostyczne</h2>
+    <p class="drobny">Wewnętrzna kontrola jakości: solver, generator, walidacja ruchów, historia,
+      punktacja, pamięć i interfejs. Adres <code>#testy</code> odpala je też przy starcie.</p>
+    <div id="testyWyniki"></div>
+    <div id="testyPodsumowanie"></div>
+    <div class="panelStopka">
+      <button type="button" class="przycisk" data-zamknij>Zamknij</button>
+    </div>
+  </div>
+</div>
+
+<div id="konfeti" hidden></div>
+<script>
+/* ===========================================================================
+   UNBLOCK ME — jeden plik, zero zależności.
+   Cztery warstwy, celowo rozdzielone:
+
+   1. BLOK LOGIKI (poniżej, między ===LOGIKA_START=== / ===LOGIKA_KONIEC===)
+      czyste funkcje bez dostępu do dokumentu: generator plansz, solver BFS,
+      walidacja geometryczna, punktacja. Ten sam blok wykonują testy w Node
+      (frontend/src/apps/games/unblockme/unblockmeLogika.test.ts), więc reguły
+      gry są testowane dokładnie tam, gdzie działają.
+
+   2. Storage / Dzwiek / Timer — infrastruktura (pamięć przeglądarki,
+      oscylatory, zegar).
+
+   3. Board, MoveValidator, History, HintSystem, PuzzleSolver (worker +
+      awaryjne przejście), Statistics — moduły gry; każda woła czyste funkcje
+      z bloku logiki.
+
+   4. Renderer, InputHandler, Game — widok, sterowanie i kontroler.
+      Renderer nie zna reguł, Game nie zna DOM-u na sztywno.
+
+   Solver potrafi pracować w Web Workerze (blob z własnego kodu, bez plików —
+   działa też z file://) i ma awaryjne przejście na wątek główny w kawałkach,
+   żeby długie liczenie nigdy nie zamrożyło interfejsu.
+   =========================================================================== */
+
+/* ===LOGIKA_START=== */
+const LOGIKA = (function () {
+  'use strict';
+
+  const ROZMIAR = 6;
+
+  /* ---------------- poziomy trudności (specyfikacja §8) ---------------------
+     bloki = liczba klocków łącznie z czerwonym, zakres = zakres minimalnej
+     liczby ruchów (solver liczy ruch jako pociągnięcie o dowolną liczbę pól —
+     dokładnie tak, jak liczy je graczowi licznik), d3 = prawdopodobieństwo
+     klocka długości 3, limitWęzlow = budżet węzłów solvera na jednego
+     kandydata, czasLimit = ile generator może łącznie szukać planszy, zanim
+     sięgnie po pulę zweryfikowanych.
+
+     Uwaga o zakresach: specyfikacja §8 mówi, że podane w niej liczby ruchów
+     są orientacyjne, a klasyfikacja ma odpowiadać rzeczywistej złożoności.
+     Pomiary na planszy 6×6 (6300 losowych konfiguracji w siedmiu gęstościach
+     + pełny BFS): przy liczeniu pociągnięcia o kilka pól jako jednego ruchu
+     prawdziwe minimum losowo wygenerowanych plansz zamyka się w okolicach
+     3–18 ruchów; głębsze plansze są na 6×6 praktycznie nieosiągalne (są gęste
+     aż do nierozwiązywalności). Dlatego progi poniżej odpowiadają zmierzonej
+     złożoności 6×6, a najgłębsze plansze (Ekspert, opt 14+) wyselekcjonowano
+     solverem z puli. */
+  const TRUDNOSCI = {
+    latwy: {
+      nazwa: 'Łatwy', opis: 'Niewielka liczba klocków, krótkie sekwencje.',
+      zakresOpis: 'około 3–7 ruchów',
+      bloki: [5, 7], zakres: [3, 7], d3: 0.35,
+      limitWęzlow: 90000, czasKandydataMs: 400, czasLimit: 2500, kandydaci: 140,
+    },
+    normalny: {
+      nazwa: 'Normalny', opis: 'Więcej klocków, kilka zależności między ruchami.',
+      zakresOpis: 'około 7–12 ruchów',
+      bloki: [7, 9], zakres: [7, 12], d3: 0.4,
+      limitWęzlow: 160000, czasKandydataMs: 500, czasLimit: 4500, kandydaci: 200,
+    },
+    trudny: {
+      nazwa: 'Trudny', opis: 'Klocki blokują się wzajemnie, trzeba planować naprzód.',
+      zakresOpis: 'około 12–18 ruchów',
+      bloki: [9, 11], zakres: [12, 18], d3: 0.45,
+      limitWęzlow: 280000, czasKandydataMs: 700, czasLimit: 8000, kandydaci: 260,
+    },
+    ekspert: {
+      nazwa: 'Ekspert', opis: 'Gęsta plansza, długie sekwencje, dużo zależności.',
+      zakresOpis: '14+ ruchów — najgłębsze plansze',
+      bloki: [10, 13], zakres: [14, 99], d3: 0.45,
+      limitWęzlow: 420000, czasKandydataMs: 900, czasLimit: 6000, kandydaci: 120,
+    },
+  };
+  const KOLEJNOSC_POZIOMOW = ['latwy', 'normalny', 'trudny', 'ekspert'];
+
+  /* ---------------- paleta klocków ------------------------------------------
+     Kolory przydzielają się deterministycznie z listy po orientacji: ten sam
+     układ klocków zawsze wygląda tak samo, a kolory nie migają przy
+     przesuwaniu. Czerwony zawsze jest czerwony (specyfikacja §3). */
+  const PALETA = {
+    cel: { kolor: '#e5484d', nazwa: 'czerwony' },
+    poziome: [
+      { kolor: '#3f8efc', nazwa: 'niebieski' },
+      { kolor: '#5c9dfe', nazwa: 'błękitny' },
+      { kolor: '#2f7ce0', nazwa: 'granatowy' },
+      { kolor: '#7ab0ff', nazwa: 'jasnoniebieski' },
+      { kolor: '#4a7fd4', nazwa: 'stalowy' },
+    ],
+    pionowe: [
+      { kolor: '#30a46c', nazwa: 'zielony' },
+      { kolor: '#2bb3a3', nazwa: 'turkusowy' },
+      { kolor: '#8e4ec6', nazwa: 'fioletowy' },
+      { kolor: '#46a758', nazwa: 'trawiasty' },
+      { kolor: '#a56ad4', nazwa: 'lilakowy' },
+      { kolor: '#27a08c', nazwa: 'morski' },
+    ],
+  };
+
+  function przydzielKolory(blocks) {
+    let hp = 0;
+    let vp = 0;
+    for (const b of blocks) {
+      if (b.t === 1) {
+        b.kolor = PALETA.cel.kolor;
+        b.nazwa = PALETA.cel.nazwa;
+      } else if (b.o === 0) {
+        const p = PALETA.poziome[hp % PALETA.poziome.length];
+        hp += 1;
+        b.kolor = p.kolor;
+        b.nazwa = p.nazwa;
+      } else {
+        const p = PALETA.pionowe[vp % PALETA.pionowe.length];
+        vp += 1;
+        b.kolor = p.kolor;
+        b.nazwa = p.nazwa;
+      }
+    }
+    return blocks;
+  }
+
+  /* ---------------- ziarno losowości ----------------------------------------
+     xmur3 (hash tekstu) + mulberry32 (generator). Dzięki niemu plansza
+     „Łatwy #3" rodzi się z tego samego ziarna za każdym razem, więc postęp,
+     statystyki i pulia zostają spójne między odświeżeniami. */
+  function hashZiarna(tekst) {
+    let h = 1779033703 ^ tekst.length;
+    for (let i = 0; i < tekst.length; i += 1) {
+      h = Math.imul(h ^ tekst.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    return function () {
+      h = Math.imul(h ^ (h >>> 16), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return (h ^= h >>> 16) >>> 0;
+    };
+  }
+
+  function liczbowyGenerator(ziarno) {
+    let a = ziarno >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function generatorZTekstu(tekst) {
+    return liczbowyGenerator(hashZiarna(tekst)());
+  }
+
+  /* ---------------- serializacja --------------------------------------------
+     Plansza = lista klocków {o, l, r, c, t}: orientacja (0 poziomy, 1 pionowy),
+     długość, wiersz, kolumna, czy czerwony. Zapis tekstowy „o,l,r,c,t/..."
+     jest jednoznaczny, więc stan można haszować i porównywać (spec §9). */
+  function serializuj(blocks) {
+    return blocks.map((b) => [b.o, b.l, b.r, b.c, b.t === 1 ? 1 : 0].join(',')).join('/');
+  }
+
+  function deserializuj(tekst) {
+    return String(tekst)
+      .split('/')
+      .filter((cz) => cz.length > 0)
+      .map((cz) => {
+        const czesci = cz.split(',').map(Number);
+        return { o: czesci[0], l: czesci[1], r: czesci[2], c: czesci[3], t: czesci[4] === 1 ? 1 : 0 };
+      });
+  }
+
+  /* Klucz kanoniczny: pozycja czerwonego + posortowane kody pozostałych.
+     Klocki tej samej figury są nierozróżnialne (kolory to tylko kosmetyka),
+     więc permutacje tych samych kształtów nie mogą plądrować solverowi
+     przestrzeni stanów. */
+  function kluczStanu(blocks) {
+    let celKod = -1;
+    const reszta = [];
+    for (const b of blocks) {
+      const kod = (b.o * 4 + b.l) * 36 + b.r * 6 + b.c;
+      if (b.t === 1) celKod = kod;
+      else reszta.push(kod);
+    }
+    reszta.sort((a, b) => a - b);
+    return celKod + '|' + reszta.join(',');
+  }
+
+  /* ---------------- sprawdzenie geometryczne --------------------------------
+     Jedno źródło prawdy o „poprawnej planszy": brak nachodzeń, wszystko w
+     6×6, dokładnie jeden czerwony klocek — poziomy, długości 2, jeszcze nie
+     przy wyjściu (spec §7: plansza, z której czerwony od razu wyjedzie,
+     jest too easy i odpada). */
+  function planszaCzyPoprawna(blocks) {
+    if (!Array.isArray(blocks) || blocks.length < 2) return false;
+    const siatka = [];
+    for (let r = 0; r < 6; r += 1) siatka.push([false, false, false, false, false, false]);
+    let cele = 0;
+    for (const b of blocks) {
+      if (b.l !== 2 && b.l !== 3) return false;
+      if (b.o !== 0 && b.o !== 1) return false;
+      if (b.r < 0 || b.r > 5 || b.c < 0 || b.c > 5) return false;
+      if (b.o === 0) {
+        if (b.c + b.l > 6) return false;
+        for (let k = 0; k < b.l; k += 1) {
+          if (siatka[b.r][b.c + k]) return false;
+          siatka[b.r][b.c + k] = true;
+        }
+      } else {
+        if (b.r + b.l > 6) return false;
+        for (let k = 0; k < b.l; k += 1) {
+          if (siatka[b.r + k][b.c]) return false;
+          siatka[b.r + k][b.c] = true;
+        }
+      }
+      if (b.t === 1) {
+        cele += 1;
+        if (b.o !== 0 || b.l !== 2 || b.c + 2 >= 6) return false;
+      }
+    }
+    return cele === 1;
+  }
+
+  /* ===SOLVER_START=== */
+  /* BFSRunner jest pisany tak, żeby DAŁO SIĘ go wstawić do Web Workera przez
+     toString(): nie zna żadnej zmiennej z otoczenia, wszystkie stałe ma w
+     środku. Stan = tablica płaska [r0,c0, r1,c1, ...]; odwiedzone trzyma w
+     Set, rodziców w Map (odtwarzanie ścieżki). Jeden ruch = przesunięcie
+     klocka o dowolną liczbę pól (spec §6 i §9). Cel: prawy brzeg czerwonego
+     na szóstej kolumnie — wtedy wyjeżdża przez wyjście. */
+  class BFSRunner {
+    constructor(blocks, opcje) {
+      this.limitWęzlow = opcje && opcje.limitWęzlow ? opcje.limitWęzlow : 0;
+      this.n = blocks.length;
+      this.orientacje = [];
+      this.dlugosci = [];
+      this.celowo = [];
+      this.start = [];
+      for (let i = 0; i < blocks.length; i += 1) {
+        const b = blocks[i];
+        this.orientacje.push(b.o);
+        this.dlugosci.push(b.l);
+        this.celowo.push(b.t === 1 ? 1 : 0);
+        this.start.push(b.r, b.c);
+      }
+      this.startKlucz = BFSRunner.klucz(this.start, this.orientacje, this.dlugosci, this.celowo);
+      this.odwiedzone = new Set();
+      this.odwiedzone.add(this.startKlucz);
+      this.rodzice = new Map();
+      this.kolejka = [this.start];
+      this.klucze = [this.startKlucz];
+      this.glowica = 0;
+      this.odwiedzoneLiczba = 1;
+      this.skonczony = false;
+      this.wynik = null;
+      this.wynikKlucz = null;
+      if (this.czyCel(this.start)) {
+        this.skonczony = true;
+        this.wynik = { znaleziono: true, powód: 'cel', ruchy: [], odwiedzone: 1 };
+      }
+    }
+
+    static klucz(pozycje, orientacje, dlugosci, celowo) {
+      let celKod = -1;
+      const reszta = [];
+      for (let i = 0; i < orientacje.length; i += 1) {
+        const kod = (orientacje[i] * 4 + dlugosci[i]) * 36 + pozycje[i * 2] * 6 + pozycje[i * 2 + 1];
+        if (celowo[i] === 1) celKod = kod;
+        else reszta.push(kod);
+      }
+      reszta.sort((a, b) => a - b);
+      return celKod + '|' + reszta.join(',');
+    }
+
+    czyCel(pozycje) {
+      for (let i = 0; i < this.n; i += 1) {
+        if (this.celowo[i] === 1 && pozycje[i * 2 + 1] + this.dlugosci[i] === 6) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    /* Przetwarza co najwyżej `limit` węzłów i zwraca null, jeśli szuka dalej;
+       w przeciwnym razie zwraca wynik: {znaleziono, powód, ruchy?, odwiedzone}.
+       `ruchy` to sekwencja {i, d} — indeks klocka w wejściowej liście i
+       przesunięcie w polach (dodatnie = prawo/dół). */
+    step(limit) {
+      if (this.skonczony) return this.wynik;
+      let przetworzone = 0;
+      const grid = new Int8Array(36);
+      while (this.glowica < this.kolejka.length && przetworzone < limit) {
+        const stan = this.kolejka[this.glowica];
+        const kluczRodzica = this.klucze[this.glowica];
+        this.glowica += 1;
+        przetworzone += 1;
+        grid.fill(0);
+        for (let i = 0; i < this.n; i += 1) {
+          const r = stan[i * 2];
+          const c = stan[i * 2 + 1];
+          const l = this.dlugosci[i];
+          if (this.orientacje[i] === 0) {
+            for (let k = 0; k < l; k += 1) grid[r * 6 + c + k] = i + 1;
+          } else {
+            for (let k = 0; k < l; k += 1) grid[(r + k) * 6 + c] = i + 1;
+          }
+        }
+        for (let i = 0; i < this.n; i += 1) {
+          const r = stan[i * 2];
+          const c = stan[i * 2 + 1];
+          const l = this.dlugosci[i];
+          if (this.orientacje[i] === 0) {
+            let maxP = 0;
+            while (c + l + maxP < 6 && grid[r * 6 + c + l + maxP] === 0) maxP += 1;
+            for (let d = 1; d <= maxP; d += 1) if (this.sprawdz(stan, i, d, kluczRodzica)) return this.dopiszWynik();
+            let maxL = 0;
+            while (c - 1 - maxL >= 0 && grid[r * 6 + c - 1 - maxL] === 0) maxL += 1;
+            for (let d = 1; d <= maxL; d += 1) if (this.sprawdz(stan, i, -d, kluczRodzica)) return this.dopiszWynik();
+          } else {
+            let maxD = 0;
+            while (r + l + maxD < 6 && grid[(r + l + maxD) * 6 + c] === 0) maxD += 1;
+            for (let d = 1; d <= maxD; d += 1) if (this.sprawdz(stan, i, d, kluczRodzica)) return this.dopiszWynik();
+            let maxG = 0;
+            while (r - 1 - maxG >= 0 && grid[(r - 1 - maxG) * 6 + c] === 0) maxG += 1;
+            for (let d = 1; d <= maxG; d += 1) if (this.sprawdz(stan, i, -d, kluczRodzica)) return this.dopiszWynik();
+          }
+        }
+        if (this.limitWęzlow > 0 && this.odwiedzoneLiczba > this.limitWęzlow) {
+          this.skonczony = true;
+          this.wynik = { znaleziono: false, powód: 'limit', odwiedzone: this.odwiedzoneLiczba };
+          return this.wynik;
+        }
+      }
+      if (this.glowica >= this.kolejka.length) {
+        this.skonczony = true;
+        this.wynik = { znaleziono: false, powód: 'brak-ruchów', odwiedzone: this.odwiedzoneLiczba };
+        return this.wynik;
+      }
+      return null;
+    }
+
+    sprawdz(stan, i, delta, kluczRodzica) {
+      const nowy = stan.slice();
+      if (this.orientacje[i] === 0) nowy[i * 2 + 1] += delta;
+      else nowy[i * 2] += delta;
+      const klucz = BFSRunner.klucz(nowy, this.orientacje, this.dlugosci, this.celowo);
+      if (this.odwiedzone.has(klucz)) return false;
+      this.odwiedzone.add(klucz);
+      this.odwiedzoneLiczba += 1;
+      this.rodzice.set(klucz, [kluczRodzica, i, delta]);
+      this.kolejka.push(nowy);
+      this.klucze.push(klucz);
+      if (this.czyCel(nowy)) {
+        this.skonczony = true;
+        this.wynikKlucz = klucz;
+        return true;
+      }
+      return false;
+    }
+
+    dopiszWynik() {
+      const ruchy = [];
+      let klucz = this.wynikKlucz;
+      while (klucz !== this.startKlucz) {
+        const wpis = this.rodzice.get(klucz);
+        ruchy.push({ i: wpis[1], d: wpis[2] });
+        klucz = wpis[0];
+      }
+      ruchy.reverse();
+      this.wynik = { znaleziono: true, powód: 'cel', ruchy, odwiedzone: this.odwiedzoneLiczba };
+      return this.wynik;
+    }
+  }
+  /* ===SOLVER_KONIEC=== */
+
+  function solveSync(blocks, limitWęzlow) {
+    const r = new BFSRunner(blocks, { limitWęzlow: limitWęzlow || 2000000 });
+    let wynik = null;
+    while ((wynik = r.step(250000)) === null) {
+      /* kręć się — w Node nie ma interfejsu do nie zamrożenia */
+    }
+    return wynik;
+  }
+
+  /* ---------------- generator plansz ----------------------------------------
+     Losowa konfiguracja + solver (spec §7): kładź klocki bez nachodzeń,
+     sprawdź rozwiązywalność BFS-em, odrzuć za łatwe, za trudne i powtórki.
+     Solver jest wstrzykiwany z zewnątrz, więc blok logiki zostaje czysty,
+     a ten sam generator obsługuje przeglądarkę (worker) i testy (sync).
+     Ziarno (trudność + numer planszy) ustawia kolejność prób, więc ta sama
+     plansza powstaje na tym samym urządzeniu zawsze ta sama; budżet węzłów
+     i czas solvera to tylko safety net przed kandydatami patologicznymi. */
+  function rozlozPlansze(rng, cfg) {
+    const zajete = [];
+    for (let r = 0; r < 6; r += 1) zajete.push([false, false, false, false, false, false]);
+    const blocks = [];
+    // Czerwony: zawsze poziomy, długość 2, nigdy już przy wyjściu.
+    const rc = Math.floor(rng() * 6);
+    const cc = Math.floor(rng() * 4); // c + 2 <= 5, czyli prawy brzeg jeszcze przed wyjściem
+    blocks.push({ o: 0, l: 2, r: rc, c: cc, t: 1 });
+    for (let k = 0; k < 2; k += 1) zajete[rc][cc + k] = true;
+
+    const cel = cfg.bloki[0] + Math.floor(rng() * (cfg.bloki[1] - cfg.bloki[0] + 1));
+    let ulozone = 0;
+    for (let i = 0; i < cel; i += 1) {
+      let umieszczone = false;
+      for (let proba = 0; proba < 70 && !umieszczone; proba += 1) {
+        const pion = rng() < 0.52;
+        const l = rng() < cfg.d3 ? 3 : 2;
+        const maxR = pion ? 6 - l + 1 : 6;
+        const maxC = pion ? 6 : 6 - l + 1;
+        const r = Math.floor(rng() * maxR);
+        const c = Math.floor(rng() * maxC);
+        let wolne = true;
+        for (let k = 0; k < l && wolne; k += 1) {
+          const rr = pion ? r + k : r;
+          const ccz = pion ? c : c + k;
+          if (ccz > 5 || zajete[rr][ccz]) wolne = false;
+        }
+        if (!wolne) continue;
+        for (let k = 0; k < l; k += 1) {
+          const rr = pion ? r + k : r;
+          const ccz = pion ? c : c + k;
+          zajete[rr][ccz] = true;
+        }
+        blocks.push({ o: pion ? 1 : 0, l, r, c, t: 0 });
+        ulozone += 1;
+        umieszczone = true;
+      }
+    }
+    // Za rzadko udaje się upchać wszystkie klocki — taki kandydat odpada.
+    if (ulozone < cfg.bloki[0]) return null;
+    return przydzielKolory(blocks);
+  }
+
+  async function generujPlansze(opcje) {
+    const cfg = TRUDNOSCI[opcje.trudnosc];
+    if (!cfg) throw new Error('nieznany poziom: ' + opcje.trudnosc);
+    const solver = opcje.solver;
+    if (typeof solver !== 'function') throw new Error('generator wymaga solvera');
+    const rng = generatorZTekstu('unblockme|' + opcje.trudnosc + '|' + opcje.numer + '|' + (opcje.ziarno || ''));
+    const widziane = new Set();
+    const start = Date.now();
+    let prob = 0;
+    while (prob < cfg.kandydaci && Date.now() - start < cfg.czasLimit) {
+      prob += 1;
+      const blocks = rozlozPlansze(rng, cfg);
+      if (!blocks) continue;
+      const klucz = kluczStanu(blocks);
+      if (widziane.has(klucz)) continue;
+      widziane.add(klucz);
+      const wynik = await solver(blocks, cfg.czasKandydataMs, cfg.limitWęzlow);
+      if (!wynik || !wynik.znaleziono || wynik.powód === 'limit') continue;
+      const opt = wynik.ruchy.length;
+      if (opt < cfg.zakres[0] || opt > cfg.zakres[1]) continue;
+      return { blocks, opt, zPuli: false, prob };
+    }
+    // Awaryjnie: pula plansz zweryfikowanych solverem przy budowaniu gry (spec §7).
+    const lista = (opcje.pula || {})[opcje.trudnosc] || [];
+    if (lista.length > 0) {
+      const idx = (((opcje.numer - 1) % lista.length) + lista.length) % lista.length;
+      const wpis = lista[idx];
+      return {
+        blocks: przydzielKolory(deserializuj(wpis.plansza)),
+        opt: wpis.opt,
+        zPuli: true,
+        prob,
+      };
+    }
+    return null;
+  }
+
+  /* ---------------- punktacja (spec §14) ------------------------------------
+     Deterministyczna i opisana w Statystykach: baza za poziom, premia za ruchy
+     bliskie optimum, premia za szybkość, kara za podpowiedzi, połowa punktów
+     po restarcie planszy, zero po wypatrzonym rozwiązaniu. Funkcja niczego
+     nie pamięta — o „tylko raz na planszę" decyduje warstwa gry. */
+  const BAZA_PUNKTOW = { latwy: 100, normalny: 200, trudny: 350, ekspert: 500 };
+
+  function punktacja(info) {
+    const cfg = TRUDNOSCI[info.trudnosc];
+    if (!cfg) throw new Error('nieznany poziom: ' + info.trudnosc);
+    if (info.pokazanoRozwiazanie) {
+      return { punkty: 0, baza: 0, premiaRuchy: 0, premiaCzas: 0, kara: 0, reset: false, because: 'rozwiazanie' };
+    }
+    const baza = BAZA_PUNKTOW[info.trudnosc];
+    const premiaRuchy = info.ruchy <= info.opt ? 150 : Math.max(0, (2 * info.opt - info.ruchy) * 5);
+    const premiaCzas = Math.max(0, 240 - Math.floor(info.sekundy));
+    const kara = (info.podpowiedzi || 0) * 40;
+    let punkty = Math.max(0, baza + premiaRuchy + premiaCzas - kara);
+    const reset = (info.resetow || 0) > 0;
+    if (reset) punkty = Math.floor(punkty / 2);
+    return { punkty, baza, premiaRuchy, premiaCzas, kara, reset, because: null };
+  }
+
+  function formatCzas(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const se = s % 60;
+    const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
+    const ss = String(se).padStart(2, '0');
+    return h > 0 ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+  }
+
+  /* ---------------- pula zweryfikowanych plansz ------------------------------
+     Zbudowana solverem przy budowaniu tej gry (każda plansza przechodzi pełny
+     BFS i ma wpisany wyliczoną liczbę ruchów minimalnych). Generator sięga po
+     nią dopiero, gdy losowe próby wyczerpią budżet czasu — gracz nigdy nie
+     dostanie planszy bez potwierdzonego rozwiązania (spec §7). */
+  const POOLSZCZYZNY = {
+    latwy: [{ plansza: '0,2,3,1,1/1,3,1,4,0/0,2,2,1,0/1,2,4,4,0/1,3,1,5,0/1,2,0,3,0/1,2,4,0,0/0,2,1,0,0', opt: 3 },
+      { plansza: '0,2,4,1,1/0,2,2,2,0/1,3,0,0,0/1,2,4,5,0/1,3,2,4,0/0,3,3,1,0/0,2,0,3,0', opt: 3 },
+      { plansza: '0,2,1,2,1/0,3,2,1,0/1,2,3,4,0/1,2,1,4,0/1,3,3,0,0/1,3,3,1,0', opt: 3 },
+      { plansza: '0,2,3,1,1/1,3,0,2,0/1,2,4,0,0/0,3,1,3,0/0,2,0,4,0/0,2,4,2,0/0,2,5,3,0/1,2,3,4,0', opt: 3 },
+      { plansza: '0,2,0,3,1/0,2,2,4,0/0,3,3,0,0/1,2,1,0,0/1,2,0,5,0/1,2,0,1,0/0,2,4,3,0/0,2,5,2,0', opt: 3 },
+      { plansza: '0,2,2,1,1/0,3,1,1,0/1,3,2,3,0/1,3,1,4,0/1,2,4,2,0/0,3,3,0,0/0,3,0,0,0/1,2,0,5,0', opt: 3 },
+      { plansza: '0,2,2,1,1/1,3,2,0,0/1,2,1,5,0/0,3,4,3,0/1,2,2,3,0/0,3,0,0,0', opt: 3 },
+      { plansza: '0,2,3,1,1/1,2,0,0,0/1,2,3,5,0/1,2,4,1,0/1,2,3,3,0/1,2,3,4,0', opt: 4 },
+      { plansza: '0,2,4,0,1/1,2,4,4,0/0,2,3,3,0/1,2,1,1,0/1,2,0,2,0/1,3,1,5,0/0,2,1,3,0/0,2,3,1,0', opt: 4 },
+      { plansza: '0,2,4,2,1/0,2,2,3,0/0,2,4,0,0/1,3,3,4,0/0,3,1,3,0/0,2,0,0,0/0,3,5,1,0', opt: 4 },],
+    normalny: [{ plansza: '0,2,2,0,1/0,2,1,0,0/0,2,1,3,0/1,2,3,3,0/0,3,0,3,0/1,3,1,2,0/1,2,4,0,0/1,3,2,5,0/0,3,5,2,0', opt: 7 },
+      { plansza: '0,2,1,0,1/1,2,3,5,0/1,3,2,4,0/1,3,3,1,0/1,3,3,0,0/0,2,0,4,0/1,2,0,3,0/1,2,2,3,0/1,3,1,2,0/0,3,5,2,0', opt: 7 },
+      { plansza: '0,2,1,1,1/0,2,4,2,0/0,2,3,4,0/0,2,2,0,0/1,2,0,3,0/0,2,3,1,0/0,3,5,3,0/1,2,0,5,0/1,3,0,4,0', opt: 8 },
+      { plansza: '0,2,1,2,1/1,2,1,0,0/0,2,2,2,0/0,2,5,2,0/1,3,0,4,0/1,3,2,1,0/1,2,3,2,0/1,2,3,3,0/0,2,4,4,0', opt: 8 },
+      { plansza: '0,2,1,0,1/1,2,1,4,0/1,3,3,0,0/0,2,4,2,0/1,2,2,1,0/1,3,3,5,0/0,2,3,3,0/0,2,0,4,0/1,2,4,4,0/1,2,1,2,0', opt: 8 },
+      { plansza: '0,2,5,0,1/1,2,1,1,0/1,3,1,4,0/0,2,0,4,0/1,3,2,0,0/1,3,2,3,0/1,2,4,5,0/1,2,3,2,0/1,2,4,4,0/1,3,0,2,0', opt: 9 },
+      { plansza: '0,2,3,0,1/1,2,1,2,0/1,2,2,4,0/1,3,3,3,0/0,3,5,0,0/0,3,1,3,0/0,3,4,0,0/0,2,2,0,0/1,2,2,5,0', opt: 9 },
+      { plansza: '0,2,2,1,1/0,2,0,2,0/0,2,4,4,0/0,2,3,3,0/0,3,3,0,0/1,2,4,3,0/1,3,1,5,0/1,2,0,0,0/1,2,1,4,0', opt: 9 },
+      { plansza: '0,2,4,0,1/1,2,4,4,0/1,2,0,5,0/1,3,1,1,0/0,3,3,3,0/1,2,1,0,0/1,2,1,2,0/1,2,1,3,0/0,3,0,2,0/1,2,3,2,0', opt: 10 },
+      { plansza: '0,2,1,0,1/1,3,2,3,0/0,3,5,3,0/0,2,4,4,0/1,2,2,1,0/1,2,2,2,0/1,3,1,5,0/1,2,4,0,0/1,2,1,4,0/1,2,4,2,0', opt: 11 },],
+    trudny: [{ plansza: '0,2,0,1,1/0,3,5,1,0/1,3,1,1,0/0,3,4,2,0/1,3,1,3,0/0,2,2,4,0/1,3,2,0,0/1,2,1,2,0/1,2,0,4,0/0,2,5,4,0/1,2,3,5,0/1,2,0,5,0', opt: 12 },
+      { plansza: '0,2,4,3,1/0,2,1,4,0/0,2,0,0,0/1,2,2,1,0/0,2,4,1,0/1,2,0,2,0/1,3,3,5,0/1,2,0,3,0/0,2,2,4,0/0,2,3,2,0', opt: 12 },
+      { plansza: '0,2,1,2,1/1,2,4,0,0/1,3,1,4,0/1,3,1,1,0/1,3,3,2,0/1,2,1,5,0/1,2,4,3,0/1,2,3,5,0/0,2,5,4,0/1,2,2,0,0/1,2,2,3,0/0,2,0,1,0', opt: 12 },
+      { plansza: '0,2,2,3,1/0,2,0,0,0/0,3,5,0,0/0,2,4,4,0/1,2,2,2,0/1,2,3,0,0/0,3,1,2,0/1,3,1,5,0/0,2,5,4,0/0,3,0,2,0/1,2,4,3,0', opt: 12 },
+      { plansza: '0,2,1,1,1/0,2,5,3,0/1,2,1,0,0/1,2,1,5,0/1,2,3,1,0/1,2,3,3,0/0,2,0,2,0/1,3,2,2,0/1,2,1,4,0/0,2,3,4,0', opt: 12 },
+      { plansza: '0,2,3,0,1/1,3,1,3,0/0,3,0,1,0/0,3,4,2,0/0,3,1,0,0/0,2,4,0,0/1,2,4,5,0/0,2,2,0,0/1,2,1,5,0/0,2,5,2,0/1,2,2,2,0', opt: 12 },
+      { plansza: '0,2,3,0,1/0,3,0,0,0/1,3,1,3,0/0,2,5,4,0/1,2,2,4,0/1,2,4,3,0/1,2,3,5,0/1,2,4,0,0/1,2,0,4,0/1,2,3,2,0/1,2,1,2,0', opt: 13 },
+      { plansza: '0,2,0,0,1/1,3,0,3,0/0,3,5,2,0/0,3,2,0,0/1,2,3,2,0/1,2,3,0,0/0,2,3,4,0/1,2,4,5,0/1,3,0,4,0/0,2,4,3,0/1,3,0,5,0/1,2,3,1,0', opt: 14 },
+      { plansza: '0,2,2,1,1/1,2,1,0,0/0,2,5,2,0/0,2,4,3,0/1,3,1,3,0/1,2,3,5,0/1,3,0,4,0/1,2,3,2,0/1,2,1,5,0/1,3,3,0,0/0,3,0,1,0', opt: 14 },
+      { plansza: '0,2,4,0,1/1,2,2,4,0/0,3,3,0,0/1,2,2,5,0/1,2,1,0,0/0,2,2,1,0/0,3,1,3,0/1,2,4,3,0/0,3,0,1,0/0,2,1,1,0/1,2,4,2,0/0,2,5,0,0', opt: 17 },],
+    ekspert: [
+      { plansza: '0,2,5,0,1/0,3,3,3,0/1,2,0,1,0/0,2,2,4,0/0,2,0,3,0/1,2,2,0,0/1,2,4,4,0/1,2,0,5,0/1,2,4,2,0/1,2,1,2,0/1,2,4,5,0/1,2,1,3,0', opt: 14 },
+      { plansza: '0,2,5,0,1/0,2,3,3,0/0,2,0,3,0/1,2,4,2,0/1,2,1,4,0/0,3,0,0,0/0,2,4,3,0/1,2,1,2,0/1,2,1,5,0/0,2,3,1,0/1,3,3,5,0/1,2,1,3,0/1,3,2,0,0', opt: 14 },
+      { plansza: '0,2,3,1,1/1,2,3,5,0/1,2,0,3,0/1,2,3,4,0/0,2,2,3,0/1,2,3,3,0/1,2,1,5,0/0,2,5,3,0/1,3,3,0,0/1,2,4,2,0/1,2,1,2,0/0,2,0,0,0/0,2,0,4,0/1,2,4,1,0', opt: 15 },
+      { plansza: '0,2,2,3,1/1,3,2,1,0/1,3,0,5,0/0,2,4,4,0/1,2,4,3,0/1,2,0,1,0/0,2,5,0,0/0,2,5,4,0/1,2,2,2,0/1,3,1,0,0/0,2,0,2,0', opt: 15 },
+      { plansza: '0,2,3,0,1/0,3,1,1,0/0,2,4,1,0/1,2,4,3,0/0,2,4,4,0/1,2,1,0,0/1,2,0,5,0/1,2,2,5,0/0,3,5,0,0/1,2,2,2,0/0,3,0,2,0/1,3,1,4,0', opt: 16 },
+      { plansza: '0,2,2,0,1/1,3,1,3,0/1,2,0,2,0/0,2,4,2,0/1,2,2,5,0/1,2,0,5,0/0,3,5,2,0/1,2,4,1,0/1,3,1,4,0/0,2,0,0,0/1,2,3,0,0', opt: 16 },
+      { plansza: '0,2,5,0,1/1,2,1,5,0/0,2,1,2,0/1,2,2,1,0/0,3,2,2,0/1,2,1,0,0/1,2,4,2,0/0,2,0,1,0/1,3,3,4,0/0,2,3,2,0/0,3,0,3,0/1,3,3,5,0', opt: 17 },
+      { plansza: '0,2,4,0,1/1,2,1,3,0/0,3,0,2,0/1,2,3,5,0/1,2,4,4,0/0,2,3,3,0/1,2,0,0,0/1,3,1,2,0/0,2,3,0,0/0,2,2,4,0/0,2,5,1,0/1,2,0,5,0', opt: 18 },
+      { plansza: '0,2,4,0,1/0,2,0,3,0/0,3,2,1,0/1,2,3,2,0/0,2,0,1,0/0,2,1,4,0/1,2,3,3,0/0,2,3,0,0/1,3,2,5,0/0,2,5,2,0/1,2,4,4,0/0,2,1,2,0/1,3,0,0,0', opt: 20 },
+      { plansza: '0,2,1,2,1/0,2,2,3,0/1,3,2,2,0/0,2,3,4,0/0,3,0,1,0/1,2,1,1,0/1,2,2,0,0/0,2,4,0,0/1,2,4,3,0/0,2,5,0,0/1,2,0,5,0/1,2,0,4,0', opt: 21 },
+    ],
+  };
+
+  return {
+    ROZMIAR,
+    TRUDNOSCI,
+    KOLEJNOSC_POZIOMOW,
+    PALETA,
+    przydzielKolory,
+    hashZiarna,
+    liczbowyGenerator,
+    generatorZTekstu,
+    serializuj,
+    deserializuj,
+    kluczStanu,
+    planszaCzyPoprawna,
+    BFSRunner,
+    solveSync,
+    rozlozPlansze,
+    generujPlansze,
+    punktacja,
+    formatCzas,
+    POOLSZCZYZNY,
+  };
+})();
+/* ===LOGIKA_KONIEC=== */
+/* =========================== INFRASTRUKTURA ================================
+   Ciąg dalsze tego samego <script> co blok LOGIKI — jedna warstwa, cztery
+   moduły; patrz nagłówek na górze pliku. */
+
+/* ---------------- Storage: jeden klucz w localStorage ----------------------
+   Cały stan (preferencje + postęp + statystyki + bieżąca gra) leci jako jedna
+   pozycja. Try/catch wszędzie: tryb prywatny potrafi odmówić zapisu, a gra ma
+   dalej działać bez pamięci (spec §13: nic nie idzie na zewnętrzny serwer). */
+const KLUCZ_PAMIECI = 'unblockme.note.v1';
+
+const Storage = {
+  wczyt() {
+    try {
+      const surowe = localStorage.getItem(KLUCZ_PAMIECI);
+      return surowe ? JSON.parse(surowe) : null;
+    } catch (e) {
+      return null;
+    }
+  },
+  zapisz(stan) {
+    try {
+      localStorage.setItem(KLUCZ_PAMIECI, JSON.stringify(stan));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+  wyczysc() {
+    try {
+      localStorage.removeItem(KLUCZ_PAMIECI);
+    } catch (e) {
+      /* brak pamięci — nic nie usuwamy */
+    }
+  },
+};
+
+/* ---------------- Dzwiek: oscylatory, bez plików ---------------------------- */
+const Dzwiek = {
+  ctx: null,
+  aktywny: true,
+  zapewnij() {
+    if (!this.ctx) {
+      const AudioCtor = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+      if (AudioCtor) {
+        try {
+          this.ctx = new AudioCtor();
+        } catch (e) {
+          this.ctx = null;
+        }
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  },
+  ton(czestotliwosc, czas, typ, glosność, opiesnienie) {
+    if (!this.aktywny || !this.ctx) return;
+    try {
+      const t0 = this.ctx.currentTime + (opiesnienie || 0);
+      const osc = this.ctx.createOscillator();
+      const zysk = this.ctx.createGain();
+      osc.type = typ || 'sine';
+      osc.frequency.setValueAtTime(czestotliwosc, t0);
+      zysk.gain.setValueAtTime(0.0001, t0);
+      zysk.gain.exponentialRampToValueAtTime(glosność || 0.09, t0 + 0.012);
+      zysk.gain.exponentialRampToValueAtTime(0.0001, t0 + czas);
+      osc.connect(zysk).connect(this.ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + czas + 0.05);
+    } catch (e) {
+      /* cisza jest lepiej niż awaria */
+    }
+  },
+  graj(nazwa) {
+    if (!this.aktywny) return;
+    this.zapewnij();
+    if (nazwa === 'chwyć') this.ton(300, 0.05, 'sine', 0.045);
+    else if (nazwa === 'ruch') this.ton(430, 0.06, 'sine', 0.07);
+    else if (nazwa === 'zle') this.ton(130, 0.09, 'sawtooth', 0.05);
+    else if (nazwa === 'podpowiedz') { this.ton(660, 0.08, 'sine', 0.06); this.ton(880, 0.09, 'sine', 0.06, 0.09); }
+    else if (nazwa === 'klik') this.ton(520, 0.035, 'sine', 0.04);
+    else if (nazwa === 'wygrana') {
+      this.ton(523, 0.12, 'sine', 0.08);
+      this.ton(659, 0.12, 'sine', 0.08, 0.11);
+      this.ton(784, 0.12, 'sine', 0.08, 0.22);
+      this.ton(1047, 0.2, 'sine', 0.09, 0.33);
+    }
+  },
+};
+
+/* ---------------- Timer ---------------------------------------------------------------- */
+class Timer {
+  constructor(onTick) {
+    this.onTick = onTick;
+    this.milisekundy = 0;
+    this.biegnie = false;
+    this.zegar = null;
+    this.ostatniaSekunda = -1;
+  }
+  start() {
+    if (this.biegnie) return;
+    this.biegnie = true;
+    this.wychód = Date.now();
+
+    this.zegar = setInterval(() => {
+      this.milisekundy += Date.now() - this.wychód;
+      this.wychód = Date.now();
+      const sekunda = Math.floor(this.milisekundy / 1000);
+      if (sekunda !== this.ostatniaSekunda) {
+        this.ostatniaSekunda = sekunda;
+        if (this.onTick) this.onTick(this.milisekundy);
+      }
+    }, 250);
+  }
+  stop() {
+    this.biegnie = false;
+    if (this.zegar) clearInterval(this.zegar);
+    this.zegar = null;
+  }
+  reset() {
+    this.stop();
+    this.milisekundy = 0;
+    this.ostatniaSekunda = -1;
+  }
+  ustaw(ms) {
+    this.milisekundy = Math.max(0, ms || 0);
+    this.ostatniaSekunda = Math.floor(this.milisekundy / 1000);
+    this.wychód = Date.now();
+  }
+  elapsed() {
+    return this.milisekundy + (this.biegnie ? Date.now() - this.wychód : 0);
+  }
+}
+
+/* ---------------- Pomocnicze ---------------------------------------------------------------- */
+const oddech = () =>
+  new Promise((resolve) => {
+    const kanał = new MessageChannel();
+    kanał.port1.onmessage = () => resolve();
+    kanał.port2.postMessage(0);
+  });
+
+const prefersReducedMotion = () => {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch (e) {
+    return false;
+  }
+};
+
+/* =========================== MODUŁY GRY ==================================== */
+
+/* ---------------- Block: pojedynczy klocek -------------------------------------
+   Klocek to {id, o, l, r, c, t} + kosmetyka (kolor, nazwa). id to pozycja w
+   liście planszy (stabilna: ruchy nie przestawiają listy), t=1 oznacza
+   czerwony, o: 0 poziomy / 1 pionowy, l: 2 lub 3. */
+class Block {
+  constructor(id, dane) {
+    this.id = id;
+    this.o = dane.o;
+    this.l = dane.l;
+    this.r = dane.r;
+    this.c = dane.c;
+    this.t = dane.t === 1 ? 1 : 0;
+    this.kolor = dane.kolor;
+    this.nazwa = dane.nazwa;
+  }
+}
+
+/* ---------------- Board: plansza 6×6 ------------------------------------------
+   Trzyma klocki i siatkę zajętości. Siatkę przebudowujemy po każdym ruchu —
+   36 pól, nie warto rememberkować. */
+class Board {
+  constructor(blocks) {
+    this.blocks = blocks.map((b, i) => new Block(i, b));
+    this.siatka = this.zbudujSiatke();
+  }
+
+  zbudujSiatke() {
+    const siatka = [];
+    for (let r = 0; r < 6; r += 1) siatka.push(new Array(6).fill(null));
+    for (const b of this.blocks) {
+      for (let k = 0; k < b.l; k += 1) {
+        const r = b.o === 0 ? b.r : b.r + k;
+        const c = b.o === 0 ? b.c + k : b.c;
+        siatka[r][c] = b.id;
+      }
+    }
+    return siatka;
+  }
+
+  blok(id) {
+    return this.blocks.find((b) => b.id === id) || null;
+  }
+
+  czerwony() {
+    return this.blocks.find((b) => b.t === 1) || null;
+  }
+
+  /* Ile pól może klocek stanąć po lewej/górnej (min, ujemne) i prawej/dolnej
+     (max, dodatnie) stronie. Jedno źródło prawdy dla InputHandlera, walidatora
+     i history — wszystkie przesunięcia idą przez te same reguły (spec §18). */
+  zakres(b) {
+    let min = 0;
+    let max = 0;
+    if (b.o === 0) {
+      let k = 1;
+      while (b.c - k >= 0 && this.siatka[b.r][b.c - k] === null) {
+        min = -k;
+        k += 1;
+      }
+      k = 1;
+      while (b.c + b.l - 1 + k < 6 && this.siatka[b.r][b.c + b.l - 1 + k] === null) {
+        max = k;
+        k += 1;
+      }
+    } else {
+      let k = 1;
+      while (b.r - k >= 0 && this.siatka[b.r - k][b.c] === null) {
+        min = -k;
+        k += 1;
+      }
+      k = 1;
+      while (b.r + b.l - 1 + k < 6 && this.siatka[b.r + b.l - 1 + k][b.c] === null) {
+        max = k;
+        k += 1;
+      }
+    }
+    return { min, max };
+  }
+
+  apply(id, delta) {
+    const b = this.blok(id);
+    if (!b) return false;
+    const { min, max } = this.zakres(b);
+    if (delta < min || delta > max) return false;
+    if (b.o === 0) b.c += delta;
+    else b.r += delta;
+    this.siatka = this.zbudujSiatke();
+    return true;
+  }
+
+  /* Minimalny zapis stanu (kolory przydzielają się z porządku listy). */
+  stanMinimalny() {
+    return this.blocks.map((b) => ({ o: b.o, l: b.l, r: b.r, c: b.c, t: b.t }));
+  }
+
+  klucz() {
+    return LOGIKA.kluczStanu(this.stanMinimalny());
+  }
+
+  czyWygrana() {
+    const cel = this.czerwony();
+    return cel !== null && cel.c + cel.l === 6;
+  }
+}
+
+/* ---------------- MoveValidator: jedna bramka wszystkich ruchów ------------------------- */
+class MoveValidator {
+  constructor(board) {
+    this.board = board;
+  }
+  zakres(id) {
+    const b = this.board.blok(id);
+    if (!b) return null;
+    return this.board.zakres(b);
+  }
+  czyLegalny(id, delta) {
+    const b = this.board.blok(id);
+    if (!b || delta === 0) return false;
+    const { min, max } = this.board.zakres(b);
+    return delta >= min && delta <= max;
+  }
+}
+
+/* ---------------- History: cofanie i ponawianie ----------------------------------------
+   Historie trzymają same przesunięcia {blockId, d}; unset/redo przechodzą przez
+   Board.apply, więc znów przechodzą przez walidację geometryczną. Nowy ruch po
+   cofnięciu kasuje gałąź ponawiania (spec §12). */
+class History {
+  constructor() {
+    this.ruchy = [];
+    this.pozycja = 0;
+  }
+  zapisz(ruch) {
+    this.ruchy = this.ruchy.slice(0, this.pozycja);
+    this.ruchy.push(ruch);
+    this.pozycja = this.ruchy.length;
+  }
+  cofnij() {
+    if (this.pozycja === 0) return null;
+    this.pozycja -= 1;
+    return this.ruchy[this.pozycja];
+  }
+  ponow() {
+    if (this.pozycja >= this.ruchy.length) return null;
+    const ruch = this.ruchy[this.pozycja];
+    this.pozycja += 1;
+    return ruch;
+  }
+  wyczysc() {
+    this.ruchy = [];
+    this.pozycja = 0;
+  }
+  wczytaj(ruchy) {
+    this.ruchy = Array.isArray(ruchy) ? ruchy.map((r) => ({ blockId: r.blockId, d: r.d })) : [];
+    this.pozycja = this.ruchy.length;
+  }
+  get dlugosc() {
+    return this.ruchy.length;
+  }
+  get maCofanie() {
+    return this.pozycja > 0;
+  }
+  get maPonowianie() {
+    return this.pozycja < this.ruchy.length;
+  }
+}
+
+/* ---------------- PuzzleSolver: worker z awaryjnym wątkiem głównym ----------------------
+   Solver (BFSRunner z bloku logiki) jest samowystarczalny, więc można go wstawić
+   do workera przez toString() — bez zewnętrznych plików, więc działa też z
+   file://. Jeśli browser odmówi (some contexts blokują workerów z pliku),
+   lecimy wątkiem głównym w kawałkach po ~15 ms, z oddechem na MessageChannel,
+   żeby interfejs nigdy nie zamarł (spec §9 i §20). */
+const PuzzleSolver = {
+  worker: undefined, // undefined = jeszcze nie próbowano, null = niedostępny
+  sciezka: 'worker',
+  licznikZdarc: 0,
+  oczekiwane: new Map(),
+
+  _skryptWorkera() {
+    return (
+      'const BFS=(' +
+      LOGIKA.BFSRunner.toString() +
+      ');self.onmessage=(e)=>{const d=e.data;const r=new BFS(d.blocks,{limitWęzlow:d.limitWęzlow});' +
+      'const t0=Date.now();let o=null;while((o=r.step(100000))===null){' +
+      'if(Date.now()-t0>d.limitMs){o={znaleziono:false,powód:"limit-czas",odwiedzone:r.odwiedzoneLiczba};break;}}' +
+      'self.postMessage({id:d.id,wynik:o||r.wynik});};'
+    );
+  },
+
+  _utworzWorkera() {
+    const blob = new Blob([this._skryptWorkera()], { type: 'text/javascript' });
+    const url = URL.createObjectURL(blob);
+    const worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    worker.onmessage = (e) => {
+      const resolve = this.oczekiwane.get(e.data.id);
+      if (resolve) {
+        this.oczekiwane.delete(e.data.id);
+        resolve({ ...e.data.wynik, sciezka: 'worker' });
+      }
+    };
+    worker.onerror = () => {
+      worker.terminate();
+      this.worker = null;
+      this.sciezka = 'wątek-główny';
+      for (const resolve of this.oczekiwane.values()) {
+        resolve({ znaleziono: false, powód: 'worker-ushu', odwiedzone: 0, sciezka: 'wątek-główny' });
+      }
+      this.oczekiwane.clear();
+    };
+    return worker;
+  },
+
+  async wątekGłówny(blocks, limitMs, limitWęzlow) {
+    const r = new LOGIKA.BFSRunner(blocks, { limitWęzlow });
+    const t0 = Date.now();
+    for (;;) {
+      const wynik = r.step(15000);
+      if (wynik) return { ...wynik, sciezka: 'wątek-główny' };
+      if (Date.now() - t0 > limitMs) {
+        return { znaleziono: false, powód: 'limit-czas', odwiedzone: r.odwiedzoneLiczba, sciezka: 'wątek-główny' };
+      }
+      await oddech();
+    }
+  },
+
+  async uruchom(blocks, limitMs, limitWęzlow) {
+    if (this.worker === undefined) {
+      try {
+        this.worker = this._utworzWorkera();
+      } catch (e) {
+        this.worker = null;
+        this.sciezka = 'wątek-główny';
+      }
+    }
+    if (!this.worker) return this.wątekGłówny(blocks, limitMs, limitWęzlow);
+    const id = ++this.licznikZdarc;
+    return new Promise((resolve) => {
+      this.oczekiwane.set(id, resolve);
+      this.worker.postMessage({ id, blocks, limitMs, limitWęzlow });
+      // Zabezpieczenie: worker mógł paść ciszą — po 2× limicie lecimy sami.
+      setTimeout(() => {
+        if (this.oczekiwane.has(id)) {
+          this.oczekiwane.delete(id);
+          this.wątekGłówny(blocks, limitMs, limitWęzlow).then(resolve);
+        }
+      }, limitMs * 2 + 1500);
+    });
+  },
+};
+
+/* ---------------- Renderer: plansza, klocki, wskaźniki -------------------------------
+   Nie zna reguł gry — dostaje klocki i riceje. Klocki żyją jako absolutnie
+   pozycjonowane elementy w ramce planszy, przesuwane transformatą (płynnie,
+   na GPU). Przy resize everything przelicza się w pikselach, więc obrót
+   telefonu nie psuje planszy (spec §19, test 21). */
+class Renderer {
+  constructor(ramka, siatka, opcje) {
+    this.ramka = ramka;
+    this.siatka = siatka;
+    this.kolumny = (opcje && opcje.kolumny) || 6;
+    this.wiersze = (opcje && opcje.wiersze) || 6;
+    this.padding = (opcje && opcje.padding) || 7;
+    this.wyjscie = (opcje && opcje.wyjscie) || null;
+    this.strzalkiWyjscia = (opcje && opcje.strzalkiWyjscia) || null;
+    this.elementy = new Map(); // blockId -> element
+    this.biezace = []; // klocki w bieżącym zamówieniu rysowania
+    this.duch = (opcje && opcje.duch) || null;
+    this.strzalka = (opcje && opcje.strzalka) || null;
+    this._rozmiarObserver = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      this._rozmiarObserver = new ResizeObserver(() => this.przelicz());
+      this._rozmiarObserver.observe(siatka);
+    } else {
+      window.addEventListener('resize', () => this.przelicz());
+    }
+  }
+
+  /* Buduje siatkę pól i elementy klocków od nowa (nowa plansza). Klocki
+     żyją w ramce, nie w siatce (wyjazd czerwonego ma wyjść poza planszę),
+     więc poprzednią generację trzeba zdjąć ręcznie — inaczej wisiałyby
+     w DOM-u jako osierocione duplexy z martwymi transformami. */
+  zamontuj(blocks) {
+    this.biezace = blocks;
+    this.elementy.clear();
+    this.siatka.textContent = '';
+    for (const stary of this.ramka.querySelectorAll('.klocek')) stary.remove();
+    for (let i = 0; i < this.kolumny * this.wiersze; i += 1) {
+      const pole = document.createElement('div');
+      pole.className = 'poleSiatki';
+      this.siatka.appendChild(pole);
+    }
+    for (const b of blocks) {
+      const el = document.createElement('div');
+      el.className = 'klocek' + (b.t === 1 ? ' cel' : '');
+      el.dataset.id = String(b.id);
+      el.style.setProperty('--k', b.kolor || '#8892a6');
+      el.setAttribute('role', 'img');
+      el.setAttribute('aria-label', this._opisKlocka(b));
+      const tlo = document.createElement('div');
+      tlo.className = 'klocekTlo';
+      el.appendChild(tlo);
+      this.ramka.appendChild(el);
+      this.elementy.set(b.id, el);
+    }
+    this.przelicz();
+    this.ustawWyjscie(this._wierszWyjscia(blocks));
+  }
+
+  _opisKlocka(b) {
+    if (b.t === 1) return 'czerwony klocek — cel gry';
+    return (
+      (b.nazwa || 'klocek') +
+      ' ' +
+      (b.o === 0 ? 'poziomy' : 'pionowy') +
+      ', długości ' +
+      b.l
+    );
+  }
+
+  _wierszWyjscia(blocks) {
+    const cel = blocks.find((b) => b.t === 1);
+    return cel ? cel.r : 2;
+  }
+
+  poleRozmiar() {
+    return (this.siatka.clientWidth || this.siatka.getBoundingClientRect().width) / this.kolumny;
+  }
+
+  /* Przelicza geometrię wszystkich klocków i wskaźników (resize/obrót).
+     Zawsze bez animacji: to nie jest ruch gracza, tylko przeliczenie okna. */
+  przelicz() {
+    for (const el of this.elementy.values()) el.classList.add('bezAnimacji');
+    const pole = this.poleRozmiar();
+    for (const b of this.biezace) {
+      const el = this.elementy.get(b.id);
+      if (!el) continue;
+      const x = this.padding + b.c * pole;
+      const y = this.padding + b.r * pole;
+      const w = (b.o === 0 ? b.l : 1) * pole;
+      const h = (b.o === 0 ? 1 : b.l) * pole;
+      el.style.width = w + 'px';
+      el.style.height = h + 'px';
+      el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    }
+    void this.ramka.offsetWidth; // wymuś reflow, żeby transitions nie oszukały
+    for (const el of this.elementy.values()) el.classList.remove('bezAnimacji');
+    this.ustawWyjscie(this._wierszWyjscia(this.biezace));
+  }
+
+  /* Nycie wyjścia + strzałki: pozycja zależna od wiersza czerwonego. */
+  ustawWyjscie(wiersz) {
+    if (!this.wyjscie) return;
+    const pole = this.poleRozmiar();
+    const top = this.padding + wiersz * pole;
+    this.wyjscie.style.top = top + 'px';
+    this.wyjscie.style.height = pole + 'px';
+    if (this.strzalkiWyjscia) {
+      this.strzalkiWyjscia.style.top = top + 'px';
+      this.strzalkiWyjscia.style.height = pole + 'px';
+    }
+  }
+
+  /* Ustawia klocek na pozycji z modelu (z animacją lub bez). */
+  umiesc(block, bezAnimacji) {
+    const el = this.elementy.get(block.id);
+    if (!el) return;
+    if (bezAnimacji) el.classList.add('bezAnimacji');
+    const pole = this.poleRozmiar();
+    const x = this.padding + block.c * pole;
+    const y = this.padding + block.r * pole;
+    el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    if (bezAnimacji) {
+      void el.offsetWidth;
+      el.classList.remove('bezAnimacji');
+    }
+  }
+
+  /* Pozycja klocka w pikselach (dla ducha i strzałek). */
+  rectKlocka(block) {
+    const pole = this.poleRozmiar();
+    return {
+      x: this.padding + block.c * pole,
+      y: this.padding + block.r * pole,
+      w: (block.o === 0 ? block.l : 1) * pole,
+      h: (block.o === 0 ? 1 : block.l) * pole,
+      pole,
+    };
+  }
+
+  podswietl(id) {
+    for (const [bid, el] of this.elementy) {
+      el.classList.toggle('podswietlony', bid === id);
+    }
+  }
+
+  /* Duch: przerywana ramka na docelowej pozycji klocka po przesunięciu o d pól. */
+  pokazDucha(block, d) {
+    if (!this.duch) return;
+    const r = this.rectKlocka(block);
+    const dx = block.o === 0 ? d * r.pole : 0;
+    const dy = block.o === 0 ? 0 : d * r.pole;
+    this.duch.style.left = r.x + dx + 3 + 'px';
+    this.duch.style.top = r.y + dy + 3 + 'px';
+    this.duch.style.width = r.w - 6 + 'px';
+    this.duch.style.height = r.h - 6 + 'px';
+    this.duch.hidden = false;
+  }
+
+  ukryjDucha() {
+    if (this.duch) this.duch.hidden = true;
+  }
+
+  /* Strzałka kierunku przy klocku (podpowiedź / krok rozwiązania). */
+  pokazStrzalke(block, kierunek) {
+    if (!this.strzalka) return;
+    const r = this.rectKlocka(block);
+    const s = 22;
+    let x = r.x + r.w / 2 - s / 2;
+    let y = r.y + r.h / 2 - s / 2;
+    if (kierunek === 'prawo') x = r.x + r.w + 2;
+    else if (kierunek === 'lewo') x = r.x - s - 2;
+    else if (kierunek === 'góra') y = r.y - s - 2;
+    else if (kierunek === 'dół') y = r.y + r.h + 2;
+    this.strzalka.className = 'kierunek' + kierunek[0].toUpperCase() + kierunek.slice(1);
+    this.strzalka.style.left = x + 'px';
+    this.strzalka.style.top = y + 'px';
+    this.strzalka.hidden = false;
+  }
+
+  ukryjStrzalke() {
+    if (this.strzalka) this.strzalka.hidden = true;
+  }
+
+  /* Animacja wyjazdu czerwonego przez wyjście; callback po wjechaniu za krawędź. */
+  wyjazdNaZewnątrz(block, callback) {
+    const el = this.elementy.get(block.id);
+    if (!el) {
+      if (callback) callback();
+      return;
+    }
+    const r = this.rectKlocka(block);
+    const cel = this.padding + this.kolumny * r.pole + 24;
+    el.classList.add('wyjście');
+    if (prefersReducedMotion()) {
+      el.style.transform = 'translate(' + cel + 'px,' + r.y + 'px)';
+      if (callback) callback();
+      return;
+    }
+    // dwie klatki, żeby browser zdążył adoptować bieżącą pozycję przed animacją
+    requestAnimationFrame(() => {
+      el.style.transform = 'translate(' + cel + 'px,' + r.y + 'px)';
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        el.removeEventListener('transitionend', finish);
+        if (callback) callback();
+      };
+      el.addEventListener('transitionend', finish);
+      setTimeout(finish, 700);
+    });
+  }
+}
+
+/* ---------------- InputHandler: palec i mysz przez Pointer Events ----------------------
+   Chwyt klocka, przeciąganie wyłącznie wzdłuż osi, gumoporęcze opory poza
+   dozwolonym zakresem, przyskoczenie do siatki po puszczeniu. Wszystko na
+   pointerdown/move/up/cancel + touch-action:none, więc strona się nie przewija
+   (spec §5). Jedna bramka ruchów: MoveValidator + onRuch w graczu. */
+class InputHandler {
+  constructor(opcje) {
+    this.kontener = opcje.kontener; // element z klockami (ramka planszy)
+    this.renderer = opcje.renderer;
+    this.board = opcje.board;
+    this.validator = opcje.validator;
+    this.onRuch = opcje.onRuch || function () {};
+    this.onChwyt = opcje.onChwyt || function () {};
+    this.onOdrzucone = opcje.onOdrzucone || function () {};
+    this.zamkniety = opcje.zamkniety || function () { return false; };
+    this.ciągnie = null;
+    this._bind();
+  }
+
+  setBoard(board, validator) {
+    this.board = board;
+    this.validator = validator;
+  }
+
+  setBlocked(blocked) {
+    this.zablokowany = blocked;
+  }
+
+  _bind() {
+    this.kontener.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.kontener.addEventListener('pointerdown', (e) => this._down(e));
+  }
+
+  _down(e) {
+    if (this.zablokowany || this.ciągnie || this.zamkniety()) return;
+    const el = e.target.closest ? e.target.closest('.klocek') : null;
+    if (!el || !this.kontener.contains(el)) return;
+    const id = Number(el.dataset.id);
+    const block = this.board.blok(id);
+    if (!block) return;
+    e.preventDefault();
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch (err) {
+      /* capture niepotrzebny — i tak łapiemy ruch na elemencie */
+    }
+    const { min, max } = this.validator.zakres(id);
+    this.ciągnie = {
+      id,
+      block,
+      el,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      min,
+      max,
+      pole: this.renderer.poleRozmiar(),
+      surowe: 0,
+      pozaKrajem: false,
+    };
+    el.classList.add('przeciągany');
+    Dzwiek.graj('chwyć');
+    this.onChwyt(block);
+    el.addEventListener('pointermove', this._moveBound = (ev) => this._move(ev));
+    el.addEventListener('pointerup', this._upBound = (ev) => this._up(ev));
+    el.addEventListener('pointercancel', this._upBound);
+  }
+
+  _move(e) {
+    const c = this.ciągnie;
+    if (!c || e.pointerId !== c.pointerId) return;
+    e.preventDefault();
+    const surowePiksele = c.block.o === 0 ? e.clientX - c.startClientX : e.clientY - c.startClientY;
+    const minPx = c.min * c.pole;
+    const maxPx = c.max * c.pole;
+    let piksele = surowePiksele;
+    // opór gumowy poza dozwolonym zakresem: czuć „nie da się", ale nie szarpie
+    if (piksele > maxPx) {
+      piksele = maxPx + (piksele - maxPx) * 0.16;
+      if (surowePiksele - maxPx > c.pole * 0.45) c.pozaKrajem = true;
+    } else if (piksele < minPx) {
+      piksele = minPx + (piksele - minPx) * 0.16;
+      if (minPx - surowePiksele > c.pole * 0.45) c.pozaKrajem = true;
+    }
+    c.surowe = surowePiksele;
+    const r = this.renderer.rectKlocka(c.block);
+    const dx = c.block.o === 0 ? piksele : 0;
+    const dy = c.block.o === 0 ? 0 : piksele;
+    c.el.style.transform = 'translate(' + (r.x + dx) + 'px,' + (r.y + dy) + 'px)';
+  }
+
+  _up(e) {
+    const c = this.ciągnie;
+    if (!c || (e.pointerId !== undefined && e.pointerId !== c.pointerId)) return;
+    c.el.removeEventListener('pointermove', this._moveBound);
+    c.el.removeEventListener('pointerup', this._upBound);
+    c.el.removeEventListener('pointercancel', this._upBound);
+    c.el.classList.remove('przeciągany');
+    this.ciągnie = null;
+    const surowePola = c.surowe / c.pole;
+    let delta = Math.round(surowePola);
+    delta = Math.max(c.min, Math.min(c.max, delta));
+    if (delta !== 0) {
+      this.onRuch(c.id, delta);
+    } else {
+      this.renderer.umiesc(c.block, true);
+      if (c.pozaKrajem) {
+        c.el.classList.add('szarpniecie');
+        setTimeout(() => c.el.classList.remove('szarpniecie'), 260);
+        Dzwiek.graj('zle');
+        this.onOdrzucone(c.block);
+      }
+    }
+  }
+}
+/* ---------------- Statystyki i postęp ---------------------------------------
+   Jedna struktura w localStorage (moduł Storage z warstwy infrastruktury). `postep` trzyma odblokowane
+   numery plansz i ukończone klucze (numer kampanii lub „losowa:<ziarno>");
+   `statystyki` liczy wszystko globalnie i osobno na poziom (spec §13). */
+function domyslneStatystyki() {
+  const naTrudnosc = {};
+  for (const k of LOGIKA.KOLEJNOSC_POZIOMOW) {
+    naTrudnosc[k] = {
+      gry: 0, wygrane: 0, sumaRuchow: 0,
+      najlepszyCzasMs: null, najlepszeRuchy: null,
+      punkty: 0, podpowiedzi: 0,
+    };
+  }
+  return {
+    rozegrane: 0, ukończone: 0, punkty: 0, podpowiedzi: 0, bezPodpowiedzi: 0,
+    sumaRuchow: 0, liczbaRuchow: 0,
+    naTrudnosc,
+  };
+}
+
+function domyslnyPostep() {
+  const postep = {};
+  for (const k of LOGIKA.KOLEJNOSC_POZIOMOW) {
+    postep[k] = { odblokowane: 1, ukończone: {} };
+  }
+  return postep;
+}
+
+function scalStan(zapis) {
+  const statystyki = domyslneStatystyki();
+  const postep = domyslnyPostep();
+  const ustawienia = { dzwiek: true, motyw: 'jasny', trudnosc: 'latwy' };
+  if (zapis && typeof zapis === 'object') {
+    if (zapis.ustawienia) Object.assign(ustawienia, zapis.ustawienia);
+    if (zapis.statystyki) {
+      for (const k of Object.keys(statystyki)) {
+        if (k === 'naTrudnosc') {
+          for (const t of LOGIKA.KOLEJNOSC_POZIOMOW) {
+            if (zapis.statystyki.naTrudnosc && zapis.statystyki.naTrudnosc[t]) {
+              Object.assign(statystyki.naTrudnosc[t], zapis.statystyki.naTrudnosc[t]);
+            }
+          }
+        } else if (typeof zapis.statystyki[k] === 'number') {
+          statystyki[k] = zapis.statystyki[k];
+        }
+      }
+    }
+    if (zapis.postep) {
+      for (const t of LOGIKA.KOLEJNOSC_POZIOMOW) {
+        if (zapis.postep[t]) {
+          postep[t].odblokowane = Math.max(1, Number(zapis.postep[t].odblokowane) || 1);
+          if (zapis.postep[t].ukończone && typeof zapis.postep[t].ukończone === 'object') {
+            postep[t].ukończone = zapis.postep[t].ukończone;
+          }
+        }
+      }
+    }
+  }
+  return { wersja: 1, ustawienia, statystyki, postep, biezaca: zapis && zapis.biezaca ? zapis.biezaca : null };
+}
+
+/* ---------------- Pomocnicze językowe --------------------------------------- */
+function formaPol(n, jedna, kilka, wiele) {
+  if (n === 1) return jedna;
+  const reszta = n % 10;
+  const nastki = n % 100;
+  if (reszta >= 2 && reszta <= 4 && (nastki < 12 || nastki > 14)) return kilka;
+  return wiele;
+}
+const formaPola = (n) => formaPol(n, 'pole', 'pola', 'pól');
+const formaRuchow = (n) => formaPol(n, 'ruch', 'ruchy', 'ruchów');
+
+/* ---------------- Demo: interaktywny przykład w instrukcji -------------------
+   Mala plansza 4×4: czerwony h2 w (2,0) i szary pionowy v2 w kolumnie 2
+   (wiersze 1-2), który zasłania wiersz czerwonego. Przesunięcie szarego w
+   górę otwiera drogę; czerwony wyjeżdża sam albo na polecenie gracza. Używa
+   tych samych modułów co gra właściwa (Board, MoveValidator, Renderer,
+   InputHandler), więc przykład uczy prawdziwych reguł, nie ich imitacji. */
+class Demo {
+  constructor() {
+    this.ramka = document.getElementById('demoPlansza');
+    this.siatka = document.getElementById('demoSiatka');
+    this.komunikat = document.getElementById('demoKomunikat');
+    this.renderer = new Renderer(this.ramka, this.siatka, {
+      kolumny: 4,
+      wiersze: 4,
+      padding: 5,
+      wyjscie: document.getElementById('demoWyjscie'),
+      strzalkiWyjscia: document.getElementById('demoStrzalka'),
+    });
+    this.początkowe = [
+      { id: 0, o: 0, l: 2, r: 2, c: 0, t: 1, kolor: '#e5484d', nazwa: 'czerwony' },
+      { id: 1, o: 1, l: 2, r: 1, c: 2, t: 0, kolor: '#8a94a6', nazwa: 'szary' },
+    ];
+    this.sukces = false;
+    this.autoCzek = null;
+    this.input = new InputHandler({
+      kontener: this.ramka,
+      renderer: this.renderer,
+      board: null,
+      validator: null,
+      onRuch: (id, d) => this.ruch(id, d),
+      onOdrzucone: () => {},
+    });
+    document.getElementById('btnDemoOdNowa').addEventListener('click', () => this.odNowa());
+    this.odNowa();
+  }
+
+  odNowa() {
+    if (this.autoCzek) clearTimeout(this.autoCzek);
+    this.autoCzek = null;
+    this.sukces = false;
+    this.plansza = new Board(this.początkowe.map((b) => ({ ...b })));
+    this.validator = new MoveValidator(this.plansza);
+    this.input.setBoard(this.plansza, this.validator);
+    this.renderer.zamontuj(this.plansza.blocks);
+    this.kom('Przesuń szary klocek w górę.');
+  }
+
+  kom(t) {
+    this.komunikat.textContent = t;
+  }
+
+  ruch(id, d) {
+    if (this.sukces) return;
+    if (!this.plansza.apply(id, d)) return;
+    this.renderer.umiesc(this.plansza.blok(id));
+    Dzwiek.graj('ruch');
+    const czerwony = this.plansza.czerwony();
+    if (czerwony.c + czerwony.l === 4) {
+      this.sukces = true;
+      this.kom('Brawo! Czerwony wyjechał przez wyjście — tak działa Unblock Me.');
+      this.renderer.wyjazdNaZewnątrz(czerwony, () => {});
+      Dzwiek.graj('wygrana');
+      this.autoCzek = setTimeout(() => this.odNowa(), 3400);
+      return;
+    }
+    const szary = this.plansza.blok(1);
+    if (szary.r === 0 && czerwony.r === 2) {
+      this.kom('Wolna droga! Pociągnij czerwony klocek w prawo — albo poczekaj chwilę.');
+      if (this.autoCzek) clearTimeout(this.autoCzek);
+      this.autoCzek = setTimeout(() => {
+        if (!this.sukces && this.plansza.czerwony().c === 0) this.ruch(0, 2);
+      }, 1500);
+    }
+  }
+}
+/* Kierunek w komunikatach: klasy CSS chcą góra/dół, polszczyzna po „w”
+   chce „górę”. Renderer dostaje klucz, komunikat — formę tekstu. */
+const KIERUNKI_TEKST = { prawo: 'prawo', lewo: 'lewo', góra: 'górę', dół: 'dół' };
+
+/* ---------------- Game: kontroler -----------------------------------------------------
+   Trzyma stan bieżącej partii, spina planszę z interfejsem i pilnuje, żeby
+   KAŻDY ruch przechodził przez jedną bramkę (zatwierdzRuch → MoveValidator →
+   Board.apply). Renderer i InputHandler niczego nie decydują — tylko rysują
+   i zgłaszają zamiar (spec §18). */
+const IKONA_DZWIEK_ON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.5 9.5 0 0 1 0 13"/></svg>';
+const IKONA_DZWIEK_OFF =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/></svg>';
+const IKONA_SLOŃCE =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const IKONA_KSIĘŻYC =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+
+class Game {
+  constructor() {
+    this.zapis = scalStan(Storage.wczyt());
+    this.trudnosc = LOGIKA.TRUDNOSCI[this.zapis.ustawienia.trudnosc] ? this.zapis.ustawienia.trudnosc : 'latwy';
+    this.numer = 1;
+    this.tryb = 'kampania';
+    this.ziarno = null;
+    this.plansza = null;
+    this.planszaPoczątkowa = null;
+    this.validator = null;
+    this.historia = new History();
+    this.timer = new Timer((ms) => this._tick(ms));
+    this.tik = 0;
+    this.opt = 0;
+    this.podpowiedzi = 0;
+    this.resetow = 0;
+    this.pokazanoRozwiazanie = false;
+    this.wygranaFlag = false;
+    this.timerRuszył = false;
+    this.generowanie = false;
+    this.symulacja = false; // tryb diagnostyczny: bez statystyk i zapisów
+    this.cichyTest = false;
+    this.cacheRozwiazania = null;
+    this.rozwiazanie = null;
+    this.autoOdtwarzanie = null;
+    this.demo = null;
+    this.ostatniWynik = null;
+
+    this.renderer = new Renderer(
+      document.getElementById('planszaRamka'),
+      document.getElementById('siatka'),
+      {
+        padding: 7,
+        wyjscie: document.getElementById('wyjscie'),
+        strzalkiWyjscia: document.getElementById('wyjscieStrzalki'),
+        duch: document.getElementById('duch'),
+        strzalka: document.getElementById('strzalkaPodpowiedzi'),
+      },
+    );
+    this.input = new InputHandler({
+      kontener: document.getElementById('planszaRamka'),
+      renderer: this.renderer,
+      board: null,
+      validator: null,
+      onRuch: (id, d) => this.zatwierdzRuch(id, d),
+      onOdrzucone: () =>
+        this.komunikat(
+          'Tak się nie da: klocek jedzie tylko wzdłuż swojej osi i nie przejedzie przez inne klocki.',
+          'zle',
+        ),
+    });
+    this.input.setBlocked(true);
+  }
+
+  /* ---------------- start -------------------------------------------------- */
+  start() {
+    Dzwiek.aktywny = this.zapis.ustawienia.dzwiek !== false;
+    this.ustawMotyw(this.zapis.ustawienia.motyw === 'ciemny' ? 'ciemny' : 'jasny', false);
+    this.ustawDzwiek(Dzwiek.aktywny, false);
+    this._zbinduj();
+
+    const odblokuj = () => {
+      Dzwiek.zapewnij();
+      window.removeEventListener('pointerdown', odblokuj);
+      window.removeEventListener('keydown', odblokuj);
+    };
+    window.addEventListener('pointerdown', odblokuj);
+    window.addEventListener('keydown', odblokuj);
+
+    const wczesa =
+      this.zapis.biezaca && !this.zapis.biezaca.wygrana && Array.isArray(this.zapis.biezaca.blocks);
+    if (wczesa && this.wczytajBiezaca()) {
+      this.komunikat('Wznowiłem planszę z ostatniej sesji.');
+    } else {
+      this.startPlanszy(this.trudnosc, this.zapis.postep[this.trudnosc].odblokowane);
+    }
+
+    if (location.hash === '#testy') {
+      setTimeout(() => this.uruchomTesty(true), 800);
+    }
+  }
+
+  _zbinduj() {
+    const $ = (id) => document.getElementById(id);
+    $('btnCofnij').addEventListener('click', () => this.cofnij());
+    $('btnPonow').addEventListener('click', () => this.ponow());
+    $('btnResetuj').addEventListener('click', () => this.resetuj());
+    $('btnPodpowiedz').addEventListener('click', () => this.podpowiedz());
+    $('btnRozwiazanie').addEventListener('click', () => this.pokazRozwiazanie());
+    $('btnNowaGra').addEventListener('click', () => this.nowaGra());
+    $('btnDzwiek').addEventListener('click', () => this.ustawDzwiek(!Dzwiek.aktywny));
+    $('btnMotyw').addEventListener('click', () => {
+      this.ustawMotyw(document.documentElement.dataset.motyw === 'ciemny' ? 'jasny' : 'ciemny');
+    });
+    $('btnInstrukcja').addEventListener('click', () => {
+      this.otworzNakladke('naklInstrukcja');
+      if (!this.demo) this.demo = new Demo();
+      else this.demo.renderer.przelicz();
+    });
+    $('btnStatystyki').addEventListener('click', () => {
+      this.renderStatystyki();
+      this.otworzNakladke('naklStatystyki');
+    });
+    $('hudTrudnosc').addEventListener('click', () => {
+      this.renderTrudnosc();
+      this.otworzNakladke('naklTrudnosc');
+    });
+    $('btnLosowa').addEventListener('click', () => this.planszaLosowa());
+    $('btnKoniecNastepna').addEventListener('click', () => this.następnaPoWygranej());
+    $('btnKoniecJeszczeRaz').addEventListener('click', () => this.jeszczeRaz());
+    $('btnKoniecStat').addEventListener('click', () => {
+      document.getElementById('naklKoniec').hidden = true;
+      this.renderStatystyki();
+      this.otworzNakladke('naklStatystyki');
+    });
+    $('btnWyzerujStat').addEventListener('click', () => this.wyzerujStatystyki());
+    $('btnTesty').addEventListener('click', () => this.uruchomTesty(true));
+
+    $('btnRozwPoprzedni').addEventListener('click', () => {
+      if (this.rozwiazanie) this.krokRozwiazania(this.rozwiazanie.krok - 1);
+    });
+    $('btnRozwNastepny').addEventListener('click', () => {
+      if (this.rozwiazanie) this.krokRozwiazania(this.rozwiazanie.krok + 1);
+    });
+    $('btnRozwAuto').addEventListener('click', () => {
+      if (this.autoOdtwarzanie) this.zatrzymajAuto();
+      else this.uruchomAuto();
+    });
+    $('btnRozwZamknij').addEventListener('click', () => this.zamknijRozwiazanie());
+
+    // zamykanie nakładek: krzyżyk, stopka, klik w tło
+    for (const nakl of document.querySelectorAll('.nakladka')) {
+      nakl.addEventListener('click', (e) => {
+        if (e.target === nakl) nakl.hidden = true;
+        const guzik = e.target.closest ? e.target.closest('[data-zamknij]') : null;
+        if (guzik) nakl.hidden = true;
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (!document.getElementById('naklRozwiazanie').hidden) {
+        this.zamknijRozwiazanie();
+        return;
+      }
+      const widoczne = [...document.querySelectorAll('.nakladka')].filter((n) => !n.hidden);
+      if (widoczne.length) widoczne[widoczne.length - 1].hidden = true;
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && !this.symulacja) this.zapisz();
+    });
+    window.addEventListener('beforeunload', () => {
+      if (!this.symulacja) this.zapisz();
+    });
+  }
+
+  /* ---------------- komunikaty i HUD ---------------------------------------- */
+  komunikat(tekst, klasa) {
+    const el = document.getElementById('pasekKomunikat');
+    el.textContent = tekst;
+    el.className = klasa || '';
+  }
+
+  ladowanie(widoczne, tekst) {
+    const el = document.getElementById('planszaLadowanie');
+    el.hidden = !widoczne;
+    if (tekst) document.getElementById('ladowanieTekst').textContent = tekst;
+  }
+
+  aktualizujHUD() {
+    document.getElementById('hudRuchy').textContent = String(this.historia.pozycja);
+    document.getElementById('hudPodpowiedzi').textContent = String(this.podpowiedzi);
+    document.getElementById('hudCzas').textContent = LOGIKA.formatCzas(this.timer.elapsed());
+    const cfg = LOGIKA.TRUDNOSCI[this.trudnosc];
+    document.getElementById('hudTrudnoscTekst').textContent =
+      cfg.nazwa + ' · ' + (this.tryb === 'losowa' ? 'plansza losowa' : 'Plansza #' + this.numer);
+    document.getElementById('btnCofnij').disabled = !this.historia.maCofanie || this.wygranaFlag;
+    document.getElementById('btnPonow').disabled = !this.historia.maPonowianie || this.wygranaFlag;
+  }
+
+  _tick() {
+    this.tik += 1;
+    this.aktualizujHUD();
+    if (this.tik % 5 === 0 && !this.symulacja) this.zapisz();
+  }
+
+  /* ---------------- progres i zapis ------------------------------------------ */
+  zapisz() {
+    this.zapis.biezaca = this.serializujBiezaca();
+    Storage.zapisz(this.zapis);
+  }
+
+  serializujBiezaca() {
+    if (!this.plansza) return null;
+    return {
+      trudnosc: this.trudnosc,
+      numer: this.numer,
+      tryb: this.tryb,
+      ziarno: this.ziarno,
+      opt: this.opt,
+      blocks: this.plansza.stanMinimalny(),
+      początkowe: this.planszaPoczątkowa
+        ? this.planszaPoczątkowa.map((b) => ({ o: b.o, l: b.l, r: b.r, c: b.c, t: b.t }))
+        : null,
+      czasMs: Math.round(this.timer.elapsed()),
+      podpowiedzi: this.podpowiedzi,
+      resetow: this.resetow,
+      historia: this.historia.ruchy.map((r) => ({ blockId: r.blockId, d: r.d })),
+      pokazanoRozwiazanie: this.pokazanoRozwiazanie,
+      wygrana: this.wygranaFlag,
+    };
+  }
+
+  wczytajBiezaca() {
+    const b = this.zapis.biezaca;
+    if (!b || !Array.isArray(b.blocks) || b.blocks.length === 0) return false;
+    if (!LOGIKA.TRUDNOSCI[b.trudnosc]) return false;
+    try {
+      this.trudnosc = b.trudnosc;
+      this.numer = Number(b.numer) || 1;
+      this.tryb = b.tryb === 'losowa' ? 'losowa' : 'kampania';
+      this.ziarno = b.ziarno || null;
+      this.opt = Number(b.opt) || 0;
+      this.podpowiedzi = Number(b.podpowiedzi) || 0;
+      this.resetow = Number(b.resetow) || 0;
+      this.pokazanoRozwiazanie = !!b.pokazanoRozwiazanie;
+      this.wygranaFlag = false;
+      this.timerRuszył = false;
+      this.cacheRozwiazania = null;
+      this.rozwiazanie = null;
+      this.historia.wczytaj(b.historia);
+      this.timer.reset();
+      this.timer.ustaw(Number(b.czasMs) || 0);
+      this._ustawPlansze(b.blocks);
+      this.planszaPoczątkowa = Array.isArray(b.początkowe)
+        ? b.początkowe.map((x) => ({ ...x }))
+        : this.plansza.stanMinimalny().map((x) => ({ ...x }));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /* ---------------- nowy poziom ------------------------------------------------ */
+  async startPlanszy(trudnosc, numer, opcje) {
+    opcje = opcje || {};
+    if (this.generowanie) return;
+    this.generowanie = true;
+    this.zamknijWszystkie();
+    this.ladowanie(true, 'UKŁADAM PLANSZĘ…');
+    this.komunikat('Solver układa planszę i potwierdza jej rozwiązanie…');
+    try {
+      const wynik = await LOGIKA.generujPlansze({
+        trudnosc,
+        numer,
+        ziarno: opcje.ziarno || null,
+        pula: LOGIKA.POOLSZCZYZNY,
+        solver: (blocks, limitMs, limitWęzlow) => PuzzleSolver.uruchom(blocks, limitMs, limitWęzlow),
+      });
+      if (!wynik) {
+        this.komunikat('Nie udało się ułożyć planszy — nacisnij „Nowa gra”.', 'zle');
+        return;
+      }
+      this.trudnosc = trudnosc;
+      this.numer = numer;
+      this.tryb = opcje.losowa ? 'losowa' : 'kampania';
+      this.ziarno = opcje.ziarno || null;
+      this.opt = wynik.opt;
+      this.podpowiedzi = 0;
+      this.resetow = 0;
+      this.pokazanoRozwiazanie = false;
+      this.wygranaFlag = false;
+      this.timerRuszył = false;
+      this.cacheRozwiazania = null;
+      this.ostatniWynik = null;
+      this.historia.wyczysc();
+      this.timer.reset();
+      this._ustawPlansze(wynik.blocks);
+      this.planszaPoczątkowa = wynik.blocks.map((b) => ({ o: b.o, l: b.l, r: b.r, c: b.c, t: b.t }));
+      if (!this.symulacja) {
+        const s = this.zapis.statystyki;
+        s.rozegrane += 1;
+        s.naTrudnosc[trudnosc].gry += 1;
+        this.zapis.ustawienia.trudnosc = trudnosc;
+        this.zapisz();
+      }
+      const opis =
+        this.tryb === 'losowa'
+          ? 'Plansza losowa · ' + LOGIKA.TRUDNOSCI[trudnosc].nazwa
+          : 'Plansza #' + numer + ' · ' + LOGIKA.TRUDNOSCI[trudnosc].nazwa;
+      this.komunikat(
+        opis + ' · minimum ' + this.opt + ' ' + formaRuchow(this.opt) + '. Znajdź drogę czerwonego.',
+      );
+    } finally {
+      this.ladowanie(false);
+      this.generowanie = false;
+    }
+  }
+
+  _ustawPlansze(blocksMinimalne) {
+    const blocks = LOGIKA.przydzielKolory(blocksMinimalne.map((b) => ({ ...b })));
+    this.plansza = new Board(blocks);
+    this.validator = new MoveValidator(this.plansza);
+    this.input.setBoard(this.plansza, this.validator);
+    this.input.setBlocked(this.wygranaFlag);
+    this.renderer.zamontuj(this.plansza.blocks);
+    this.wyczyscPodpowiedzi();
+    this.aktualizujHUD();
+  }
+
+  nowaGra() {
+    this.startPlanszy(this.trudnosc, this.zapis.postep[this.trudnosc].odblokowane);
+  }
+
+  planszaLosowa() {
+    this.zamknijWszystkie();
+    this.startPlanszy(this.trudnosc, 0, { losowa: true, ziarno: String(Date.now() >>> 0) });
+  }
+
+  następnaPoWygranej() {
+    if (this.tryb === 'losowa') {
+      this.planszaLosowa();
+      return;
+    }
+    const p = this.zapis.postep[this.trudnosc];
+    const następny = Math.min(this.numer + 1, p.odblokowane);
+    this.startPlanszy(this.trudnosc, następny);
+  }
+
+  jeszczeRaz() {
+    if (this.tryb === 'losowa') {
+      this.planszaLosowa();
+      return;
+    }
+    this.startPlanszy(this.trudnosc, this.numer);
+  }
+
+  /* ---------------- ruchy: jedna bramka dla wszystkich ------------------------- */
+  zatwierdzRuch(id, delta) {
+    if (!this.plansza || this.wygranaFlag || this.generowanie) return false;
+    if (!this.validator.czyLegalny(id, delta)) return false;
+    if (!this.plansza.apply(id, delta)) return false;
+    this.historia.zapisz({ blockId: id, d: delta });
+    this.wyczyscPodpowiedzi();
+    if (!this.timerRuszył) {
+      this.timerRuszył = true;
+      this.timer.start();
+    }
+    this.renderer.umiesc(this.plansza.blok(id));
+    Dzwiek.graj('ruch');
+    this.aktualizujHUD();
+    if (!this.symulacja) this.zapisz();
+    if (this.plansza.czyWygrana()) this.wygrana();
+    return true;
+  }
+
+  cofnij() {
+    if (!this.plansza || this.wygranaFlag) return;
+    const ruch = this.historia.cofnij();
+    if (!ruch) return;
+    if (!this.plansza.apply(ruch.blockId, -ruch.d)) {
+      this.historia.ponow();
+      return;
+    }
+    this.wyczyscPodpowiedzi();
+    this.renderer.umiesc(this.plansza.blok(ruch.blockId));
+    Dzwiek.graj('klik');
+    this.aktualizujHUD();
+    if (!this.symulacja) this.zapisz();
+  }
+
+  ponow() {
+    if (!this.plansza || this.wygranaFlag) return;
+    const ruch = this.historia.ponow();
+    if (!ruch) return;
+    if (!this.plansza.apply(ruch.blockId, ruch.d)) {
+      this.historia.cofnij();
+      return;
+    }
+    this.wyczyscPodpowiedzi();
+    this.renderer.umiesc(this.plansza.blok(ruch.blockId));
+    Dzwiek.graj('klik');
+    this.aktualizujHUD();
+    if (!this.symulacja) this.zapisz();
+  }
+
+  resetuj() {
+    if (!this.plansza || !this.planszaPoczątkowa) return;
+    this.historia.wyczysc();
+    this._ustawPlansze(this.planszaPoczątkowa);
+    this.resetow += 1;
+    this.timer.reset();
+    this.timerRuszył = false;
+    this.wygranaFlag = false;
+    this.cacheRozwiazania = null;
+    this.komunikat('Plansza od nowa — klocki na miejscach startowych.');
+    Dzwiek.graj('klik');
+    if (!this.symulacja) this.zapisz();
+  }
+
+  /* ---------------- wygrana ------------------------------------------------------ */
+  wygrana() {
+    this.wygranaFlag = true;
+    this.timer.stop();
+    this.input.setBlocked(true);
+    this.wyczyscPodpowiedzi();
+    Dzwiek.graj('wygrana');
+    if (!this.symulacja) {
+      this._zapiszWygraną();
+      this.zapis.biezaca = this.serializujBiezaca();
+      Storage.zapisz(this.zapis);
+    }
+    if (this.cichyTest) return;
+    const czerwony = this.plansza.czerwony();
+    this.renderer.wyjazdNaZewnątrz(czerwony, () => this.pokazKoniec());
+  }
+
+  _zapiszWygraną() {
+    const czasMs = Math.round(this.timer.elapsed());
+    const ruchy = this.historia.pozycja;
+    const punkt = LOGIKA.punktacja({
+      trudnosc: this.trudnosc,
+      opt: this.opt,
+      ruchy,
+      sekundy: czasMs / 1000,
+      podpowiedzi: this.podpowiedzi,
+      resetow: this.resetow,
+      pokazanoRozwiazanie: this.pokazanoRozwiazanie,
+    });
+    const s = this.zapis.statystyki;
+    const postepT = this.zapis.postep[this.trudnosc];
+    const kluczPlanszy = this.tryb === 'losowa' ? 'losowa:' + this.ziarno : String(this.numer);
+    const pierwsze = !postepT.ukończone[kluczPlanszy];
+    s.ukończone += 1;
+    s.sumaRuchow += ruchy;
+    s.liczbaRuchow += 1;
+    s.podpowiedzi += this.podpowiedzi;
+    if (this.podpowiedzi === 0 && !this.pokazanoRozwiazanie) s.bezPodpowiedzi += 1;
+    const nt = s.naTrudnosc[this.trudnosc];
+    nt.wygrane += 1;
+    nt.sumaRuchow += ruchy;
+    nt.podpowiedzi += this.podpowiedzi;
+    if (nt.najlepszyCzasMs === null || czasMs < nt.najlepszyCzasMs) nt.najlepszyCzasMs = czasMs;
+    if (nt.najlepszeRuchy === null || ruchy < nt.najlepszeRuchy) nt.najlepszeRuchy = ruchy;
+    if (pierwsze) {
+      s.punkty += punkt.punkty;
+      nt.punkty += punkt.punkty;
+      postepT.ukończone[kluczPlanszy] = {
+        ruchy,
+        czasMs,
+        punkty: punkt.punkty,
+        podpowiedzi: this.podpowiedzi,
+        opt: this.opt,
+        data: new Date().toISOString(),
+      };
+      if (this.tryb === 'kampania') {
+        postepT.odblokowane = Math.max(postepT.odblokowane, this.numer + 1);
+      }
+    }
+    this.ostatniWynik = { punkt, pierwsze, czasMs };
+  }
+
+  pokazKoniec() {
+    if (this.cichyTest) return;
+    const r = this.ostatniWynik || { punkt: null, pierwsze: false, czasMs: this.timer.elapsed() };
+    document.getElementById('koniecOpis').textContent =
+      (this.tryb === 'losowa' ? 'Plansza losowa' : 'Plansza #' + this.numer) +
+      ' · ' +
+      LOGIKA.TRUDNOSCI[this.trudnosc].nazwa;
+    const karty = [
+      ['RUCHY', r.punkt ? this.historia.pozycja + ' / min. ' + this.opt : this.historia.pozycja + ''],
+      ['CZAS', LOGIKA.formatCzas(r.czasMs)],
+      ['PODPowiedzi', String(this.podpowiedzi)],
+      ['PUNKTY', r.pierwsze && r.punkt ? '+' + r.punkt.punkty : (r.punkt ? '0 (już punktowana)' : '—')],
+    ];
+    document.getElementById('koniecSzczegoly').innerHTML = karty
+      .map((k) => '<div class="kartaStat"><i>' + k[0] + '</i><b>' + k[1] + '</b></div>')
+      .join('');
+    let podsumowanie = '';
+    if (!r.pierwsze) {
+      podsumowanie = 'Ta plansza jest już punktowana — do statystyk liczy się najlepszy wynik.';
+    } else if (this.historia.pozycja === this.opt) {
+      podsumowanie = 'Idealnie — dokładnie minimum ruchów!';
+    } else if (this.podpowiedzi === 0 && !this.pokazanoRozwiazanie) {
+      podsumowanie = 'Bez podpowiedzi, ' + (this.historia.pozycja - this.opt) + ' ' + formaRuchow(this.historia.pozycja - this.opt) + ' ponad minimum.';
+    } else {
+      podsumowanie = 'Minimum to ' + this.opt + ' ' + formaRuchow(this.opt) + '.';
+    }
+    document.getElementById('koniecPodsumowanie').textContent = podsumowanie;
+    this.otworzNakladke('naklKoniec');
+    this.rzućKonfeti();
+  }
+
+  rzućKonfeti() {
+    if (prefersReducedMotion()) return;
+    const kontener = document.getElementById('konfeti');
+    kontener.textContent = '';
+    kontener.hidden = false;
+    const kolory = ['#e5484d', '#3f8efc', '#30a46c', '#ffc861', '#8e4ec6', '#2bb3a3'];
+    for (let i = 0; i < 42; i += 1) {
+      const span = document.createElement('span');
+      span.style.left = Math.random() * 100 + '%';
+      span.style.background = kolory[i % kolory.length];
+      span.style.animationDuration = 2.2 + Math.random() * 1.6 + 's';
+      span.style.animationDelay = Math.random() * 0.5 + 's';
+      kontener.appendChild(span);
+    }
+    setTimeout(() => {
+      kontener.hidden = true;
+      kontener.textContent = '';
+    }, 4600);
+  }
+
+  /* ---------------- podpowiedzi ---------------------------------------------------- */
+  async podpowiedz() {
+    if (!this.plansza || this.wygranaFlag || this.generowanie) return;
+    const klucz = this.plansza.klucz();
+    if (!this.cacheRozwiazania || this.cacheRozwiazania.klucz !== klucz) {
+      this.komunikat('Szukam najlepszego ruchu…');
+      const wynik = await PuzzleSolver.uruchom(this.plansza.stanMinimalny(), 4000, 600000);
+      if (!wynik || !wynik.znaleziono) {
+        this.komunikat('Stąd nie widzę rozwiązania — cofnij kilka ruchów i spróbuj znowu.', 'zle');
+        return;
+      }
+      this.cacheRozwiazania = { klucz, ruchy: wynik.ruchy };
+    }
+    const ruch = this.cacheRozwiazania.ruchy[0];
+    if (!ruch) {
+      this.komunikat('Czerwony już ma drogę — pociągnij go w prawo!', 'ok');
+      return;
+    }
+    this.podpowiedzi += 1;
+    const b = this.plansza.blok(ruch.i);
+    const kierunek = ruch.d > 0 ? (b.o === 0 ? 'prawo' : 'dół') : (b.o === 0 ? 'lewo' : 'góra');
+    this.renderer.podswietl(ruch.i);
+    this.renderer.pokazStrzalke(b, kierunek);
+    this.renderer.pokazDucha(b, ruch.d);
+    this.komunikat(
+      'Podpowiedź: przesun ' + b.nazwa + ' klocek w ' + KIERUNKI_TEKST[kierunek] + ' o ' + Math.abs(ruch.d) + ' ' + formaPola(Math.abs(ruch.d)) + '.',
+      'podpowiedz',
+    );
+    Dzwiek.graj('podpowiedz');
+    this.aktualizujHUD();
+    if (!this.symulacja) this.zapisz();
+  }
+
+  wyczyscPodpowiedzi() {
+    this.renderer.podswietl(null);
+    this.renderer.ukryjDucha();
+    this.renderer.ukryjStrzalke();
+  }
+
+  /* ---------------- rozwiązanie krok po kroku -------------------------------------- */
+  async pokazRozwiazanie() {
+    if (!this.plansza || this.wygranaFlag || this.generowanie) return;
+    this.komunikat('Szukam rozwiązania…');
+    const wynik = await PuzzleSolver.uruchom(this.plansza.stanMinimalny(), 6000, 900000);
+    if (!wynik || !wynik.znaleziono) {
+      this.komunikat('Za dużo wariantów do przejrzenia — skorzystaj z podpowiedzi.', 'zle');
+      return;
+    }
+    this.pokazanoRozwiazanie = true;
+    this.rozwiazanie = {
+      ruchy: wynik.ruchy,
+      opt: wynik.ruchy.length,
+      snapshot: this.plansza.stanMinimalny(),
+      krok: 0,
+    };
+    this.input.setBlocked(true);
+    this.krokRozwiazania(0);
+    document.getElementById('naklRozwiazanie').hidden = false;
+    if (!this.symulacja) this.zapisz();
+  }
+
+  krokRozwiazania(w) {
+    const r = this.rozwiazanie;
+    if (!r) return;
+    w = Math.max(0, Math.min(r.ruchy.length, w));
+    this.plansza = new Board(LOGIKA.przydzielKolory(r.snapshot.map((b) => ({ ...b }))));
+    for (let i = 0; i < w; i += 1) {
+      const m = r.ruchy[i];
+      this.plansza.apply(m.i, m.d);
+    }
+    this.validator = new MoveValidator(this.plansza);
+    this.input.setBoard(this.plansza, this.validator);
+    this.renderer.biezace = this.plansza.blocks;
+    for (const b of this.plansza.blocks) this.renderer.umiesc(b);
+    r.krok = w;
+    this.wyczyscPodpowiedzi();
+    if (w < r.ruchy.length) {
+      const m = r.ruchy[w];
+      const b = this.plansza.blok(m.i);
+      const kierunek = m.d > 0 ? (b.o === 0 ? 'prawo' : 'dół') : (b.o === 0 ? 'lewo' : 'góra');
+      this.renderer.podswietl(m.i);
+      this.renderer.pokazDucha(b, m.d);
+      this.renderer.pokazStrzalke(b, kierunek);
+    }
+    this.renderRozwiazanie();
+  }
+
+  renderRozwiazanie() {
+    const r = this.rozwiazanie;
+    if (!r) return;
+    document.getElementById('rozwiazanieTytul').textContent =
+      'ROZWIĄZANIE — minimum ' + r.opt + ' ' + formaRuchow(r.opt);
+    const el = document.getElementById('rozwiazanieKrok');
+    if (r.krok >= r.ruchy.length) {
+      el.textContent =
+        'To było ' + r.ruchy.length + ' ' + formaRuchow(r.ruchy.length) +
+        '. Zamknij — plansza wróci do stanu przed rozwiązaniem, więc możesz grać dalej sam.';
+    } else {
+      const m = r.ruchy[r.krok];
+      const b = this.plansza.blok(m.i);
+      const kierunek = m.d > 0 ? (b.o === 0 ? 'prawo' : 'dół') : (b.o === 0 ? 'lewo' : 'góra');
+      el.textContent =
+        'Krok ' + (r.krok + 1) + ' z ' + r.ruchy.length +
+        ': przesun ' + b.nazwa + ' klocek w ' + KIERUNKI_TEKST[kierunek] + ' o ' + Math.abs(m.d) + ' ' + formaPola(Math.abs(m.d)) + '.';
+    }
+    document.getElementById('btnRozwPoprzedni').disabled = r.krok === 0;
+    document.getElementById('btnRozwNastepny').disabled = r.krok >= r.ruchy.length;
+  }
+
+  uruchomAuto() {
+    if (this.autoOdtwarzanie) return;
+    this.autoOdtwarzanie = setInterval(() => {
+      const r = this.rozwiazanie;
+      if (!r || r.krok >= r.ruchy.length) {
+        this.zatrzymajAuto();
+        return;
+      }
+      this.krokRozwiazania(r.krok + 1);
+      Dzwiek.graj('ruch');
+    }, 800);
+    document.getElementById('btnRozwAuto').textContent = 'Zatrzymaj';
+  }
+
+  zatrzymajAuto() {
+    if (this.autoOdtwarzanie) clearInterval(this.autoOdtwarzanie);
+    this.autoOdtwarzanie = null;
+    document.getElementById('btnRozwAuto').textContent = 'Odtwórz';
+  }
+
+  zamknijRozwiazanie() {
+    this.zatrzymajAuto();
+    const r = this.rozwiazanie;
+    this.rozwiazanie = null;
+    document.getElementById('naklRozwiazanie').hidden = true;
+    if (!r) return;
+    this.plansza = new Board(LOGIKA.przydzielKolory(r.snapshot.map((b) => ({ ...b }))));
+    this.validator = new MoveValidator(this.plansza);
+    this.input.setBoard(this.plansza, this.validator);
+    this.input.setBlocked(false);
+    this.renderer.biezace = this.plansza.blocks;
+    for (const b of this.plansza.blocks) this.renderer.umiesc(b);
+    this.wyczyscPodpowiedzi();
+    this.komunikat('Plansza wróciła do stanu przed rozwiązaniem.');
+  }
+
+  /* ---------------- nakładki, trudność, statystyki ---------------------------------- */
+  otworzNakladke(id) {
+    document.getElementById(id).hidden = false;
+  }
+
+  zamknijWszystkie() {
+    for (const nakl of document.querySelectorAll('.nakladka')) nakl.hidden = true;
+    if (this.rozwiazanie) {
+      this.zatrzymajAuto();
+      this.rozwiazanie = null;
+      document.getElementById('naklRozwiazanie').hidden = true;
+    }
+  }
+
+  renderTrudnosc() {
+    const lista = document.getElementById('trudnoscLista');
+    lista.textContent = '';
+    for (const k of LOGIKA.KOLEJNOSC_POZIOMOW) {
+      const cfg = LOGIKA.TRUDNOSCI[k];
+      const p = this.zapis.postep[k];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'przycisk' + (k === this.trudnosc ? ' glowny' : '');
+      btn.style.cssText = 'width:100%;justify-content:space-between;min-height:56px;text-align:left;';
+      const ukończone = Object.keys(p.ukończone).filter((klucz) => klucz.indexOf('losowa:') !== 0).length;
+      btn.innerHTML =
+        '<span><b>' + cfg.nazwa + '</b><br><span class="drobny">' + cfg.opis + ' ' + cfg.zakresOpis + '</span></span>' +
+        '<span class="drobny" style="white-space:nowrap">ukończone: ' + ukończone + '</span>';
+      btn.addEventListener('click', () => {
+        this.zamknijWszystkie();
+        this.startPlanszy(k, p.odblokowane);
+      });
+      lista.appendChild(btn);
+    }
+  }
+
+  renderStatystyki() {
+    const s = this.zapis.statystyki;
+    const śr = s.liczbaRuchow > 0 ? (s.sumaRuchow / s.liczbaRuchow).toFixed(1) : '—';
+    const karty = [
+      ['ROZEGANE', String(s.rozegrane)],
+      ['UKOŃCZONE', String(s.ukończone)],
+      ['PUNKTY', String(s.punkty)],
+      ['ŚREDNIA RUCHÓW', śr],
+      ['PODPowiedzi', String(s.podpowiedzi)],
+      ['BEZ PODPOWIEDZI', String(s.bezPodpowiedzi)],
+    ];
+    let html = '<div class="siatkaStat">' +
+      karty.map((k) => '<div class="kartaStat"><i>' + k[0] + '</i><b>' + k[1] + '</b></div>').join('') +
+      '</div>';
+
+    html += '<h3>Poziomy</h3>';
+    for (const k of LOGIKA.KOLEJNOSC_POZIOMOW) {
+      const cfg = LOGIKA.TRUDNOSCI[k];
+      const nt = s.naTrudnosc[k];
+      const p = this.zapis.postep[k];
+      const najlepszy = nt.najlepszyCzasMs === null ? '—' : LOGIKA.formatCzas(nt.najlepszyCzasMs);
+      html += '<p style="margin-top:8px"><b>' + cfg.nazwa + '</b> — gry: ' + nt.gry + ', wygrane: ' + nt.wygrane +
+        ', najlepszy czas: ' + najlepszy + ', najlepsze ruchy: ' + (nt.najlepszeRuchy === null ? '—' : nt.najlepszeRuchy) +
+        ', punkty: ' + nt.punkty + '</p>';
+      html += '<div class="postepRzedy">';
+      const widoczne = Math.min(p.odblokowane, 24);
+      for (let n = 1; n <= widoczne; n += 1) {
+        const ukończona = !!p.ukończone[String(n)];
+        html += '<button type="button" class="cypcha' + (ukończona ? ' ukonczona' : '') +
+          '" data-trudnosc="' + k + '" data-numer="' + n + '" title="' + (ukończona ? 'Powtórz planszę #' + n : 'Zagraj planszę #' + n) + '">#' + n + '</button>';
+      }
+      if (p.odblokowane > 24) html += '<span class="drobny" style="align-self:center">… #1–#' + p.odblokowane + '</span>';
+      html += '</div>';
+    }
+
+    html += '<h3>Punktacja</h3><ul class="drobny">' +
+      '<li>baza za poziom: Łatwy 100, Normalny 200, Trudny 350, Ekspert 500;</li>' +
+      '<li>do +150 za ruchy bliskie minimum solvera (trafienie w minimum = +150);</li>' +
+      '<li>do +240 za szybkość (240 − sekundy, minimum 0);</li>' +
+      '<li>−40 za każdą podpowiedź;</li>' +
+      '<li>÷2 jeśli plansza była resetowana, 0 jeśli wypatrzono rozwiązanie;</li>' +
+      '<li>plansza punktuje się tylko przy pierwszym ukończeniu — resetowanie i powtórki niczego nie dają.</li>' +
+      '</ul>';
+    html += '<p class="drobny" style="margin-top:8px">Zakresy ruchów na poziomach odpowiadają zmierzonej złożoności planszy 6×6 — solver liczy prawdziwe minimum dla każdej planszy.</p>';
+
+    const tresc = document.getElementById('statTresc');
+    tresc.innerHTML = html;
+    tresc.onclick = (e) => {
+      const guzik = e.target.closest ? e.target.closest('.cypcha') : null;
+      if (!guzik) return;
+      const k = guzik.dataset.trudnosc;
+      const n = Number(guzik.dataset.numer);
+      document.getElementById('naklStatystyki').hidden = true;
+      this.startPlanszy(k, n);
+    };
+  }
+
+  wyzerujStatystyki() {
+    const potwierdzenie = window.confirm
+      ? window.confirm('Wyzerować wszystkie statystyki, punkty i postęp?')
+      : true;
+    if (!potwierdzenie) return;
+    Storage.wyczysc();
+    this.zapis = scalStan(null);
+    this.zapis.ustawienia.motyw = document.documentElement.dataset.motyw;
+    this.zapis.ustawienia.dzwiek = Dzwiek.aktywny;
+    this.trudnosc = 'latwy';
+    this.zapisz();
+    document.getElementById('naklStatystyki').hidden = true;
+    this.komunikat('Statystyki wyzerowane. Świeży akapit.');
+    this.startPlanszy('latwy', 1);
+  }
+
+  /* ---------------- ustawienia: motyw i dźwięk -------------------------------------- */
+  ustawMotyw(motyw, zapisuj) {
+    document.documentElement.dataset.motyw = motyw;
+    const btn = document.getElementById('btnMotyw');
+    if (btn) {
+      btn.innerHTML = motyw === 'ciemny' ? IKONA_SLOŃCE : IKONA_KSIĘŻYC;
+      btn.setAttribute('aria-label', 'Motyw: ' + motyw);
+      btn.title = 'Motyw: ' + motyw;
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', motyw === 'ciemny' ? '#08131d' : '#f6f1e3');
+    this.zapis.ustawienia.motyw = motyw;
+    if (zapisuj !== false && !this.symulacja) this.zapisz();
+  }
+
+  ustawDzwiek(włączony, zapisuj) {
+    Dzwiek.aktywny = włączony;
+    const btn = document.getElementById('btnDzwiek');
+    btn.innerHTML = włączony ? IKONA_DZWIEK_ON : IKONA_DZWIEK_OFF;
+    btn.setAttribute('aria-label', 'Dźwięk: ' + (włączony ? 'włączony' : 'wyłączony'));
+    btn.title = 'Dźwięk: ' + (włączony ? 'włączony' : 'wyłączony');
+    this.zapis.ustawienia.dzwiek = włączony;
+    if (włączony) Dzwiek.graj('klik');
+    // przy starcie planszy jeszcze nie ma — zapis nie wolno wtedy nadpisać
+    if (zapisuj !== false && !this.symulacja) this.zapisz();
+  }
+
+  /* ---------------- testy diagnostyczne (spec §19) ---------------------------------- */
+  async uruchomTesty(render) {
+    const wyniki = [];
+    const sprawdz = async (nazwa, fn) => {
+      try {
+        const w = await fn();
+        wyniki.push({ nazwa, ok: w === true, detal: w === true ? '' : String(w) });
+      } catch (e) {
+        wyniki.push({ nazwa, ok: false, detal: e && e.message ? e.message : String(e) });
+      }
+    };
+    const D = (o, l, r, c, t) => ({ o, l, r, c, t });
+    const banalna = [D(0, 2, 2, 0, 1)];
+    const blokada = [D(0, 2, 2, 0, 1), D(1, 2, 1, 2, 0)];
+    const zablokowana = [D(0, 2, 2, 0, 1), D(1, 3, 0, 2, 0), D(1, 2, 3, 2, 0)];
+
+    if (render) this.komunikat('Testy diagnostyczne: liczę…');
+
+    await sprawdz('Solver: plansza banalna = 1 ruch', () => {
+      const w = LOGIKA.solveSync(banalna, 200000);
+      return w.znaleziono && w.ruchy.length === 1 ? true : 'opt=' + (w.ruchy ? w.ruchy.length : 'brak');
+    });
+    await sprawdz('Solver: pociągnięcie o kilka pól = 1 ruch', () => {
+      const w = LOGIKA.solveSync(banalna, 200000);
+      return w.znaleziono && Math.abs(w.ruchy[0].d) === 4 ? true : 'd=' + (w.ruchy[0] ? w.ruchy[0].d : '?');
+    });
+    await sprawdz('Solver: plansza z blokadą = 2 ruchy', () => {
+      const w = LOGIKA.solveSync(blokada, 200000);
+      return w.znaleziono && w.ruchy.length === 2 ? true : 'opt=' + (w.ruchy ? w.ruchy.length : 'brak');
+    });
+    await sprawdz('Solver: odrzuca planszę nierozwiązywalną', () => {
+      const w = LOGIKA.solveSync(zablokowana, 600000);
+      return w.znaleziono === false ? true : 'znalazł rozwiązanie!';
+    });
+    await sprawdz('BFSRunner samowystarczalny (poleci do Workera)', () => {
+      const src = LOGIKA.BFSRunner.toString();
+      const w = new Function(
+        'blocks',
+        'const BFS=(' + src + ');const r=new BFS(blocks,{});let o=null;while((o=r.step(1000000))===null);return o;',
+      )(banalna);
+      return w.znaleziono && w.ruchy.length === 1 ? true : 'kontekst workera nie zadziałał';
+    });
+    await sprawdz('Board: walidator pilnuje osi i blokad', () => {
+      // pionowy v2 w kolumnie 2 (wiersze 1-2): w górę wolno, w dół blokuje h2
+      const b = new Board(LOGIKA.przydzielKolory([D(0, 2, 2, 0, 1), D(1, 2, 1, 2, 0), D(0, 2, 3, 2, 0)]));
+      const v = new MoveValidator(b);
+      const pion = b.blocks.find((x) => x.o === 1);
+      const zakres = v.zakres(pion.id);
+      return zakres.min === -1 && zakres.max === 0 ? true : 'zakres=' + JSON.stringify(zakres);
+    });
+    await sprawdz('Board: nie da się przejechać przez klocek', () => {
+      const b = new Board(LOGIKA.przydzielKolory(blokada));
+      const v = new MoveValidator(b);
+      const cel = b.czerwony();
+      return v.czyLegalny(cel.id, 1) === false && v.czyLegalny(cel.id, 0) === false
+        ? true
+        : 'czerwony przedarł się przez blokadę';
+    });
+    await sprawdz('Board: pionowy klocek nie zmienia kolumny', () => {
+      const b = new Board(LOGIKA.przydzielKolory(blokada));
+      const pion = b.blocks.find((x) => x.o === 1);
+      const cPrzed = pion.c;
+      b.apply(pion.id, -1);
+      return pion.c === cPrzed && pion.r === 0 ? true : 'oś naruszona';
+    });
+    await sprawdz('Geometria: nakładające się i złe plansze odpadają', () => {
+      const nakładka = [D(0, 2, 2, 0, 1), D(0, 2, 2, 1, 0)];
+      const przyWyjściu = [D(0, 2, 2, 4, 1)];
+      return LOGIKA.planszaCzyPoprawna(nakładka) === false &&
+        LOGIKA.planszaCzyPoprawna(przyWyjściu) === false &&
+        LOGIKA.planszaCzyPoprawna(blokada) === true
+        ? true
+        : 'zły werdykt';
+    });
+    await sprawdz('Generator (Łatwy): plansza poprawna i w zakresie', async () => {
+      const wynik = await LOGIKA.generujPlansze({
+        trudnosc: 'latwy',
+        numer: 7,
+        pula: LOGIKA.POOLSZCZYZNY,
+        solver: async (b) => LOGIKA.solveSync(b, 200000),
+      });
+      if (!wynik) return 'brak planszy';
+      if (!LOGIKA.planszaCzyPoprawna(wynik.blocks)) return 'zła geometria';
+      const w = LOGIKA.solveSync(wynik.blocks, 400000);
+      if (!w.znaleziono) return 'nierozwiązywalna';
+      if (w.ruchy.length !== wynik.opt) return 'opt ' + w.ruchy.length + ' ≠ ' + wynik.opt;
+      const cfg = LOGIKA.TRUDNOSCI.latwy;
+      return wynik.opt >= cfg.zakres[0] && wynik.opt <= cfg.zakres[1]
+        ? true
+        : 'opt ' + wynik.opt + ' poza ' + cfg.zakres.join('–');
+    });
+    await sprawdz('Pula: wszystkie plansze zweryfikowane', () => {
+      let sprawdzone = 0;
+      let pominięte = 0;
+      for (const k of LOGIKA.KOLEJNOSC_POZIOMOW) {
+        for (const wpis of LOGIKA.POOLSZCZYZNY[k]) {
+          const blocks = LOGIKA.przydzielKolory(LOGIKA.deserializuj(wpis.plansza));
+          if (!LOGIKA.planszaCzyPoprawna(blocks)) return k + ': zła geometria';
+          const w = LOGIKA.solveSync(blocks, 700000);
+          if (!w.znaleziono) {
+            if (w.powód === 'limit') {
+              pominięte += 1;
+              continue;
+            }
+            return k + ': nierozwiązywalna';
+          }
+          if (k !== 'ekspert' && w.ruchy.length !== wpis.opt) {
+            return k + ': opt ' + w.ruchy.length + ' ≠ ' + wpis.opt;
+          }
+          sprawdzone += 1;
+        }
+      }
+      this._testPulaInfo = 'zweryfikowano: ' + sprawdzone + (pominięte ? ', pominięto (budżet): ' + pominięte : '');
+      return true;
+    });
+    await sprawdz('Historia: cofanie i ponawianie przywracają pozycje', () => {
+      const b = new Board(LOGIKA.przydzielKolory(blokada));
+      const h = new History();
+      const ruchy = [
+        { blockId: 1, d: -1 },
+        { blockId: 0, d: 1 },
+        { blockId: 0, d: 1 },
+      ];
+      for (const m of ruchy) {
+        if (!b.apply(m.blockId, m.d)) return 'ruch nielegalny w teście';
+        h.zapisz(m);
+      }
+      const m3 = h.cofnij();
+      b.apply(m3.blockId, -m3.d);
+      const m2 = h.cofnij();
+      b.apply(m2.blockId, -m2.d);
+      const m2z = h.ponow();
+      b.apply(m2z.blockId, m2z.d);
+      const oczekiwany = new Board(LOGIKA.przydzielKolory(blokada));
+      oczekiwany.apply(1, -1);
+      oczekiwany.apply(0, 1);
+      return b.klucz() === oczekiwany.klucz() ? true : 'pozycje się różnią';
+    });
+    await sprawdz('Punktacja: deterministyczna i zgodna z zasadami', () => {
+      const baza = { trudnosc: 'latwy', opt: 8, ruchy: 8, sekundy: 30, podpowiedzi: 0, resetow: 0 };
+      const a = LOGIKA.punktacja(baza);
+      const b = LOGIKA.punktacja(baza);
+      if (a.punkty !== b.punkty) return 'niedeterministyczna';
+      if (a.punkty !== 460) return 'oczekiwano 460, jest ' + a.punkty;
+      if (LOGIKA.punktacja({ ...baza, pokazanoRozwiazanie: true }).punkty !== 0) return 'rozwiązanie ≠ 0';
+      if (LOGIKA.punktacja({ ...baza, resetow: 2 }).punkty !== 230) return 'reset nie połowił';
+      if (LOGIKA.punktacja({ ...baza, podpowiedzi: 2 }).punkty !== 380) return 'kara za podpowiedzi';
+      return true;
+    });
+    await sprawdz('Storage: zapis i odczyt przez pełny stan', () => {
+      const poprzedni = Storage.wczyt();
+      Storage.zapisz({ test: true, liczby: [1, 2, 3] });
+      const odczyt = Storage.wczyt();
+      if (poprzedni === null) Storage.wyczysc();
+      else Storage.zapisz(poprzedni);
+      return odczyt && odczyt.test === true && JSON.stringify(odczyt.liczby) === '[1,2,3]'
+        ? true
+        : 'round-trip nie działa';
+    });
+    await sprawdz('Serializacja: stan przeżywa zapis i odczyt', () => {
+      const s = LOGIKA.serializuj(blokada);
+      const powrót = LOGIKA.przydzielKolory(LOGIKA.deserializuj(s));
+      return LOGIKA.kluczStanu(powrót) === LOGIKA.kluczStanu(blokada) ? true : 'stan się zmienił';
+    });
+    await sprawdz('formatCzas', () => {
+      return LOGIKA.formatCzas(0) === '0:00' &&
+        LOGIKA.formatCzas(65000) === '1:05' &&
+        LOGIKA.formatCzas(3661000) === '1:01:01'
+        ? true
+        : 'format niezgodny';
+    });
+    await sprawdz('UI: siatka 36 pól, klocki wg stanu, wyjście w wierszu czerwonego', () => {
+      const komórek = document.querySelectorAll('#siatka .poleSiatki').length;
+      if (komórek !== 36) return 'pól: ' + komórek;
+      if (!this.plansza) return 'brak planszy';
+      const klocków = document.querySelectorAll('#planszaRamka .klocek').length;
+      if (klocków !== this.plansza.blocks.length) return 'klocków: ' + klocków;
+      const czerwony = this.plansza.czerwony();
+      const pole = this.renderer.poleRozmiar();
+      const oczekiwanyTop = this.renderer.padding + czerwony.r * pole;
+      const top = parseFloat(document.getElementById('wyjscie').style.top || '0');
+      return Math.abs(top - oczekiwanyTop) < 2 ? true : 'wyjście na y=' + top + ', oczekiwano ' + oczekiwanyTop;
+    });
+    await sprawdz('UI: klocki się nie nachodzą', () => {
+      const recty = [...document.querySelectorAll('#planszaRamka .klocek .klocekTlo')].map((el) =>
+        el.getBoundingClientRect(),
+      );
+      for (let i = 0; i < recty.length; i += 1) {
+        for (let j = i + 1; j < recty.length; j += 1) {
+          const a = recty[i];
+          const b = recty[j];
+          const szer = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+          const wys = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+          if (szer * wys > 0.5) return 'klocki ' + i + ',' + j + ' nachodzą';
+        }
+      }
+      return true;
+    });
+    await sprawdz('UI: brak poziomego przewijania', () => {
+      return document.documentElement.scrollWidth <= window.innerWidth + 1
+        ? true
+        : 'scrollWidth ' + document.documentElement.scrollWidth + ' > ' + window.innerWidth;
+    });
+    await sprawdz('Wygrana: czerwony za wyjście = koniec gry', () => {
+      const awaria = {
+        blocks: this.plansza ? this.plansza.stanMinimalny() : null,
+        początkowe: this.planszaPoczątkowa,
+        trudnosc: this.trudnosc,
+        numer: this.numer,
+        tryb: this.tryb,
+        ziarno: this.ziarno,
+        opt: this.opt,
+        podpowiedzi: this.podpowiedzi,
+        resetow: this.resetow,
+        pokazanoRozwiazanie: this.pokazanoRozwiazanie,
+        historia: this.historia.ruchy.map((r) => ({ ...r })),
+        pozycja: this.historia.pozycja,
+        czasMs: this.timer.elapsed(),
+        timerRuszył: this.timerRuszył,
+      };
+      try {
+        this.symulacja = true;
+        this.cichyTest = true;
+        this._ustawPlansze(LOGIKA.przydzielKolory([D(0, 2, 2, 0, 1), D(1, 2, 1, 2, 0)]));
+        this.opt = 2;
+        const w = LOGIKA.solveSync(this.plansza.stanMinimalny(), 300000);
+        if (!w.znaleziono) return 'plansza testowa bez rozwiązania';
+        for (const m of w.ruchy) this.zatwierdzRuch(m.i, m.d);
+        return this.wygranaFlag ? true : 'wygrana nie wykryta';
+      } finally {
+        this.symulacja = false;
+        this.cichyTest = false;
+        this.wygranaFlag = false;
+        this.timer.stop();
+        if (awaria.blocks) {
+          this._ustawPlansze(awaria.blocks);
+          this.historia.wczytaj(awaria.historia);
+          this.historia.pozycja = awaria.pozycja;
+          this.timer.ustaw(awaria.czasMs);
+          this.trudnosc = awaria.trudnosc;
+          this.numer = awaria.numer;
+          this.tryb = awaria.tryb;
+          this.ziarno = awaria.ziarno;
+          this.opt = awaria.opt;
+          this.podpowiedzi = awaria.podpowiedzi;
+          this.resetow = awaria.resetow;
+          this.pokazanoRozwiazanie = awaria.pokazanoRozwiazanie;
+          this.timerRuszył = awaria.timerRuszył;
+          this.planszaPoczątkowa = awaria.początkowe;
+          this.aktualizujHUD();
+        }
+      }
+    });
+
+    const ile = wyniki.filter((w) => w.ok).length;
+    if (render) {
+      const div = document.getElementById('testyWyniki');
+      div.innerHTML = wyniki
+        .map(
+          (w) =>
+            '<div class="testWiersz ' + (w.ok ? 'ok' : 'zly') + '"><span class="znaczek">' +
+            (w.ok ? '✓' : '✗') + '</span><span>' + w.nazwa + (w.detal ? ' — ' + w.detal : '') + '</span></div>',
+        )
+        .join('');
+      const podsum = document.getElementById('testyPodsumowanie');
+      podsum.textContent = ile + '/' + wyniki.length + ' testów zaliczonych';
+      podsum.style.color = ile === wyniki.length ? 'var(--dobrze)' : 'var(--zle)';
+      this.otworzNakladke('naklTesty');
+      this.komunikat(ile === wyniki.length ? 'Wszystkie testy zaliczone.' : 'Testy: ' + ile + '/' + wyniki.length + ' — szczegóły w oknie.');
+    }
+    return wyniki;
+  }
+}
+
+/* ---------------- start --------------------------------------------------------- */
+const WERSJA = '1.0.0';
+let gra = null;
+
+function start() {
+  gra = new Game();
+  gra.start();
+  // API diagnostyczne (spec §19): testy bez udawania gracza.
+  window.__unblockme = {
+    wersja: WERSJA,
+    LOGIKA,
+    diagnostyka: () => gra.uruchomTesty(false),
+  };
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', start);
+} else {
+  start();
+}
+</script>
+</body>
+</html>

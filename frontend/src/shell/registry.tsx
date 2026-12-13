@@ -22,6 +22,7 @@ import {
   PipeManiaIcon,
   SlitherlinkIcon,
   MastermindIcon,
+  UnblockMeIcon,
   SnakeIcon,
   StickiesIcon,
   TetrisIcon,
@@ -55,6 +56,7 @@ import { PipeManiaApp } from '../apps/games/pipemania/PipeManiaApp';
 import { HashiApp } from '../apps/games/hashi/HashiApp';
 import { SlitherlinkApp } from '../apps/games/slitherlink/SlitherlinkApp';
 import { MastermindApp } from '../apps/games/mastermind/MastermindApp';
+import { UnblockMeApp } from '../apps/games/unblockme/UnblockMeApp';
 import { HexagonApp } from '../apps/games/hexagon/HexagonApp';
 import { FolderView } from './FolderView';
 
@@ -125,6 +127,7 @@ const APP_VIEWS: Record<string, ComponentType<AppProps>> = {
   hashi: HashiApp,
   slitherlink: SlitherlinkApp,
   mastermind: MastermindApp,
+  unblockme: UnblockMeApp,
   billiard3d: Billiards3dView,
 };
 
@@ -196,6 +199,8 @@ export function AppGlyph({ appId, size = 48 }: { appId: string; size?: number })
       return <SlitherlinkIcon size={size} />;
     case 'mastermind':
       return <MastermindIcon size={size} />;
+    case 'unblockme':
+      return <UnblockMeIcon size={size} />;
     case 'billiard2d':
       return <Billiard2dIcon size={size} />;
     case 'billiard3d':

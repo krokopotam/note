@@ -14,6 +14,7 @@ const PLIKI = [
   'hashi.html',
   'slitherlink.html',
   'mastermind.html',
+  'unblock-me.html',
 ];
 
 for (const nazwa of PLIKI) {

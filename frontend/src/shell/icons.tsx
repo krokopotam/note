@@ -324,6 +324,27 @@ export function MastermindIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function UnblockMeIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      {plate()}
+      {/* Plansza 6×6 w miniaturze: niebieski i czerwony poziomy, zielony pionowy.
+          Czerwony to cel — ma przed sobą wyjście (chevron po prawej). */}
+      <rect x="10" y="12" width="18" height="8" rx="2.5" fill="#3f8efc" />
+      <rect x="10" y="28" width="18" height="8" rx="2.5" fill="#e5484d" />
+      <rect x="30" y="12" width="8" height="18" rx="2.5" fill="#30a46c" />
+      <path
+        d="m31.5 29 4 3.5-4 3.5"
+        stroke="#ffc861"
+        strokeWidth="2"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function PipeManiaIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>
