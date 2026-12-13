@@ -48,7 +48,7 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1576 przechodzi (backend 312, frontend 1264). `npm run lint` → czysto.
+Testy: `npm test` → 1580 przechodzi (backend 316, frontend 1264). `npm run lint` → czysto.
 
 Migracja `021_boulder_dash.sql` (ikona „Boulder Dash" na istniejące pulpity) przećwiczona w
 `db.test.js` (pętla `DOKŁADANE_GRY`), a przed restartem na serwerze zrobiona kopia `VACUUM INTO`
@@ -1820,8 +1820,8 @@ Czego nie testowałem na żywo: nie grałem na prawdziwym Androidzie — dotyk, 
 i wibracje były w Chromium z `hasTouch`/`isMobile` (DPR 3, 390×844), a próby w oknie pulpitu
 robiłem w Chromium 900×860.
 
-**Wdrożone 2026-12-13** (`HOST_SSH=ubuntu@57.129.68.45 ./deploy/push.sh`): testy (backend 312,
-frontend 1264 = 1576), `tsc --noEmit`, `vite build`, `rsync`, a etap 1 instalacji staje na
+**Wdrożone 2026-12-13** (`HOST_SSH=ubuntu@57.129.68.45 ./deploy/push.sh`): testy (backend 316,
+frontend 1264 = 1580), `tsc --noEmit`, `vite build`, `rsync`, a etap 1 instalacji staje na
 sprawdzaniu portu 8120 — o to i chodzi. Przed restartem kopia `VACUUM INTO`
 (`/home/ubuntu/backups/note-przed-mastermindem-2026-12-13T09-58.db`, `integrity_check: ok`),
 potem `systemctl restart note.wincyj.pl.service` → `active`.

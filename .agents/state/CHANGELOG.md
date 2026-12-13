@@ -723,5 +723,6 @@ w korzeniu, okno pulpitu jako ramka z `srcDoc`, logika wycięta z pliku do test�
   kopia bazy przed restartem), `/mastermind.html` serwowany bajt w bajt z repo; próba na
   produkcji w Chromium 900×900 z kontem próbowym (założonym i usuniętym): rejestracja →
   folder „Gry" → okno z ramką → diagnostyka 17/17 → partia do wygranej, zero błędów konsoli.
-- Testy: frontend 1229 → 1264 (okno aplikacji + logika z pliku gry), backend bez zmian (312);
-  razem **1576**.
+- Testy: frontend 1229 → 1264 (okno aplikacji + logika z pliku gry), backend 312 → 316
+  (pętla `DOKŁADANE_GRY` dokłada po cztery testy na każdą grę, w tym mastermind);
+  razem **1580**.
