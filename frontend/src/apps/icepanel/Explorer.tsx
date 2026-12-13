@@ -10,6 +10,9 @@ import styles from './Explorer.module.css';
  * który widok jest otwarty. Kliknięcie zaznacza element (i pokazuje jego
  * właściwości), dwuklik zagłębia się w jego architekturę. Szukajka filtruje
  * po nazwie, opisie, technologii, właścicielu i odpowiedzialności.
+ *
+ * Każdy wiersz liczy swoje akcje ze SWOGO id — wiersze zagnieżdżone nie
+ * dziedziczą handlerów rodzica (to by zaznaczało rodzica zamiast dziecka).
  */
 
 const TIER_DOT: Record<number, string> = {
@@ -19,6 +22,88 @@ const TIER_DOT: Record<number, string> = {
   3: '#d4b84d',
   4: '#e0913f',
 };
+
+interface RowProps {
+  element: IcePanelElement;
+  model: IcePanelModel;
+  depth: number;
+  selection: string[];
+  collapsedSet: Set<string>;
+  onToggle: (id: string) => void;
+  readOnly: boolean;
+  addMenuFor: string | null;
+  setAddMenuFor: (value: string | null) => void;
+}
+
+function Row({ element, model, depth, selection, collapsedSet, onToggle, readOnly, addMenuFor, setAddMenuFor }: RowProps) {
+  const kids = collapsedSet.has(element.id) ? [] : childrenOf(model, element.id);
+  const selected = selection.includes(element.id);
+  const hasChildren = childrenOf(model, element.id).length > 0;
+  const collapsed = collapsedSet.has(element.id);
+  const drillable = tierOf(element) >= 1 && tierOf(element) <= 4;
+
+  return (
+    <div role="treeitem" aria-expanded={hasChildren ? !collapsed : undefined} aria-selected={selected}>
+      <div
+        className={`${styles.row} ${selected ? styles.rowSelected : ''}`}
+        style={{ paddingLeft: 8 + depth * 14 }}
+        onClick={() => useIcePanel.getState().setSelection([element.id])}
+        onDoubleClick={() => drillable && void useIcePanel.getState().drillInto(element.id)}
+        data-element-row={element.id}
+        title={element.description || element.name}
+      >
+        {hasChildren ? (
+          <button
+            type="button"
+            className={styles.caret}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggle(element.id);
+            }}
+            aria-label={collapsed ? 'Rozwiń' : 'Zwiń'}
+          >
+            {collapsed ? '▸' : '▾'}
+          </button>
+        ) : (
+          <span className={styles.caretPlaceholder} />
+        )}
+        <span className={styles.dot} style={{ background: TIER_DOT[tierOf(element)] ?? '#5b6b85' }} />
+        <span className={styles.name}>{element.name || element.id}</span>
+        <span className={styles.kind}>{KIND_LABELS[element.kind] ?? element.kind}</span>
+        {!readOnly && (
+          <button
+            type="button"
+            className={styles.rowAdd}
+            title="Dodaj element podrzędny"
+            onClick={(event) => {
+              event.stopPropagation();
+              setAddMenuFor(element.id);
+            }}
+          >
+            +
+          </button>
+        )}
+      </div>
+      {addMenuFor === element.id && (
+        <AddMenu model={model} parentId={element.id} onClose={() => setAddMenuFor(null)} />
+      )}
+      {kids.map((kid) => (
+        <Row
+          key={kid.id}
+          element={kid}
+          model={model}
+          depth={depth + 1}
+          selection={selection}
+          collapsedSet={collapsedSet}
+          onToggle={onToggle}
+          readOnly={readOnly}
+          addMenuFor={addMenuFor}
+          setAddMenuFor={setAddMenuFor}
+        />
+      ))}
+    </div>
+  );
+}
 
 export function Explorer({ readOnly }: { readOnly: boolean }) {
   const model = useIcePanel((state) => state.model);
@@ -41,6 +126,8 @@ export function Explorer({ readOnly }: { readOnly: boolean }) {
     else next.add(id);
     setCollapsed(next);
   };
+
+  const rowProps = { model, selection, collapsedSet: collapsed, onToggle: toggle, readOnly, addMenuFor, setAddMenuFor };
 
   return (
     <aside className={styles.panel} data-testid="explorer-panel">
@@ -72,44 +159,10 @@ export function Explorer({ readOnly }: { readOnly: boolean }) {
           results.length === 0 ? (
             <p className={styles.noResults}>Nic nie pasuje do „{query}”.</p>
           ) : (
-            results.map((element) => (
-              <Row
-                key={element.id}
-                element={element}
-                model={model}
-                depth={0}
-                selected={selection.includes(element.id)}
-                collapsed={false}
-                hasChildren={childrenOf(model, element.id).length > 0}
-                readOnly={readOnly}
-                onSelect={() => useIcePanel.getState().setSelection([element.id])}
-                onDrill={() => void useIcePanel.getState().drillInto(element.id)}
-                onToggle={() => {}}
-                onAdd={() => setAddMenuFor(element.id)}
-                addMenuFor={addMenuFor}
-                setAddMenuFor={setAddMenuFor}
-              />
-            ))
+            results.map((element) => <Row key={element.id} element={element} depth={0} {...rowProps} />)
           )
         ) : (
-          roots.map((element) => (
-            <Row
-              key={element.id}
-              element={element}
-              model={model}
-              depth={0}
-              selected={selection.includes(element.id)}
-              collapsed={collapsed.has(element.id)}
-              hasChildren={childrenOf(model, element.id).length > 0}
-              readOnly={readOnly}
-              onSelect={() => useIcePanel.getState().setSelection([element.id])}
-              onDrill={() => void useIcePanel.getState().drillInto(element.id)}
-              onToggle={() => toggle(element.id)}
-              onAdd={() => setAddMenuFor(element.id)}
-              addMenuFor={addMenuFor}
-              setAddMenuFor={setAddMenuFor}
-            />
-          ))
+          roots.map((element) => <Row key={element.id} element={element} depth={0} {...rowProps} />)
         )}
       </div>
 
@@ -121,105 +174,6 @@ export function Explorer({ readOnly }: { readOnly: boolean }) {
         />
       )}
     </aside>
-  );
-}
-
-function Row({
-  element,
-  model,
-  depth,
-  selected,
-  collapsed,
-  hasChildren,
-  readOnly,
-  onSelect,
-  onDrill,
-  onToggle,
-  onAdd,
-  addMenuFor,
-  setAddMenuFor,
-}: {
-  element: IcePanelElement;
-  model: IcePanelModel;
-  depth: number;
-  selected: boolean;
-  collapsed: boolean;
-  hasChildren: boolean;
-  readOnly: boolean;
-  onSelect: () => void;
-  onDrill: () => void;
-  onToggle: () => void;
-  onAdd: () => void;
-  addMenuFor: string | null;
-  setAddMenuFor: (value: string | null) => void;
-}) {
-  const kids = collapsed ? [] : childrenOf(model, element.id);
-  const drillable = tierOf(element) >= 1 && tierOf(element) <= 4;
-
-  return (
-    <div role="treeitem" aria-expanded={hasChildren ? !collapsed : undefined} aria-selected={selected}>
-      <div
-        className={`${styles.row} ${selected ? styles.rowSelected : ''}`}
-        style={{ paddingLeft: 8 + depth * 14 }}
-        onClick={onSelect}
-        onDoubleClick={() => drillable && onDrill()}
-        data-element-row={element.id}
-        title={element.description || element.name}
-      >
-        {hasChildren ? (
-          <button
-            type="button"
-            className={styles.caret}
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggle();
-            }}
-            aria-label={collapsed ? 'Rozwiń' : 'Zwiń'}
-          >
-            {collapsed ? '▸' : '▾'}
-          </button>
-        ) : (
-          <span className={styles.caretPlaceholder} />
-        )}
-        <span className={styles.dot} style={{ background: TIER_DOT[tierOf(element)] ?? '#5b6b85' }} />
-        <span className={styles.name}>{element.name || element.id}</span>
-        <span className={styles.kind}>{KIND_LABELS[element.kind] ?? element.kind}</span>
-        {!readOnly && (
-          <button
-            type="button"
-            className={styles.rowAdd}
-            title="Dodaj element podrzędny"
-            onClick={(event) => {
-              event.stopPropagation();
-              onAdd();
-            }}
-          >
-            +
-          </button>
-        )}
-      </div>
-      {addMenuFor === element.id && (
-        <AddMenu model={model} parentId={element.id} onClose={() => setAddMenuFor(null)} />
-      )}
-      {kids.map((kid) => (
-        <Row
-          key={kid.id}
-          element={kid}
-          model={model}
-          depth={depth + 1}
-          selected={selected}
-          collapsed={collapsed}
-          hasChildren={childrenOf(model, kid.id).length > 0}
-          readOnly={readOnly}
-          onSelect={onSelect}
-          onDrill={onDrill}
-          onToggle={onToggle}
-          onAdd={onAdd}
-          addMenuFor={addMenuFor}
-          setAddMenuFor={setAddMenuFor}
-        />
-      ))}
-    </div>
   );
 }
 
@@ -262,7 +216,7 @@ function AddMenu({
           type="button"
           role="menuitem"
           onClick={() => {
-            const name = window.prompt(`Nazwa (${KIND_LABELS[kind]}):`, '');
+            const name = window.prompt(`Nazwa (${KIND_LABELS[kind] ?? kind}):`, '');
             if (name !== null && name.trim() !== '') {
               const error = useIcePanel.getState().addElementToModel({ kind, name, parentId });
               if (error) window.alert(error);

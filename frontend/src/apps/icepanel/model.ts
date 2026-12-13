@@ -373,20 +373,27 @@ export function drillTarget(
 }
 
 /**
- * Powrót o jeden poziom: widok na rodzica fokusu (jego architekturę wewnętrzną)
- * albo krajobraz, gdy fokus jest korzeniem. Null = już jesteśmy w krajobrazie.
+ * Powrót o jeden poziom — cofnięcie ścieżki zagłębiania:
+ * - fokus ma rodzica → widok rodzica (jego architektura wewnętrzna),
+ * - fokus jest korzeniem systemu i jesteśmy w C2 → kontekst tego systemu (C1),
+ *   bo to nim wchodzimy do kontenerów, a nie od razu do krajobrazu,
+ * - korzeń w C1 (albo bez fokusu) → krajobraz.
+ * Null = już jesteśmy w krajobrazie.
  */
 export function upTarget(
   model: IcePanelModel,
-  view: { focus_id: string | null },
+  view: { focus_id: string | null; level: string },
 ): { focusId: string | null; level: (typeof ICEPANEL_LEVELS)[number] } | null {
   if (!view.focus_id) return null;
   const element = elementById(model, view.focus_id);
   if (!element) return { focusId: null, level: 'landscape' };
   const parent = element.parent_id ? elementById(model, element.parent_id) : undefined;
-  if (!parent) return { focusId: null, level: 'landscape' };
-  const level = childLevelForTier(tierOf(parent));
-  return { focusId: parent.id, level: level ?? 'c4' };
+  if (parent) {
+    const level = childLevelForTier(tierOf(parent));
+    return { focusId: parent.id, level: level ?? 'c4' };
+  }
+  if (view.level === 'c2') return { focusId: element.id, level: 'c1' };
+  return { focusId: null, level: 'landscape' };
 }
 
 /** Okruszki nawigacji: łańcuch ancestorów fokusu + sam fokus (od korzenia). */

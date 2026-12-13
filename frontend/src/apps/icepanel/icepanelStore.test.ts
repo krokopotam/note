@@ -290,6 +290,17 @@ describe('store — nawigacja C4 (find-or-create widoku)', () => {
     expect(api.view).toHaveBeenLastCalledWith(1, 13);
   });
 
+  it('powrót z C2 korzenia systemu prowadzi do jego kontekstu (C1)', async () => {
+    const model = modelWith([element('sys')]);
+    await openWith(model);
+    useIcePanel.setState({ view: viewMeta({ id: 12, focus_id: 'sys', level: 'c2' }) });
+    api.createView.mockResolvedValue(detail({ view: viewMeta({ id: 13, focus_id: 'sys', level: 'c1' }) }));
+    api.view.mockResolvedValue(detail({ view: viewMeta({ id: 13, focus_id: 'sys', level: 'c1' }) }));
+
+    await useIcePanel.getState().goUp();
+    expect(api.createView).toHaveBeenCalledWith(1, { name: 'sys — Kontekst (C1)', focus_id: 'sys', level: 'c1' });
+  });
+
   it('goBack wraca po stosie i nie zalega nim po powrocie', async () => {
     await openWith(modelWith([element('sys')]));
     api.view.mockResolvedValue(detail());

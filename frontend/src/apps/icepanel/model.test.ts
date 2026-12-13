@@ -201,6 +201,11 @@ describe('model — nawigacja C4', () => {
     expect(upTarget(model, view(null, 'landscape'))).toBeNull();
   });
 
+  it('upTarget: z C2 korzenia systemu wraca do jego kontekstu (C1), nie od razu do krajobrazu', () => {
+    const model = ladder();
+    expect(upTarget(model, view('sys', 'c2'))).toEqual({ focusId: 'sys', level: 'c1' });
+  });
+
   it('breadcrumbPath: od korzenia do fokusu', () => {
     const model = ladder();
     expect(breadcrumbPath(model, 'met').map((e) => e.id)).toEqual(['sys', 'con', 'com', 'cls', 'met']);
