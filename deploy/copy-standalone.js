@@ -13,6 +13,7 @@ const PLIKI = [
   'pipe-mania.html',
   'hashi.html',
   'slitherlink.html',
+  'mastermind.html',
 ];
 
 for (const nazwa of PLIKI) {

@@ -1,0 +1,2752 @@
+<!DOCTYPE html>
+<html lang="pl" data-motyw="ciemny">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#08131d" />
+<meta name="color-scheme" content="dark light" />
+<meta name="description" content="Mastermind — odgadnij tajny kod kolorów. Gra logiczna: jeden plik, zero zależności, działa offline." />
+<title>Mastermind — odgadnij tajny kod</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='11' cy='11' r='8' fill='%23e5484d'/%3E%3Ccircle cx='22' cy='21' r='8' fill='%233f8efc'/%3E%3C/svg%3E" />
+<style>
+  /* =========================================================================
+     MASTERMIND — arkusz gry.
+     Motyw ciemny jest domyślny, bo pulpit note.wincyj.pl jest ciemny; jasny
+     (html[data-motyw='jasny']) przełącza Ustawienia w grze i zapamiętuje
+     wybór razem z resztą preferencji. Wszystkie kolory interfejsu siedzą
+     w zmiennych — plansza i pionki nie mają własnych, sztywnych barw.
+     ========================================================================= */
+  :root {
+    --tlo: #08131d;
+    --tlo-gleb: #061019;
+    --panel: #0d2233;
+    --panel-jasny: #123049;
+    --linia: #1b3a55;
+    --tekst: #e6f2fb;
+    --wyciszony: #8fb2ca;
+    --akcent: #ffc861;
+    --dobrze: #4fd28a;
+    --zle: #ff6b74;
+    --slot-tlo: #0a1a28;
+    --slot-brzeg: #2c5170;
+    --nakladka: rgba(3, 9, 15, 0.74);
+    --rozmiar: clamp(30px, min(8.4vw, 5.6vh), 54px);
+  }
+  html[data-motyw='jasny'] {
+    --tlo: #eef2f7;
+    --tlo-gleb: #e3eaf2;
+    --panel: #ffffff;
+    --panel-jasny: #f1f5f9;
+    --linia: #c2cfdb;
+    --tekst: #17242f;
+    --wyciszony: #51677a;
+    --akcent: #9a6b12;
+    --dobrze: #1f7a4d;
+    --zle: #bb3a2e;
+    --slot-tlo: #dce5ed;
+    --slot-brzeg: #93a9bc;
+    --nakladka: rgba(20, 30, 40, 0.45);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--tlo);
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+  body {
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color: var(--tekst);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  [hidden] { display: none !important; }
+
+  #aplikacja { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+  /* --- pasek górny: nazwa, tryb, czas, próby ------------------------------ */
+  #gora {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 7px 10px;
+    padding-top: calc(7px + env(safe-area-inset-top));
+    background: var(--tlo-gleb);
+    border-bottom: 1px solid var(--linia);
+  }
+  #hudNazwa { font-size: 16px; font-weight: 800; letter-spacing: 3px; }
+  #hudTryb {
+    font-size: 10.5px; letter-spacing: 0.4px; color: var(--akcent);
+    padding: 3px 9px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--linia);
+    white-space: nowrap;
+  }
+  #hudPrawo { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+  .pole { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05; min-width: 42px; }
+  .pole i { font-style: normal; font-size: 8.5px; letter-spacing: 1.2px; color: var(--wyciszony); }
+  .pole b { font-size: 14.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .guzikIkona {
+    width: 36px; height: 36px; flex: 0 0 auto;
+    display: grid; place-items: center;
+    border-radius: 10px; border: 1px solid var(--linia);
+    background: var(--panel); color: var(--tekst);
+    cursor: pointer; font: inherit;
+  }
+  .guzikIkona:hover { border-color: var(--akcent); }
+  .guzikIkona:active { transform: scale(0.94); }
+  .guzikIkona svg { width: 18px; height: 18px; }
+
+  /* --- pasek komunikatów / podpowiedzi ------------------------------------ */
+  #pasekKomunikat {
+    min-height: 30px;
+    display: flex; align-items: center; justify-content: center;
+    padding: 4px 14px;
+    font-size: 12.5px; line-height: 1.3; text-align: center;
+    color: var(--wyciszony);
+    background: var(--tlo-gleb);
+    border-bottom: 1px solid var(--linia);
+  }
+  #pasekKomunikat.ok { color: var(--dobrze); }
+  #pasekKomunikat.zle { color: var(--zle); }
+  #pasekKomunikat.podpowiedz { color: var(--akcent); }
+
+  /* --- plansza -------------------------------------------------------------- */
+  #srodek { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  #plansza {
+    display: flex; flex-direction: column; align-items: center;
+    gap: calc(var(--rozmiar) * 0.16);
+    padding: 12px 8px 16px;
+    touch-action: none;
+  }
+  /* Przy 11–12 próbach pomniejszamy pola, żeby plansza zmieściła się w oknie. */
+  #plansza.gusta { --rozmiar: clamp(25px, min(7.4vw, 4.6vh), 44px); }
+
+  .wiersz {
+    display: flex; align-items: center; gap: 12px;
+    padding: 4px 10px;
+    border-radius: 14px;
+    border: 1px solid transparent;
+  }
+  .wiersz.aktywny {
+    border-color: rgba(255, 200, 97, 0.45);
+    background: rgba(255, 200, 97, 0.05);
+  }
+  html[data-motyw='jasny'] .wiersz.aktywny { border-color: rgba(154, 107, 18, 0.5); background: rgba(154, 107, 18, 0.06); }
+  .wiersz.wstrzas { animation: wstrzas 0.3s; }
+  @keyframes wstrzas {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    75% { transform: translateX(5px); }
+  }
+
+  .sloty { display: flex; gap: calc(var(--rozmiar) * 0.14); }
+  .slot {
+    position: relative;
+    width: var(--rozmiar); height: var(--rozmiar);
+    border-radius: 50%;
+    background: var(--slot-tlo);
+    border: 2px solid var(--slot-brzeg);
+    padding: 0;
+    cursor: pointer;
+    transition: border-color 0.12s, box-shadow 0.12s, transform 0.12s;
+  }
+  .slot:disabled { cursor: default; }
+  .wiersz.aktywny .slot:not(:disabled):hover { border-color: var(--akcent); }
+  .slot.kursor::after {
+    content: '';
+    position: absolute; inset: -5px;
+    border: 2px dashed var(--akcent);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  /* Pionek: gradient z błyskiem, wyraźna granica, cień — żeby wyglądał
+     przestrzennie i był rozróżnialny nie tylko po samym kolorze. */
+  .pionek {
+    position: absolute; inset: 7%;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 44%),
+      var(--k, #888);
+    border: 2px solid rgba(0, 0, 0, 0.38);
+    box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.3), 0 2px 4px rgba(0, 0, 0, 0.35);
+    display: grid; place-items: center;
+    pointer-events: none;
+  }
+  html[data-motyw='jasny'] .pionek { border-color: rgba(0, 0, 0, 0.28); }
+  .pionek .symbol {
+    font-size: calc(var(--rozmiar) * 0.36);
+    line-height: 1;
+    color: var(--sk, #fff);
+    pointer-events: none;
+  }
+  .pionek.wkok { animation: wkok 0.22s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  @keyframes wkok {
+    from { transform: scale(0.35); opacity: 0.3; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  /* Małe znaczniki odpowiedzi obok wiersza: czarny = kolor i pozycja,
+     biały = sam kolor. Kolejkę wypełnia się od lewej, więc kolejność
+     znaczników nie zdradza, który kolor trafił. */
+  .znaczniki { display: flex; gap: calc(var(--rozmiar) * 0.08); align-items: center; }
+  .zn {
+    width: calc(var(--rozmiar) * 0.26); height: calc(var(--rozmiar) * 0.26);
+    border-radius: 50%;
+    border: 1.5px solid var(--slot-brzeg);
+    background: transparent;
+    opacity: 0.5;
+  }
+  .zn.czarny { background: #0c0f13; border-color: #93a1ae; opacity: 1; }
+  .zn.bialy { background: #f4f7fa; border-color: #b9c3cd; opacity: 1; }
+  html[data-motyw='jasny'] .zn.czarny { border-color: #5b6b79; }
+  html[data-motyw='jasny'] .zn.bialy { border-color: #93a1ae; }
+  .zn.wypelniony { animation: znawik 0.3s backwards; animation-delay: calc(var(--i, 0) * 0.09s); }
+  @keyframes znawik {
+    from { transform: scale(0.2); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  /* --- dół: paleta i przyciski --------------------------------------------- */
+  #dol {
+    border-top: 1px solid var(--linia);
+    background: var(--tlo-gleb);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  #paleta {
+    display: flex; flex-wrap: wrap; justify-content: center;
+    gap: 9px;
+    padding: 9px 10px 7px;
+    touch-action: none;
+  }
+  .kolor {
+    position: relative;
+    width: clamp(40px, 9.5vw, 52px); height: clamp(40px, 9.5vw, 52px);
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 44%),
+      var(--k, #888);
+    border: 2px solid rgba(0, 0, 0, 0.4);
+    box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.28), 0 2px 4px rgba(0, 0, 0, 0.3);
+    cursor: pointer;
+    display: grid; place-items: center;
+    transition: transform 0.12s, box-shadow 0.12s, opacity 0.12s;
+  }
+  .kolor:hover { transform: scale(1.06); }
+  .kolor:active { transform: scale(0.95); }
+  .kolor .symbol { font-size: clamp(15px, 3.6vw, 20px); line-height: 1; color: var(--sk, #fff); pointer-events: none; }
+  .kolor.wybrany {
+    transform: scale(1.1);
+    box-shadow: 0 0 0 3px var(--tlo-gleb), 0 0 0 6px var(--akcent), inset 0 -3px 6px rgba(0, 0, 0, 0.28);
+  }
+  .kolor.zuzyty { opacity: 0.32; }
+  .kolor.pulsuje { animation: puls 0.5s 2; }
+  @keyframes puls {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.12); }
+  }
+
+  .rzed {
+    display: flex; flex-wrap: wrap; justify-content: center;
+    gap: 7px;
+    padding: 4px 10px;
+  }
+  .przycisk {
+    min-height: 42px;
+    padding: 9px 14px;
+    border-radius: 11px;
+    border: 1px solid var(--linia);
+    background: var(--panel-jasny);
+    color: var(--tekst);
+    font: 600 13px/1.1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    letter-spacing: 0.2px;
+    cursor: pointer;
+    transition: border-color 0.12s, transform 0.1s, opacity 0.12s;
+  }
+  .przycisk:hover:not(:disabled) { border-color: var(--akcent); }
+  .przycisk:active:not(:disabled) { transform: scale(0.96); }
+  .przycisk:disabled { opacity: 0.4; cursor: default; }
+  .przycisk.glowny {
+    background: var(--akcent);
+    border-color: transparent;
+    color: #241a02;
+    font-weight: 800;
+  }
+  html[data-motyw='jasny'] .przycisk.glowny { color: #fff8ea; background: #b07a17; }
+  .przycisk.maly { min-height: 36px; padding: 7px 11px; font-size: 12px; }
+
+  /* --- nakładki (instrukcja, statystyki, ustawienia, koniec, testy) --------- */
+  .nakladka {
+    position: fixed; inset: 0; z-index: 50;
+    background: var(--nakladka);
+    backdrop-filter: blur(3px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 14px;
+  }
+  .panel {
+    position: relative;
+    width: 100%; max-width: 580px;
+    max-height: min(88dvh, 780px);
+    overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--linia);
+    border-radius: 16px;
+    padding: 18px 18px 20px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .panel h2 { font-size: 18px; margin-bottom: 4px; letter-spacing: 0.4px; }
+  .panel h3 { font-size: 13.5px; margin: 16px 0 6px; color: var(--akcent); letter-spacing: 0.4px; }
+  .panel p, .panel li { font-size: 13px; line-height: 1.55; color: var(--tekst); }
+  .panel .drobny { font-size: 11.5px; color: var(--wyciszony); }
+  .panel ol, .panel ul { padding-left: 20px; display: grid; gap: 5px; }
+  .panelZamknij {
+    position: absolute; top: 10px; right: 10px;
+    width: 32px; height: 32px;
+    border-radius: 9px; border: 1px solid var(--linia);
+    background: var(--panel-jasny); color: var(--tekst);
+    font-size: 16px; line-height: 1; cursor: pointer;
+  }
+  .panelAkcje { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+  /* przykłady znaczników w instrukcji */
+  .przyklad {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 8px 10px; margin-top: 8px;
+    background: var(--panel-jasny);
+    border: 1px solid var(--linia);
+    border-radius: 10px;
+    font-size: 12px;
+  }
+  .miniPionek {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: radial-gradient(circle at 32% 26%, rgba(255,255,255,.5), rgba(255,255,255,0) 44%), var(--k, #888);
+    border: 2px solid rgba(0, 0, 0, 0.35);
+    display: inline-grid; place-items: center;
+    flex: 0 0 auto;
+  }
+  .miniPionek .symbol { font-size: 11px; line-height: 1; color: var(--sk, #fff); }
+  .miniZn {
+    width: 12px; height: 12px; border-radius: 50%;
+    border: 1.5px solid var(--slot-brzeg);
+    display: inline-block; flex: 0 0 auto;
+  }
+  .miniZn.czarny { background: #0c0f13; border-color: #93a1ae; }
+  .miniZn.bialy { background: #f4f7fa; border-color: #b9c3cd; }
+  html[data-motyw='jasny'] .miniZn.czarny { border-color: #5b6b79; }
+  html[data-motyw='jasny'] .miniZn.bialy { border-color: #93a1ae; }
+
+  /* interaktywny przykład w instrukcji */
+  #demoKod, #demoSloty { --rozmiar: clamp(30px, 8.6vw, 42px); }
+  #demoSloty { display: flex; gap: 6px; margin: 10px 0; }
+  #demoSloty .slot { cursor: pointer; }
+  #demoZnaczniki { display: flex; gap: 6px; align-items: center; min-height: 22px; }
+  #demoZnaczniki .miniZn { width: 16px; height: 16px; }
+  #demoOpis { margin-top: 8px; min-height: 18px; }
+
+  /* ustawienia */
+  .poleUstawienia {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 9px 2px;
+    border-bottom: 1px solid var(--linia);
+    font-size: 13px;
+  }
+  .poleUstawienia:last-of-type { border-bottom: 0; }
+  .poleUstawienia .opis { color: var(--wyciszony); font-size: 11px; margin-top: 2px; }
+  .poleUstawienia select, .poleUstawienia input[type='checkbox'] { flex: 0 0 auto; }
+  .poleUstawienia select {
+    min-height: 36px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    border: 1px solid var(--linia);
+    background: var(--panel-jasny);
+    color: var(--tekst);
+    font: inherit;
+    font-size: 12.5px;
+  }
+  .poleUstawienia input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--akcent); cursor: pointer; }
+  .grupaTrybow { display: grid; gap: 6px; margin: 6px 0 4px; }
+  .grupaTrybow label {
+    display: flex; gap: 9px; align-items: flex-start;
+    padding: 8px 10px;
+    border: 1px solid var(--linia);
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 12.5px;
+  }
+  .grupaTrybow label:has(input:checked) { border-color: var(--akcent); background: rgba(255, 200, 97, 0.07); }
+  .grupaTrybow input { margin-top: 2px; accent-color: var(--akcent); }
+  .grupaTrybow .opis { display: block; color: var(--wyciszony); font-size: 11px; margin-top: 2px; }
+
+  /* statystyki */
+  .tabelaStat { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+  .tabelaStat th, .tabelaStat td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--linia); }
+  .tabelaStat th { color: var(--wyciszony); font-weight: 600; font-size: 11px; letter-spacing: 0.5px; }
+  .tabelaStat td b { font-variant-numeric: tabular-nums; }
+  .kartyStat { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; }
+  .kartaStat {
+    padding: 10px;
+    background: var(--panel-jasny);
+    border: 1px solid var(--linia);
+    border-radius: 10px;
+  }
+  .kartaStat i { display: block; font-style: normal; font-size: 10px; letter-spacing: 0.8px; color: var(--wyciszony); }
+  .kartaStat b { font-size: 17px; font-variant-numeric: tabular-nums; }
+
+  /* ekran końca gry */
+  #naklKoniec .panel { text-align: center; }
+  #koniecTytul { font-size: 22px; letter-spacing: 1px; }
+  #koniecTytul.wygrana { color: var(--dobrze); }
+  #koniecTytul.przegrana { color: var(--zle); }
+  #koniecKod { display: flex; gap: 9px; justify-content: center; margin: 16px 0 6px; flex-wrap: wrap; }
+  .koniecPionek {
+    position: relative;
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 26%, rgba(255,255,255,.55), rgba(255,255,255,0) 44%), var(--k, #888);
+    border: 2px solid rgba(0, 0, 0, 0.38);
+    box-shadow: inset 0 -3px 6px rgba(0,0,0,.3), 0 2px 6px rgba(0,0,0,.4);
+    display: grid; place-items: center;
+    animation: odkryj 0.45s backwards;
+    animation-delay: calc(var(--i, 0) * 0.13s);
+  }
+  html[data-motyw='jasny'] .koniecPionek { border-color: rgba(0,0,0,.28); }
+  .koniecPionek .symbol { font-size: 15px; line-height: 1; color: var(--sk, #fff); }
+  @keyframes odkryj {
+    from { transform: rotateY(90deg) scale(0.5); opacity: 0; }
+    to { transform: rotateY(0deg) scale(1); opacity: 1; }
+  }
+  #koniecSzczegoly {
+    display: grid; gap: 4px;
+    margin: 12px auto 0; max-width: 340px;
+    font-size: 12.5px; color: var(--wyciszony);
+    text-align: left;
+  }
+  #koniecSzczegoly div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dashed var(--linia); padding: 4px 2px; }
+  #koniecSzczegoly b { color: var(--tekst); font-variant-numeric: tabular-nums; }
+  #konfeti { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 60; }
+  #konfeti i {
+    position: absolute; top: -16px;
+    width: 9px; height: 14px;
+    border-radius: 2px;
+    animation: padaj linear forwards;
+  }
+  @keyframes padaj {
+    to { transform: translateY(112dvh) rotate(560deg); opacity: 0.65; }
+  }
+
+  /* testy diagnostyczne */
+  #testyWyniki { display: grid; gap: 4px; margin-top: 10px; font-size: 12px; }
+  .testWiersz { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 8px; background: var(--panel-jasny); border: 1px solid var(--linia); }
+  .testWiersz .znak { font-weight: 800; }
+  .testWiersz.ok .znak { color: var(--dobrze); }
+  .testWiersz.blad .znak { color: var(--zle); }
+  .testWiersz .blad { color: var(--zle); font-size: 11px; }
+  #testyPodsumowanie { margin-top: 10px; font-size: 13px; font-weight: 700; }
+
+  /* --- ograniczenie ruchu: wygaszamy animacje, gra działa dalej ------------- */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+<noscript><p style="padding:20px">Mastermind wymaga włączonego JavaScriptu.</p></noscript>
+
+<div id="aplikacja">
+  <header id="gora">
+    <h1 id="hudNazwa">MASTERMIND</h1>
+    <span id="hudTryb">—</span>
+    <div id="hudPrawo">
+      <div class="pole"><i>CZAS</i><b id="hudCzas">0:00</b></div>
+      <div class="pole"><i>PRÓBA</i><b id="hudProba">–</b></div>
+      <div class="pole"><i>POZOSTAŁO</i><b id="hudPozostalo">–</b></div>
+      <div class="pole" id="polePodpowiedzi" hidden><i>PODP.</i><b id="hudPodpowiedzi">0</b></div>
+      <button type="button" class="guzikIkona" id="btnDzwiek" aria-label="Dźwięk: włączony" title="Dźwięk"></button>
+      <button type="button" class="guzikIkona" id="btnInstrukcja" aria-label="Instrukcja" title="Instrukcja">?</button>
+      <button type="button" class="guzikIkona" id="btnStatystyki" aria-label="Statystyki" title="Statystyki">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>
+      </button>
+      <button type="button" class="guzikIkona" id="btnUstawienia" aria-label="Ustawienia" title="Ustawienia">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8l1.2 2.6 2.8-.7 1 2.7 2.9.5-.6 2.9 2 2.1-2 2.1.6 2.9-2.9.5-1 2.7-2.8-.7L12 21.2l-1.2-2.6-2.8.7-1-2.7-2.9-.5.6-2.9-2-2.1 2-2.1-.6-2.9 2.9-.5 1-2.7 2.8.7z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="pasekKomunikat" role="status" aria-live="polite">Odgadnij tajny kod kolorów.</div>
+
+  <main id="srodek">
+    <div id="plansza" aria-label="Plansza rozgrywki"></div>
+  </main>
+
+  <footer id="dol">
+    <div id="paleta" role="toolbar" aria-label="Paleta kolorów"></div>
+    <div class="rzed">
+      <button type="button" class="przycisk glowny" id="btnZatwierdz">Zatwierdź</button>
+      <button type="button" class="przycisk" id="btnUsun">Usuń ostatni</button>
+      <button type="button" class="przycisk" id="btnWyczysc">Wyczyść</button>
+    </div>
+    <div class="rzed">
+      <button type="button" class="przycisk maly" id="btnPodpowiedz">Podpowiedź</button>
+      <button type="button" class="przycisk maly" id="btnCofnij" disabled>Cofnij</button>
+      <button type="button" class="przycisk maly" id="btnPonow" disabled>Ponów</button>
+      <button type="button" class="przycisk maly" id="btnNowaGra">Nowa gra</button>
+    </div>
+  </footer>
+</div>
+
+<!-- ======================= INSTRUKCJA ======================= -->
+<div class="nakladka" id="naklInstrukcja" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="Instrukcja gry Mastermind">
+    <button type="button" class="panelZamknij" data-zamknij aria-label="Zamknij">×</button>
+    <h2>Jak grać w Mastermind</h2>
+    <ol>
+      <li>Kompputer losuje <b>tajny kod</b> — szeregowo ustawione kolorowe pionki (na łatwym 3, na ekspercie 6).</li>
+      <li>Zadaniem jest odgadnięcie <b>dokładnej kolejności</b> kolorów. Kolory można powtarzać — chyba że w ustawieniach trybu jest inaczej.</li>
+      <li>Ułóż swoją propozycję w bieżącym wierszu planszy i nacisnij <b>Zatwierdź</b>. Masz ograniczoną liczbę prób.</li>
+      <li>Po każdej próbie dostajesz małe znaczniki:
+        <b>czarny</b> oznacza jeden element o <b>prawidłowym kolorze na właściwej pozycji</b>,
+        <b>biały</b> oznacza jeden element o prawidłowym kolorze, ale <b>na niewłaściwej pozycji</b>.</li>
+      <li>Brak znacznika oznacza, że dany element nie występuje w kodzie albo jego kolor został już uwzględniony w innym dopasowaniu.</li>
+      <li><b>Kolejność znaczników nic nie mówi</b> — nie da się z nich odczytać, które konkretnie kolory trafiły. Liczy się tylko ich liczba.</li>
+      <li>Wygrywasz, gdy wszystkie znaczniki w wierszu staną się <b>czarne</b> (odgadniesz cały kod przed wyczerpaniem prób).</li>
+    </ol>
+
+    <h3>Przykład 1 — same kolory, złe miejsca</h3>
+    <div class="przyklad">
+      <span>kod:</span>
+      <span class="miniPionek" style="--k:#e5484d"><span class="symbol">●</span></span>
+      <span class="miniPionek" style="--k:#3f8efc"><span class="symbol">▲</span></span>
+      <span class="miniPionek" style="--k:#30a46c"><span class="symbol">■</span></span>
+      <span class="miniPionek" style="--k:#eab308"><span class="symbol">◆</span></span>
+      <span>&nbsp;propozycja:</span>
+      <span class="miniPionek" style="--k:#30a46c"><span class="symbol">■</span></span>
+      <span class="miniPionek" style="--k:#e5484d"><span class="symbol">●</span></span>
+      <span class="miniPionek" style="--k:#eab308"><span class="symbol">◆</span></span>
+      <span class="miniPionek" style="--k:#3f8efc"><span class="symbol">▲</span></span>
+      <span>=</span>
+      <span class="miniZn"></span><span class="miniZn"></span><span class="miniZn"></span><span class="miniZn"></span>
+      <b>0 czarnych, 4 białe</b> — wszystkie kolory są w kodzie, żaden nie stoi na swoim miejscu.
+    </div>
+
+    <h3>Przykład 2 — powtórzenia liczą się raz</h3>
+    <div class="przyklad">
+      <span>kod:</span>
+      <span class="miniPionek" style="--k:#e5484d"><span class="symbol">●</span></span>
+      <span class="miniPionek" style="--k:#e5484d"><span class="symbol">●</span></span>
+      <span class="miniPionek" style="--k:#3f8efc"><span class="symbol">▲</span></span>
+      <span class="miniPionek" style="--k:#30a46c"><span class="symbol">■</span></span>
+      <span>&nbsp;propozycja:</span>
+      <span class="miniPionek" style="--k:#e5484d"><span class="symbol">●</span></span>
+      <span class="miniPionek" style="--k:#3f8efc"><span class="symbol">▲</span></span>
+      <span class="miniPionek" style="--k:#e5484d"><span class="symbol">●</span></span>
+      <span class="miniPionek" style="--k:#eab308"><span class="symbol">◆</span></span>
+      <span>=</span>
+      <span class="miniZn czarny"></span><span class="miniZn bialy"></span><span class="miniZn bialy"></span><span class="miniZn"></span>
+      <b>1 czarny, 2 białe</b> — pierwszy czerwony stoi na swoim miejscu; drugi czerwony i niebieski
+      są w kodzie, ale na innych pozycjach. Żółty nie występuje w kodzie wcale.
+    </div>
+
+    <h3>Sprób sam — interaktywny przykład</h3>
+    <p class="drobny">Ten przykład ma stały tajny kod. Ułóż cztery kolory i sprawdź, jakie znaczniki dostaniesz.</p>
+    <div class="przyklad" style="display:block">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>tajny kod przykładu:</span>
+        <span id="demoKod" style="display:flex;gap:6px"></span>
+      </div>
+      <div id="demoSloty" aria-label="Pola przykładu"></div>
+      <div id="demoPaleta" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="przycisk maly" id="btnDemoSprawdz">Sprawdź przykład</button>
+        <button type="button" class="przycisk maly" id="btnDemoWyczysc">Wyczyść przykład</button>
+        <span id="demoZnaczniki"></span>
+      </div>
+      <p id="demoOpis" class="drobny"></p>
+    </div>
+
+    <h3>Sterowanie</h3>
+    <ul>
+      <li><b>Mysz:</b> kliknij kolor w palecie, potem kliknij pole, żeby go umieścić. Kliknięcie zajętego pola
+          z wybranym kolorem go zamienia, bez wybranego koloru — usuwa. Ponowne kliknięcie wybranego
+          koloru odznacza go. Prawy przycisk na polu usuwa jego zawartość.</li>
+      <li><b>Palec:</b> dotknij koloru, potem pustego pola. Drugie dotknięcie zajętego pola zamienia kolor; ponowne dotknięcie wybranego koloru go
+          odznacza; <b>długie przytrzymanie</b> pola usuwa jego zawartość.</li>
+      <li><b>Klawiatura:</b> cyfry <b>1–8</b> stawiają kolory, strzałki <b>←/→</b> prowadzą kursor,
+          <b>Backspace</b> usuwa, <b>Enter</b> zatwierdza, <b>Ctrl+Z / Ctrl+Y</b> cofają i ponawiają zmiany w bieżącym wierszu.</li>
+    </ul>
+
+    <h3>Podpowiedzi</h3>
+    <p>Każda podpowiedź (przycisk <b>Podpowiedź</b>) mówi jedną prawdziwą informację o kodzie: czy wybrany kolor
+    w nim występuje, czy jakiś kolor powtarza się, co jest na jednej pozycji albo ile jest różnych kolorów.
+    Podpowiedzi nigdy nie jest więcej niż jednoelementowa — całego kodu nie zdradza. W trybie <b>Wyzwanie</b>
+    podpowiedzi nie ma. Za każdą użyta podpowiedź punktacja dostaje karę.</p>
+
+    <h3>Punktacja</h3>
+    <p class="drobny">Punkty liczą się tylko za zwycięską grę i są w pełni deterministyczne
+    (można je sprawdzić wzorem — gra nie karze ani nie nagradza za resetowanie tej samej gry, bo wynik
+    i tak zapisuje się raz, w momencie wygranej):</p>
+    <ul class="drobny">
+      <li>baza za poziom: Łatwy 100, Normalny 150, Trudny 220, Ekspert 300, Wyzwanie 250;</li>
+      <li>+25 za każdą niewykorzystaną próbę;</li>
+      <li>+1 za każdą sekundę poniżej 10 minut (maks. 600 — premia za szybko);</li>
+      <li>−40 za każdą użytą podpowiedź;</li>
+      <li>wynik nie spada poniżej zera; w trybie Wyzwanie całość jest mnożona przez 1,5.</li>
+    </ul>
+
+    <div class="panelAkcje">
+      <button type="button" class="przycisk" data-zamknij>Zamknij</button>
+    </div>
+    <p class="drobny" style="margin-top:12px">Mastermind v1.0.0 — jeden plik HTML, zero zależności, działa offline.</p>
+  </div>
+</div>
+
+<!-- ======================= STATYSTYKI ======================= -->
+<div class="nakladka" id="naklStatystyki" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="Statystyki">
+    <button type="button" class="panelZamknij" data-zamknij aria-label="Zamknij">×</button>
+    <h2>Statystyki</h2>
+    <div id="statTresc"></div>
+    <div class="panelAkcje">
+      <button type="button" class="przycisk" data-zamknij>Zamknij</button>
+      <button type="button" class="przycisk" id="btnWyzerujStat">Wyzeruj statystyki</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= USTAWIENIA ======================= -->
+<div class="nakladka" id="naklUstawienia" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="Ustawienia">
+    <button type="button" class="panelZamknij" data-zamknij aria-label="Zamknij">×</button>
+    <h2>Ustawienia</h2>
+
+    <h3>Tryb gry</h3>
+    <div class="grupaTrybow" id="ustTrybGrupa">
+      <label><input type="radio" name="ustTryb" value="klasyczny" />
+        <span><b>Klasyczny</b><span class="opis">Standardowe zasady: powtórzone kolory dozwolone, 10 prób.</span></span></label>
+      <label><input type="radio" name="ustTryb" value="bezPowtorzen" />
+        <span><b>Bez powtórzeń</b><span class="opis">Każdy kolor występuje maksymalnie raz — trzeba odgadnąć kolejność wszystkich.</span></span></label>
+      <label><input type="radio" name="ustTryb" value="wyzwanie" />
+        <span><b>Wyzwanie</b><span class="opis">Losowa długość kodu, paleta i liczba prób. Bez podpowiedzi, extra punkty za szybko.</span></span></label>
+    </div>
+
+    <div class="poleUstawienia">
+      <span>Poziom trudności<span class="opis" id="ustPoziomOpis">Łatwy 3·5·10, Normalny 4·6·10, Trudny 5·7·10, Ekspert 6·8·12 (pozycje·kolory·próby).</span></span>
+      <select id="ustPoziom" aria-label="Poziom trudności">
+        <option value="latwy">Łatwy</option>
+        <option value="normalny">Normalny</option>
+        <option value="trudny">Trudny</option>
+        <option value="ekspert">Ekspert</option>
+      </select>
+    </div>
+
+    <div class="poleUstawienia">
+      <span>Zezwalaj na powtarzanie kolorów<span class="opis" id="ustPowtorkiOpis">W trybach Bez powtórzeń i Wyzwanie to ustawienie jest z góry przesądzone.</span></span>
+      <input type="checkbox" id="ustPowtorki" aria-label="Zezwalaj na powtarzanie kolorów" />
+    </div>
+
+    <h3>Wygląd i dźwięk</h3>
+    <div class="poleUstawienia">
+      <span>Motyw</span>
+      <select id="ustMotyw" aria-label="Motyw">
+        <option value="ciemny">Ciemny (jak pulpit)</option>
+        <option value="jasny">Jasny</option>
+      </select>
+    </div>
+    <div class="poleUstawienia">
+      <span>Paleta kolorów<span class="opis">Druga paleta to wariant przyjazny osobom z zaburzeniami rozpoznawania barw (Okabe–Ito).</span></span>
+      <select id="ustPaleta" aria-label="Paleta kolorów">
+        <option value="0">Klasyczna</option>
+        <option value="1">Daltoników (Okabe–Ito)</option>
+      </select>
+    </div>
+    <div class="poleUstawienia">
+      <span>Symbole na pionkach<span class="opis">Każdy kolor dostaje własny znak — gra nie opiera się tylko na rozróżnianiu barw.</span></span>
+      <input type="checkbox" id="ustSymbole" aria-label="Symbole na pionkach" />
+    </div>
+    <div class="poleUstawienia">
+      <span>Dźwięk</span>
+      <input type="checkbox" id="ustDzwiek" aria-label="Dźwięk" />
+    </div>
+    <div class="poleUstawienia">
+      <span>Punktacja</span>
+      <input type="checkbox" id="ustPunktacja" aria-label="Punktacja" />
+    </div>
+
+    <p class="drobny" id="ustStatus" style="margin-top:10px"></p>
+    <div class="panelAkcje">
+      <button type="button" class="przycisk" data-zamknij>Zamknij</button>
+      <button type="button" class="przycisk" id="btnTesty">Testy diagnostyczne</button>
+    </div>
+    <p class="drobny" style="margin-top:10px">Zmiana trybu, poziomu lub powtórek zaczyna nową grę. Reszta prefersencji
+    działa od razu i zapamiętuje się w przeglądarce (localStorage). Adres <code>#testy</code> odpala też
+    diagnostykę przy starcie.</p>
+  </div>
+</div>
+
+<!-- ======================= KONIEC GRY ======================= -->
+<div class="nakladka" id="naklKoniec" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="Wynik gry">
+    <h2 id="koniecTytul">—</h2>
+    <p id="koniecOpis" class="drobny">—</p>
+    <div id="koniecKod" aria-label="Tajny kod"></div>
+    <div id="koniecSzczegoly"></div>
+    <div class="panelAkcje" style="justify-content:center">
+      <button type="button" class="przycisk glowny" id="btnKoniecNowa">Nowa gra</button>
+      <button type="button" class="przycisk" id="btnKoniecStat">Statystyki</button>
+      <button type="button" class="przycisk" data-zamknij>Zamknij</button>
+    </div>
+  </div>
+</div>
+<div id="konfeti" hidden></div>
+
+<!-- ======================= TESTY DIAGNOSTYCZNE ======================= -->
+<div class="nakladka" id="naklTesty" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="Testy diagnostyczne">
+    <button type="button" class="panelZamknij" data-zamknij aria-label="Zamknij">×</button>
+    <h2>Testy diagnostyczne</h2>
+    <p class="drobny">Wewnętrzne testy logiki i interfejsu, odpalane w przeglądarce. Niczego nie zapisują.</p>
+    <div id="testyWyniki"></div>
+    <div id="testyPodsumowanie"></div>
+    <div class="panelAkcje">
+      <button type="button" class="przycisk" data-zamknij>Zamknij</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===========================================================================
+   MASTERMIND — jeden plik, zero zależności.
+   Cztery warstwy, celowo rozdzielone:
+
+   1. BLOK LOGIKI (poniżej, między ===LOGIKA_START=== / ===LOGIKA_KONIEC===)
+      czyste funkcje bez dostępu do dokumentu: ocena znaczników, generator
+      kodu, podpowiedzi, punktacja, statystyki. Ten sam blok wykonują testy
+      w Node (frontend/src/apps/games/mastermind/mastermindLogika.test.ts),
+      więc reguły gry są testowane dokładnie tam, gdzie działają.
+
+   2. Storage / Dzwiek / Timer — infrastruktura (pamięć przeglądarki,
+      oscylatory, zegar).
+
+   3. CodeGenerator, FeedbackEngine, Board, HintSystem, Statistics —
+      moduły gry; każdy woła czyste funkcje z bloku logiki.
+
+   4. Renderer, InputHandler, Game — widok, sterowanie i kontroler.
+      Renderer nie zna reguł, Game nie zna DOM-u na sztywno.
+
+   Tajny kod żyje wyłącznie w zmiennej i w zapisie gry w localStorage
+   (bez tego partia nie przeżyłaby odświeżenia). Nie trafia do żadnego
+   elementu DOM ani do konsoli przed końcem gry.
+   =========================================================================== */
+
+/* ===LOGIKA_START=== */
+const LOGIKA = (function () {
+  'use strict';
+
+  /* ---------------- poziomy trudności (specyfikacja §3) -------------------
+     dlugosc = liczba pozycji kodu, kolory = rozmiar palety, proby = limity.
+     W każdym poziomie kolorów jest co najmniej tyle, ile pozycji, więc tryb
+     „bez powtórzeń" działa na każdym poziomie. */
+  const POZIOMY = {
+    latwy: { nazwa: 'Łatwy', dlugosc: 3, kolory: 5, proby: 10 },
+    normalny: { nazwa: 'Normalny', dlugosc: 4, kolory: 6, proby: 10 },
+    trudny: { nazwa: 'Trudny', dlugosc: 5, kolory: 7, proby: 10 },
+    ekspert: { nazwa: 'Ekspert', dlugosc: 6, kolory: 8, proby: 12 },
+  };
+  const KOLEJNOSC_POZIOMOW = ['latwy', 'normalny', 'trudny', 'ekspert'];
+
+  const TRYBY = [
+    { id: 'klasyczny', nazwa: 'Klasyczny' },
+    { id: 'bezPowtorzen', nazwa: 'Bez powtórzeń' },
+    { id: 'wyzwanie', nazwa: 'Wyzwanie' },
+  ];
+
+  /* ---------------- palety -------------------------------------------------
+     Kolory w kodzie to INDEKSY (0..7), nie nazwy — dzięki temu przełączenie
+     palety w trakcie gry nie psuje ani tajnego kodu, ani podpowiedzi.
+    `symbolKolor` to kolor znaku na pionku dobrane pod każdy kąt, żeby symbol
+    był czytelny na każdym tle (m.in. na białym i żółtym). */
+  const PALETY = [
+    {
+      id: 'klasyczna',
+      nazwa: 'Klasyczna',
+      kolory: [
+        { nazwa: 'Czerwony', kolor: '#e5484d', symbolKolor: '#ffffff' },
+        { nazwa: 'Niebieski', kolor: '#3f8efc', symbolKolor: '#ffffff' },
+        { nazwa: 'Zielony', kolor: '#30a46c', symbolKolor: '#ffffff' },
+        { nazwa: 'Żółty', kolor: '#eab308', symbolKolor: '#3a2d00' },
+        { nazwa: 'Pomarańczowy', kolor: '#f76b15', symbolKolor: '#ffffff' },
+        { nazwa: 'Fioletowy', kolor: '#8e4ec6', symbolKolor: '#ffffff' },
+        { nazwa: 'Turkusowy', kolor: '#12a594', symbolKolor: '#04302b' },
+        { nazwa: 'Różowy', kolor: '#e93d82', symbolKolor: '#ffffff' },
+      ],
+    },
+    {
+      id: 'daltonizm',
+      nazwa: 'Daltoników (Okabe–Ito)',
+      kolory: [
+        { nazwa: 'Czerwony', kolor: '#D55E00', symbolKolor: '#ffffff' },
+        { nazwa: 'Niebieski', kolor: '#56B4E9', symbolKolor: '#0a2a40' },
+        { nazwa: 'Zielony', kolor: '#009E73', symbolKolor: '#ffffff' },
+        { nazwa: 'Żółty', kolor: '#F0E442', symbolKolor: '#33300a' },
+        { nazwa: 'Pomarańczowy', kolor: '#E69F00', symbolKolor: '#2b1d00' },
+        { nazwa: 'Fioletowy', kolor: '#CC79A7', symbolKolor: '#ffffff' },
+        { nazwa: 'Turkusowy', kolor: '#0072B2', symbolKolor: '#ffffff' },
+        { nazwa: 'Różowy', kolor: '#F2F2F2', symbolKolor: '#333333' },
+      ],
+    },
+  ];
+  const SYMBOLE = ['●', '▲', '■', '◆', '★', '✚', '⬟', '♥'];
+
+  /* ---------------- losowanie ---------------------------------------------
+     rng() zwraca liczby z [0,1). Domyślnie crypto.getRandomValues (spec §13);
+     Math.random tylko jako awaryjny zastępca tam, gdzie crypto nie ma.
+     `losujCalkowite` odrzuca wartości spoza pełnego wielokrotności, więc
+     rozkład na 8 kolorów jest równomierny bez błędu modulo. */
+  function rngKrypto() {
+    const g = typeof globalThis !== 'undefined' ? globalThis : null;
+    const krypto = g && g.crypto && typeof g.crypto.getRandomValues === 'function' ? g.crypto : null;
+    if (krypto) {
+      const buf = new Uint32Array(1);
+      return function () {
+        krypto.getRandomValues(buf);
+        return buf[0] / 4294967296;
+      };
+    }
+    return Math.random;
+  }
+
+  function losujCalkowite(rng, gora) {
+    if (gora <= 1) return 0;
+    const przedzial = 4294967296;
+    const limit = Math.floor(przedzial / gora) * gora;
+    for (let i = 0; i < 64; i++) {
+      const v = Math.floor(rng() * przedzial);
+      if (v < limit) return v % gora;
+    }
+    return Math.floor(rng() * gora); // praktycznie osiągalne tylko przy ekstremalnie nieudatym rng
+  }
+
+  function tasuj(rng, tablica) {
+    for (let i = tablica.length - 1; i > 0; i--) {
+      const j = losujCalkowite(rng, i + 1);
+      const t = tablica[i];
+      tablica[i] = tablica[j];
+      tablica[j] = t;
+    }
+    return tablica;
+  }
+
+  /* Deterministyczny RNG (xmur3 + mulberry32) — do testów i powtórek z ziarna. */
+  function hashujTekst(tekst) {
+    let h = 1779033703 ^ tekst.length;
+    for (let i = 0; i < tekst.length; i++) {
+      h = Math.imul(h ^ tekst.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    h ^= h >>> 16;
+    return h >>> 0;
+  }
+
+  function rngZiarna(ziarno) {
+    let s = hashujTekst(String(ziarno));
+    return function () {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /* ---------------- walidacja konfiguracji -------------------------------- */
+  function sprawdzKonfiguracja(o) {
+    if (!o || typeof o !== 'object') return { ok: false, powod: 'brak konfiguracji' };
+    if (!Number.isInteger(o.dlugosc) || o.dlugosc < 1 || o.dlugosc > 8) return { ok: false, powod: 'nieprawidłowa długość kodu' };
+    if (!Number.isInteger(o.liczbaKolorow) || o.liczbaKolorow < 1 || o.liczbaKolorow > 8) return { ok: false, powod: 'nieprawidłowa liczba kolorów' };
+    if (!o.powtorki && o.liczbaKolorow < o.dlugosc) {
+      return { ok: false, powod: 'bez powtórek kolorów musi być co najmniej tyle, ile pozycji' };
+    }
+    return { ok: true };
+  }
+
+  /* ---------------- generator tajnego kodu --------------------------------
+     Zwraca tablicę indeksów kolorów. `rng` można wstrzyknąć (testy); domyślnie
+     crypto. Przy wyłączonych powtórkach tasowana jest pula kolorów, więc
+     duplikatów nie ma z konstrukcji. */
+  function generujKod(optycje, rng) {
+    const w = sprawdzKonfiguracja(optycje);
+    if (!w.ok) throw new Error('generujKod: ' + w.powod);
+    const losuj = typeof rng === 'function' ? rng : rngKrypto();
+    const kod = [];
+    if (optycje.powtorki) {
+      for (let i = 0; i < optycje.dlugosc; i++) kod.push(losujCalkowite(losuj, optycje.liczbaKolorow));
+    } else {
+      const pula = [];
+      for (let i = 0; i < optycje.liczbaKolorow; i++) pula.push(i);
+      tasuj(losuj, pula);
+      for (let i = 0; i < optycje.dlugosc; i++) kod.push(pula[i]);
+    }
+    return kod;
+  }
+
+  /* ---------------- konfiguracja trybu Wyzwanie ----------------------------
+     Losowa długość (3–6), paleta (od długości do 8 kolorów) i liczba prób
+     (10–14). Powtórki dozwolone, podpowiedzi wyłącza kontroler gry. */
+  function konfiguracjaWyzwania(rng) {
+    const losuj = typeof rng === 'function' ? rng : rngKrypto();
+    const dlugosc = 3 + losujCalkowite(losuj, 4); // 3..6
+    const liczbaKolorow = dlugosc + losujCalkowite(losuj, 9 - dlugosc); // dlugosc..8
+    const maxProb = Math.min(14, dlugosc + 7 + losujCalkowite(losuj, 3)); // 10..14
+    return { tryb: 'wyzwanie', dlugosc, liczbaKolorow, maxProb, powtorki: true };
+  }
+
+  /* ---------------- SILNIK ODPOWIEDZI (spec §7) ----------------------------
+     Dwa etapy, bez podwójnego zaliczania tego samego elementu:
+
+     1. Najpierw liczymy trafienia idealne (czarne): ten sam kolor na tej samej
+        pozycji. Te pozycje oznaczamy jako wykorzystane w obu porównywaniach.
+     2. Z pozostałych pozycji kodu robimy licznik wystąpień każdego koloru i
+     dla pozostałych pozycji propozycji każdy kolor zużywa ten licznik o jeden,
+     dopóki jest co pokrywać (białe znaczniki). Licznik gwarantuje, że kolor
+     z kodu nie zostanie zaliczony więcej razy, niż w kodzie występuje.
+
+     Znaczniki zwracane są jako LICZBY — nigdy jako pozycje — więc wynik
+     nie ujawnia, które kolory trafiły (spec §7, ostatni akapit). */
+  function ocen(propozycja, kod) {
+    if (!Array.isArray(propozycja) || !Array.isArray(kod)) throw new Error('ocen: wymagane tablice');
+    if (propozycja.length === 0 || propozycja.length !== kod.length) {
+      throw new Error('ocen: propozycja i kod muszą mieć tę samą, niezerową długość');
+    }
+    const n = kod.length;
+
+    // etap 1 — trafienia idealne
+    const dokladne = new Array(n).fill(false);
+    let czarne = 0;
+    for (let i = 0; i < n; i++) {
+      if (propozycja[i] === kod[i]) {
+        dokladne[i] = true;
+        czarne++;
+      }
+    }
+
+    // etap 2 — trafienia częściowe, z licznikiem wystąpień kolorów z kodu,
+    // które nie zostały już zaliczone jako czarne
+    const licznik = Object.create(null);
+    for (let i = 0; i < n; i++) {
+      if (!dokladne[i]) licznik[kod[i]] = (licznik[kod[i]] || 0) + 1;
+    }
+    let biale = 0;
+    for (let i = 0; i < n; i++) {
+      if (dokladne[i]) continue;
+      const k = propozycja[i];
+      if (licznik[k] > 0) {
+        licznik[k]--;
+        biale++;
+      }
+    }
+    return { czarne, biale };
+  }
+
+  /* ---------------- podpowiedzi (spec §10) ---------------------------------
+     Cztery prawdziwe informacje, zawsze liczone z rzeczywistego kodu:
+       kolor  — czy dany kolor występuje w kodzie,
+       wiecej — czy dany kolor występuje co najmniej dwa razy (albo uczciwe
+                „żaden kolor się nie powtarza", gdy tak jest),
+       pozycja— jaki kolor stoi na jednej wybranej pozycji,
+       rozne  — ile jest różnych kolorów w kodzie.
+     Zwraca obiekt strukturalny (tekst składa interfejs), `unikaj` pozwala
+     nie powtarzać tej samej podpowiedzi dwa razy pod rząd. */
+  const TYPY_PODPOWIEDZI = ['kolor', 'wiecej', 'pozycja', 'rozne'];
+
+  function sygnaturaPodpowiedzi(h) {
+    return [h.typ, h.kolor, h.pozycja, h.liczba, h.jest].join('|');
+  }
+
+  function podpowiedz(kod, liczbaKolorow, rng, unikaj) {
+    if (!Array.isArray(kod) || kod.length === 0) throw new Error('podpowiedz: pusty kod');
+    const losuj = typeof rng === 'function' ? rng : rngKrypto();
+    const licznik = new Array(liczbaKolorow).fill(0);
+    for (const k of kod) licznik[k] = (licznik[k] || 0) + 1;
+    const rozne = licznik.filter((c) => c > 0).length;
+    const dwaRAz = [];
+    for (let i = 0; i < liczbaKolorow; i++) if (licznik[i] >= 2) dwaRAz.push(i);
+
+    for (let proba = 0; proba < 8; proba++) {
+      const typ = TYPY_PODPOWIEDZI[losujCalkowite(losuj, TYPY_PODPOWIEDZI.length)];
+      let h = null;
+      if (typ === 'kolor') {
+        const kolor = losujCalkowite(losuj, liczbaKolorow);
+        h = { typ, kolor, jest: licznik[kolor] > 0 };
+      } else if (typ === 'wiecej') {
+        h = dwaRAz.length === 0
+          ? { typ, kolor: null }
+          : { typ, kolor: dwaRAz[losujCalkowite(losuj, dwaRAz.length)] };
+      } else if (typ === 'pozycja') {
+        const pozycja = losujCalkowite(losuj, kod.length);
+        h = { typ, pozycja, kolor: kod[pozycja] };
+      } else {
+        h = { typ, liczba: rozne };
+      }
+      if (sygnaturaPodpowiedzi(h) !== unikaj || proba === 7) return h;
+    }
+    /* nieosiągalne pętla zwraca zawsze; ten wpis to tylko zabezpieczenie */
+    return { typ: 'rozne', liczba: rozne };
+  }
+
+  /* ---------------- punktacja (spec §15) -----------------------------------
+     Deterministyczna: te same dane zawsze dają ten sam wynik. Punkt zapisuje
+     się tylko przy wygranej, więc resetowanie tej samej gry nic nie daje. */
+  const BAZY_PUNKTOW = { latwy: 100, normalny: 150, trudny: 220, ekspert: 300 };
+
+  function punkty(o) {
+    const tryb = o && o.tryb;
+    const baza = tryb === 'wyzwanie' ? 250 : (BAZY_PUNKTOW[o.poziom] !== undefined ? BAZY_PUNKTOW[o.poziom] : 150);
+    const premiaProb = Math.max(0, o.maxProb - o.probyUzyte) * 25;
+    const sekundy = Math.max(0, Math.floor((o.czasMs || 0) / 1000));
+    const premiaCzasu = Math.max(0, 600 - sekundy);
+    const kara = Math.max(0, o.podpowiedzi || 0) * 40;
+    let p = Math.max(0, baza + premiaProb + premiaCzasu - kara);
+    if (tryb === 'wyzwanie') p = Math.round(p * 1.5);
+    return p;
+  }
+
+  /* ---------------- czas ---------------------------------------------------- */
+  function formatCzas(ms) {
+    const s = Math.max(0, Math.floor((ms || 0) / 1000));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sek = s % 60;
+    const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
+    return (h > 0 ? h + ':' : '') + mm + ':' + String(sek).padStart(2, '0');
+  }
+
+  /* ---------------- statystyki (spec §12) ----------------------------------
+     Osobny zestaw na każdy tryb. `najlepszyCzas` ma klucz poziomem (dla
+     wyzwania kluczem jest 'wyzwanie'). */
+  function noweStatystykiTrybu() {
+    return {
+      gry: 0,
+      wygrane: 0,
+      przegrane: 0,
+      punkty: 0,
+      podpowiedzi: 0,
+      najlepszyCzas: {},
+      sumaProb: 0,
+      liczbaProb: 0,
+      seria: 0,
+      seriaNajdluzsza: 0,
+    };
+  }
+
+  function procentWygranych(wygrane, gry) {
+    return gry > 0 ? Math.round((wygrane / gry) * 1000) / 10 : 0;
+  }
+
+  function sredniaProb(suma, liczba) {
+    return liczba > 0 ? Math.round((suma / liczba) * 10) / 10 : null;
+  }
+
+  return {
+    POZIOMY,
+    KOLEJNOSC_POZIOMOW,
+    TRYBY,
+    PALETY,
+    SYMBOLE,
+    BAZY_PUNKTOW,
+    TYPY_PODPOWIEDZI,
+    rngKrypto,
+    rngZiarna,
+    losujCalkowite,
+    sprawdzKonfiguracja,
+    generujKod,
+    konfiguracjaWyzwania,
+    ocen,
+    podpowiedz,
+    sygnaturaPodpowiedzi,
+    punkty,
+    formatCzas,
+    noweStatystykiTrybu,
+    procentWygranych,
+    sredniaProb,
+  };
+})();
+/* ===LOGIKA_KONIEC=== */
+
+/* ===========================================================================
+   CZĘŚĆ 2 — APLIKACJA (DOM, sterowanie, trwanie gry)
+   =========================================================================== */
+(function () {
+  'use strict';
+
+  const WERSJA = '1.0.0';
+  const KLUCZ_PAMIECI = 'mastermind.note.v1';
+  const CZAS_ODLICZANIA_MS = 500;
+  const CZAS_DLUGIEGO_PRZYTRZYMANIA_MS = 550;
+
+  /* ---------------- Storage: jeden kluczz w localStorage -------------------
+     Cały stan (preferencje + gra + statystyki) leci jako jedna pozycja.
+     Try/catch wszędzie: tryb prywatny potrafi odmówić zapisu, a gra ma
+     dalej działać bez pamięci. */
+  const Storage = {
+    wczyt() {
+      try {
+        const surowe = localStorage.getItem(KLUCZ_PAMIECI);
+        return surowe ? JSON.parse(surowe) : null;
+      } catch (e) {
+        return null;
+      }
+    },
+    zapisz(stan) {
+      try {
+        localStorage.setItem(KLUCZ_PAMIECI, JSON.stringify(stan));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    },
+  };
+
+  /* ---------------- Dzwiek: oscylatory, bez plików -------------------------- */
+  const Dzwiek = {
+    ctx: null,
+    zapewnij() {
+      if (!this.ctx) {
+        const AudioCtor = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+        if (AudioCtor) {
+          try {
+            this.ctx = new AudioCtor();
+          } catch (e) {
+            this.ctx = null;
+          }
+        }
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    },
+    ton(freq, start, dur, typ, vol) {
+      if (!this.ctx) return;
+      try {
+        const osc = this.ctx.createOscillator();
+        const zysk = this.ctx.createGain();
+        osc.type = typ || 'sine';
+        osc.frequency.value = freq;
+        const t0 = this.ctx.currentTime + start;
+        zysk.gain.setValueAtTime(0.0001, t0);
+        zysk.gain.exponentialRampToValueAtTime(vol || 0.12, t0 + 0.012);
+        zysk.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(zysk).connect(this.ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.05);
+      } catch (e) {
+        /* cisza lepiej niż wywrócona gra */
+      }
+    },
+    odtworz(rodzaj, wlaczony) {
+      if (!wlaczony) return;
+      this.zapewnij();
+      if (!this.ctx) return;
+      switch (rodzaj) {
+        case 'poloz':
+          this.ton(660, 0, 0.07, 'square', 0.06);
+          break;
+        case 'blad':
+          this.ton(170, 0, 0.13, 'sawtooth', 0.07);
+          break;
+        case 'zatwierdz':
+          this.ton(440, 0, 0.09, 'triangle', 0.1);
+          this.ton(660, 0.09, 0.12, 'triangle', 0.1);
+          break;
+        case 'podpowiedz':
+          this.ton(880, 0, 0.1, 'sine', 0.09);
+          this.ton(1174, 0.09, 0.12, 'sine', 0.07);
+          break;
+        case 'wygrana':
+          [523, 659, 784, 1047].forEach((f, i) => this.ton(f, i * 0.13, 0.22, 'triangle', 0.11));
+          break;
+        case 'przegrana':
+          this.ton(330, 0, 0.18, 'sawtooth', 0.08);
+          this.ton(220, 0.18, 0.3, 'sawtooth', 0.08);
+          break;
+        default:
+          break;
+      }
+    },
+  };
+
+  /* ---------------- Timer: zegar gry z pauzą --------------------------------
+     Zapisywany jest czas bazowy plus ewentualny „od" (znacznik wznowienia).
+     Zapis do localStorage zawsze normalizuje: bazowy = pełny czas, od = null,
+     więc zamknięcie karty nie zawyża zegara o czas nieobecności. */
+  class Timer {
+    constructor(aktualizuj) {
+      this.bazowy = 0;
+      this.od = null;
+      this.aktualizuj = aktualizuj;
+      this._zegar = setInterval(() => {
+        if (this.aktualizuj) this.aktualizuj();
+      }, CZAS_ODLICZANIA_MS);
+    }
+    czas() {
+      return this.bazowy + (this.od !== null ? Date.now() - this.od : 0);
+    }
+    start() {
+      this.bazowy = 0;
+      this.od = Date.now();
+    }
+    wznow() {
+      if (this.od === null) this.od = Date.now();
+    }
+    pauza() {
+      if (this.od !== null) {
+        this.bazowy += Date.now() - this.od;
+        this.od = null;
+      }
+    }
+    stop() {
+      this.pauza();
+    }
+    zniszcz() {
+      clearInterval(this._zegar);
+    }
+  }
+
+  /* ---------------- CodeGenerator ------------------------------------------- */
+  class CodeGenerator {
+    generuj(gra) {
+      return LOGIKA.generujKod({
+        dlugosc: gra.dlugosc,
+        liczbaKolorow: gra.liczbaKolorow,
+        powtorki: gra.powtorki,
+      });
+    }
+    konfiguracjaWyzwania() {
+      return LOGIKA.konfiguracjaWyzwania();
+    }
+  }
+
+  /* ---------------- FeedbackEngine ------------------------------------------
+     Cienka warstwa nad czystą funkcją z bloku logiki — jedna definicja zasad
+     dla gry i dla testów. */
+  const FeedbackEngine = {
+    ocen(propozycja, kod) {
+      return LOGIKA.ocen(propozycja, kod);
+    },
+  };
+
+  /* ---------------- Board: wiersze prób -------------------------------------
+     Board operuje na obiekcie `gra` (jedno źródło prawdy): tablica `wiersze`
+     to zatwierdzone próby, `aktualny` to bieżący, niezatwierdzony wiersz. */
+  class Board {
+    constructor(gra) {
+      this.gra = gra;
+    }
+    get aktywnyNumer() {
+      return this.gra.wiersze.length;
+    }
+    get czyZakonczone() {
+      return this.gra.stan !== 'gra';
+    }
+    get pelne() {
+      return this.gra.aktualny.every((k) => k !== null && k !== undefined);
+    }
+    czyDuplikaty() {
+      if (this.gra.powtorki) return false;
+      const widoczne = new Set();
+      for (const k of this.gra.aktualny) {
+        if (k === null || k === undefined) continue;
+        if (widoczne.has(k)) return true;
+        widoczne.add(k);
+      }
+      return false;
+    }
+    dodajWiersz(kolory, ocena) {
+      this.gra.wiersze.push({ kolory: kolory.slice(), czarne: ocena.czarne, biale: ocena.biale });
+      this.gra.aktualny = new Array(this.gra.dlugosc).fill(null);
+      this.gra.historiaCofnij = [];
+      this.gra.historiaPonow = [];
+    }
+    snapshot() {
+      return this.gra.aktualny.slice();
+    }
+    restore(snapshot) {
+      this.gra.aktualny = snapshot.slice();
+    }
+  }
+
+  /* ---------------- HintSystem ---------------------------------------------- */
+  class HintSystem {
+    constructor(game) {
+      this.game = game;
+      this.ostatniaSygnatura = null;
+    }
+    get dostepna() {
+      return this.game.gra.tryb !== 'wyzwanie' && this.game.gra.stan === 'gra';
+    }
+    podaj() {
+      const gra = this.game.gra;
+      const h = LOGIKA.podpowiedz(gra.kod, gra.liczbaKolorow, undefined, this.ostatniaSygnatura);
+      this.ostatniaSygnatura = LOGIKA.sygnaturaPodpowiedzi(h);
+      gra.podpowiedzi++;
+      return this.opisz(h);
+    }
+    opisz(h) {
+      const paleta = LOGIKA.PALETY[this.game.konfiguracja.paleta].kolory;
+      switch (h.typ) {
+        case 'kolor':
+          return 'Kolor „' + paleta[h.kolor].nazwa + '” ' + (h.jest ? 'JEST' : 'NIE JEST') + ' w tajnym kodzie.';
+        case 'wiecej':
+          return h.kolor === null
+            ? 'Żaden kolor nie występuje w tajnym kodzie więcej niż raz.'
+            : 'Kolor „' + paleta[h.kolor].nazwa + '” występuje w kodzie co najmniej dwa razy.';
+        case 'pozycja':
+          return 'Pozycja ' + (h.pozycja + 1) + ' to kolor „' + paleta[h.kolor].nazwa + '”.';
+        case 'rozne':
+        default:
+          return 'Liczba różnych kolorów w tajnym kodzie: ' + h.liczba + '.';
+      }
+    }
+  }
+
+  /* ---------------- Statistics ---------------------------------------------- */
+  class Statistics {
+    constructor() {
+      this.dane = {};
+      for (const t of LOGIKA.TRYBY) this.dane[t.id] = LOGIKA.noweStatystykiTrybu();
+    }
+    wczytaj(surowe) {
+      if (!surowe || typeof surowe !== 'object') return;
+      for (const t of LOGIKA.TRYBY) {
+        const s = surowe[t.id];
+        if (s && typeof s === 'object') {
+          this.dane[t.id] = Object.assign(LOGIKA.noweStatystykiTrybu(), s, {
+            najlepszyCzas: s.najlepszyCzas && typeof s.najlepszyCzas === 'object' ? s.najlepszyCzas : {},
+          });
+        }
+      }
+    }
+    dodajGre(tryb) {
+      this.dane[tryb].gry++;
+    }
+    zapiszWygrana(tryb, info) {
+      const s = this.dane[tryb];
+      s.wygrane++;
+      s.punkty += info.punkty || 0;
+      s.podpowiedzi += info.podpowiedzi || 0;
+      const klucz = info.kluczCzasu;
+      if (klucz !== undefined) {
+        const poprzedni = s.najlepszyCzas[klucz];
+        if (poprzedni === undefined || info.czasMs < poprzedni) s.najlepszyCzas[klucz] = info.czasMs;
+      }
+      s.sumaProb += info.probyUzyte;
+      s.liczbaProb++;
+      s.seria++;
+      if (s.seria > s.seriaNajdluzsza) s.seriaNajdluzsza = s.seria;
+    }
+    zapiszPrzegrana(tryb, podpowiedzi) {
+      const s = this.dane[tryb];
+      s.przegrane++;
+      s.podpowiedzi += podpowiedzi || 0;
+      s.seria = 0;
+    }
+    wyzeruj() {
+      for (const t of LOGIKA.TRYBY) this.dane[t.id] = LOGIKA.noweStatystykiTrybu();
+    }
+  }
+
+  /* ---------------- DemoInstrukcji: interaktywny przykład (spec §16) -------
+     Stały tajny kod [0,1,2,3]; gracz układa cztery kolory i widzi, jakie
+     znaczniki dostaje. Uczy zasad odpowiedzi bez stawiania na sztywno
+elementów żadnej partii. Kolory przykładu pochodzą z aktywnej palety, więc
+     przykład pokazuje to samo, co rozgrywka. */
+  class DemoInstrukcji {
+    constructor(game) {
+      this.game = game;
+      this.kod = [0, 1, 2, 3];
+      this.sloty = [null, null, null, null];
+      this.wybrany = null;
+      this._podpiete = false;
+    }
+
+    paleta() {
+      return LOGIKA.PALETY[this.game.konfiguracja.paleta].kolory;
+    }
+
+    podlacz() {
+      if (this._podpiete) return;
+      this._podpiete = true;
+      document.getElementById('btnDemoSprawdz').addEventListener('click', () => this.sprawdz());
+      document.getElementById('btnDemoWyczysc').addEventListener('click', () => this.wyczysc());
+      document.getElementById('demoPaleta').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-demo-kolor]');
+        if (!b) return;
+        this.wybrany = Number(b.dataset.demoKolor);
+        this.odswiez();
+      });
+      document.getElementById('demoSloty').addEventListener('click', (e) => {
+        const s = e.target.closest('[data-demo-p]');
+        if (!s) return;
+        const p = Number(s.dataset.demoP);
+        if (this.sloty[p] !== null) this.sloty[p] = null;
+        else if (this.wybrany !== null) this.sloty[p] = this.wybrany;
+        this.odswiez();
+      });
+    }
+
+    _pionek(kolor, paleta, symbole, klasa) {
+      const el = document.createElement('span');
+      el.className = klasa;
+      el.style.setProperty('--k', paleta[kolor].kolor);
+      if (symbole) {
+        const s = document.createElement('span');
+        s.className = 'symbol';
+        s.style.setProperty('--sk', paleta[kolor].symbolKolor);
+        s.textContent = LOGIKA.SYMBOLE[kolor];
+        el.appendChild(s);
+      }
+      return el;
+    }
+
+    odswiez() {
+      const paleta = this.paleta();
+      const symbole = this.game.konfiguracja.symbole;
+
+      const kodEl = document.getElementById('demoKod');
+      kodEl.innerHTML = '';
+      for (const k of this.kod) kodEl.appendChild(this._pionek(k, paleta, symbole, 'miniPionek'));
+
+      const slotyEl = document.getElementById('demoSloty');
+      slotyEl.innerHTML = '';
+      this.sloty.forEach((k, p) => {
+        const s = document.createElement('button');
+        s.type = 'button';
+        s.className = 'slot';
+        s.dataset.demoP = String(p);
+        s.setAttribute(
+          'aria-label',
+          'Pozycja przykładu ' + (p + 1) + (k === null ? ': pusta' : ': ' + paleta[k].nazwa),
+        );
+        if (k !== null) s.appendChild(this._pionek(k, paleta, symbole, 'pionek'));
+        slotyEl.appendChild(s);
+      });
+
+      const palEl = document.getElementById('demoPaleta');
+      palEl.innerHTML = '';
+      for (let i = 0; i < 4; i++) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'kolor' + (this.wybrany === i ? ' wybrany' : '');
+        b.dataset.demoKolor = String(i);
+        b.style.setProperty('--k', paleta[i].kolor);
+        b.title = paleta[i].nazwa;
+        b.setAttribute('aria-label', paleta[i].nazwa);
+        if (symbole) {
+          const s = document.createElement('span');
+          s.className = 'symbol';
+          s.style.setProperty('--sk', paleta[i].symbolKolor);
+          s.textContent = LOGIKA.SYMBOLE[i];
+          b.appendChild(s);
+        }
+        palEl.appendChild(b);
+      }
+
+      document.getElementById('demoZnaczniki').innerHTML = '';
+      document.getElementById('demoOpis').textContent = '';
+    }
+
+    sprawdz() {
+      const opisEl = document.getElementById('demoOpis');
+      const zneEl = document.getElementById('demoZnaczniki');
+      if (this.sloty.some((k) => k === null)) {
+        zneEl.innerHTML = '';
+        opisEl.textContent = 'Uzupełnij wszystkie cztery pozycje przykładu.';
+        return;
+      }
+      const o = LOGIKA.ocen(this.sloty, this.kod);
+      zneEl.innerHTML = '';
+      for (let i = 0; i < 4; i++) {
+        const z = document.createElement('span');
+        z.className = 'miniZn' + (i < o.czarne ? ' czarny' : i < o.czarne + o.biale ? ' bialy' : '');
+        zneEl.appendChild(z);
+      }
+      opisEl.textContent =
+        'Wynik: ' + o.czarne + ' czarne (kolor i pozycja), ' + o.biale +
+        ' białe (dobry kolor w złym miejscu), ' + (4 - o.czarne - o.biale) + ' bez znacznika.' +
+        (o.czarne === 4 ? ' Kod odgadnięty!' : '');
+    }
+
+    wyczysc() {
+      this.sloty = [null, null, null, null];
+      this.wybrany = null;
+      this.odswiez();
+    }
+  }
+
+  /* ---------------- Renderer: cały DOM gry ---------------------------------- */
+  class Renderer {
+    constructor(game) {
+      this.game = game;
+      this.wierszeEl = [];
+      this.el = {};
+      for (const id of [
+        'hudTryb', 'hudCzas', 'hudProba', 'hudPozostalo', 'hudPodpowiedzi', 'polePodpowiedzi',
+        'btnDzwiek', 'plansza', 'paleta', 'pasekKomunikat',
+        'btnZatwierdz', 'btnUsun', 'btnWyczysc', 'btnPodpowiedz', 'btnCofnij', 'btnPonow', 'btnNowaGra',
+        'naklInstrukcja', 'naklStatystyki', 'naklUstawienia', 'naklKoniec', 'naklTesty',
+        'statTresc', 'ustStatus', 'koniecTytul', 'koniecOpis', 'koniecKod', 'koniecSzczegoly',
+        'btnKoniecNowa', 'testyWyniki', 'testyPodsumowanie', 'konfeti',
+      ]) {
+        this.el[id] = document.getElementById(id);
+      }
+      this.aktualnaNakladka = null;
+    }
+
+    /* --- preferencje wizualne --- */
+    zastosujPreferencje() {
+      const k = this.game.konfiguracja;
+      document.documentElement.dataset.motyw = k.motyw;
+      this.el.btnDzwiek.innerHTML = k.dzwiek ? this._ikonaDzwiek(true) : this._ikonaDzwiek(false);
+      this.el.btnDzwiek.setAttribute('aria-label', k.dzwiek ? 'Dźwięk: włączony' : 'Dźwięk: wyłączony');
+    }
+
+    _ikonaDzwiek(wlaczony) {
+      const fall = wlaczony
+        ? '<path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>'
+        : '<path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
+      return '<svg viewBox="0 0 24 24" aria-hidden="true">' + fall + '</svg>';
+    }
+
+    /* --- plansza: budowa raz na grę --- */
+    zbudujPlansze() {
+      const gra = this.game.gra;
+      const plansza = this.el.plansza;
+      plansza.innerHTML = '';
+      plansza.classList.toggle('gusta', gra.maxProb >= 11);
+      this.wierszeEl = [];
+      for (let i = 0; i < gra.maxProb; i++) {
+        const w = document.createElement('div');
+        w.className = 'wiersz';
+        w.dataset.w = String(i);
+
+        const sloty = document.createElement('div');
+        sloty.className = 'sloty';
+        const slotEls = [];
+        for (let p = 0; p < gra.dlugosc; p++) {
+          const s = document.createElement('button');
+          s.type = 'button';
+          s.className = 'slot';
+          s.dataset.p = String(p);
+          sloty.appendChild(s);
+          slotEls.push(s);
+        }
+
+        const zne = document.createElement('div');
+        zne.className = 'znaczniki';
+        const zneEls = [];
+        for (let p = 0; p < gra.dlugosc; p++) {
+          const z = document.createElement('span');
+          z.className = 'zn';
+          zne.appendChild(z);
+          zneEls.push(z);
+        }
+
+        w.append(sloty, zne);
+        plansza.appendChild(w);
+        this.wierszeEl.push({ w, sloty: slotEls, zne: zneEls });
+      }
+      this.odswiezWszystko();
+    }
+
+    paleta() {
+      return LOGIKA.PALETY[this.game.konfiguracja.paleta].kolory;
+    }
+
+    /* --- jeden wiersz: kolory + znaczniki + stan (aktywny/zablokowany) --- */
+    odswiezWiersz(i) {
+      const gra = this.game.gra;
+      const el = this.wierszeEl[i];
+      if (!el) return;
+      const zatwierdzony = i < gra.wiersze.length;
+      const aktywny = i === gra.wiersze.length && gra.stan === 'gra';
+      el.w.classList.toggle('zatwierdzony', zatwierdzony);
+      el.w.classList.toggle('aktywny', aktywny);
+
+      const paleta = this.paleta();
+      for (let p = 0; p < gra.dlugosc; p++) {
+        const slot = el.sloty[p];
+        const kolor = zatwierdzony ? gra.wiersze[i].kolory[p] : aktywny ? gra.aktualny[p] : null;
+        const maKolor = kolor !== null && kolor !== undefined;
+        slot.innerHTML = '';
+        slot.disabled = !aktywny;
+        slot.classList.toggle('kursor', aktywny && p === this.game.kursor);
+        slot.setAttribute(
+          'aria-label',
+          'Pozycja ' + (p + 1) + ': ' + (maKolor ? paleta[kolor].nazwa : 'pusta') + (zatwierdzony ? ' (zatwierdzona próba)' : ''),
+        );
+        if (maKolor) {
+          const pionek = document.createElement('span');
+          pionek.className = 'pionek';
+          pionek.style.setProperty('--k', paleta[kolor].kolor);
+          if (this.game.konfiguracja.symbole) {
+            const s = document.createElement('span');
+            s.className = 'symbol';
+            s.style.setProperty('--sk', paleta[kolor].symbolKolor);
+            s.textContent = LOGIKA.SYMBOLE[kolor];
+            pionek.appendChild(s);
+          }
+          slot.appendChild(pionek);
+        }
+      }
+
+      for (let p = 0; p < gra.dlugosc; p++) {
+        const z = el.zne[p];
+        z.className = 'zn';
+        z.style.removeProperty('--i');
+        if (zatwierdzony) {
+          const o = gra.wiersze[i];
+          if (p < o.czarne) {
+            z.classList.add('czarny', 'wypelniony');
+            z.style.setProperty('--i', String(p));
+          } else if (p < o.czarne + o.biale) {
+            z.classList.add('bialy', 'wypelniony');
+            z.style.setProperty('--i', String(p));
+          }
+        }
+      }
+    }
+
+    odswiezWszystko() {
+      for (let i = 0; i < this.game.gra.maxProb; i++) this.odswiezWiersz(i);
+      this.odswiezPalete();
+      this.odswiezHUD();
+      this.odswiezPrzyciski();
+      this.scrollToaktywny();
+    }
+
+    /* --- paleta kolorów --- */
+    odswiezPalete() {
+      const gra = this.game.gra;
+      const paleta = this.paleta();
+      const paletaEl = this.el.paleta;
+      paletaEl.innerHTML = '';
+      for (let i = 0; i < gra.liczbaKolorow; i++) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'kolor';
+        b.dataset.kolor = String(i);
+        b.style.setProperty('--k', paleta[i].kolor);
+        b.title = paleta[i].nazwa;
+        b.setAttribute('aria-label', paleta[i].nazwa + (gra.wybranyKolor === i ? ' (wybrany)' : ''));
+        if (this.game.konfiguracja.symbole) {
+          const s = document.createElement('span');
+          s.className = 'symbol';
+          s.style.setProperty('--sk', paleta[i].symbolKolor);
+          s.textContent = LOGIKA.SYMBOLE[i];
+          b.appendChild(s);
+        }
+        if (gra.wybranyKolor === i) b.classList.add('wybrany');
+        if (!gra.powtorki && gra.aktualny.includes(i)) {
+          b.classList.add('zuzyty');
+          b.title = paleta[i].nazwa + ' — już w bieżącym wierszu';
+        }
+        paletaEl.appendChild(b);
+      }
+    }
+
+    /* --- HUD i przyciski --- */
+    odswiezHUD() {
+      const gra = this.game.gra;
+      const nazwaPoziomu = gra.tryb === 'wyzwanie' ? 'Wyzwanie' : LOGIKA.POZIOMY[gra.poziom].nazwa;
+      const nazwaTrybu = (LOGIKA.TRYBY.find((t) => t.id === gra.tryb) || { nazwa: gra.tryb }).nazwa;
+      this.el.hudTryb.textContent = nazwaPoziomu + ' · ' + nazwaTrybu;
+      const proba = Math.min(gra.wiersze.length + (gra.stan === 'gra' ? 1 : 0), gra.maxProb);
+      this.el.hudProba.textContent = gra.stan === 'gra' ? proba + '/' + gra.maxProb : gra.wiersze.length + '/' + gra.maxProb;
+      this.el.hudPozostalo.textContent = String(Math.max(0, gra.maxProb - gra.wiersze.length));
+      this.el.hudCzas.textContent = LOGIKA.formatCzas(this.game.timer.czas());
+      this.el.polePodpowiedzi.hidden = gra.podpowiedzi === 0;
+      this.el.hudPodpowiedzi.textContent = String(gra.podpowiedzi);
+      this.el.btnPodpowiedz.disabled = !this.game.hinty.dostepna;
+      this.el.btnPodpowiedz.title = gra.tryb === 'wyzwanie' ? 'W trybie Wyzwanie podpowiedzi nie ma' : 'Jedna prawdziwa informacja o kodzie (−40 pkt)';
+    }
+
+    odswiezCzas() {
+      this.el.hudCzas.textContent = LOGIKA.formatCzas(this.game.timer.czas());
+    }
+
+    odswiezPrzyciski() {
+      const gra = this.game.gra;
+      const blokada = gra.stan !== 'gra';
+      this.el.btnZatwierdz.disabled = blokada;
+      this.el.btnUsun.disabled = blokada;
+      this.el.btnWyczysc.disabled = blokada;
+      this.el.btnCofnij.disabled = blokada || gra.historiaCofnij.length === 0;
+      this.el.btnPonow.disabled = blokada || gra.historiaPonow.length === 0;
+    }
+
+    scrollToaktywny() {
+      const gra = this.game.gra;
+      if (gra.stan !== 'gra') return;
+      const el = this.wierszeEl[gra.wiersze.length];
+      if (el && el.w.scrollIntoView) el.w.scrollIntoView({ block: 'nearest' });
+    }
+
+    /* --- pasek komunikatów --- */
+    pokazKomunikat(tekst, rodzaj) {
+      const p = this.el.pasekKomunikat;
+      p.textContent = tekst;
+      p.className = rodzaj || '';
+    }
+
+    pulsujPalete() {
+      for (const b of this.el.paleta.children) {
+        b.classList.remove('pulsuje');
+        void b.offsetWidth; // restart animacji
+        b.classList.add('pulsuje');
+      }
+    }
+
+    wstrzasniPlansze() {
+      const gra = this.game.gra;
+      const el = this.wierszeEl[gra.wiersze.length];
+      if (!el) return;
+      el.w.classList.remove('wstrzas');
+      void el.w.offsetWidth;
+      el.w.classList.add('wstrzas');
+    }
+
+    /* --- nakładki --- */
+    otworzNakladke(id) {
+      this.zamknijNakladki();
+      const el = document.getElementById(id);
+      if (el) {
+        el.hidden = false;
+        this.aktualnaNakladka = id;
+      }
+    }
+
+    zamknijNakladki() {
+      for (const n of document.querySelectorAll('.nakladka')) n.hidden = true;
+      this.aktualnaNakladka = null;
+      this.el.konfeti.hidden = true;
+      this.el.konfeti.innerHTML = '';
+    }
+
+    /* --- ekran końca gry --- */
+    pokazKoniec(wygrana) {
+      const gra = this.game.gra;
+      const paleta = this.paleta();
+      const t = this.el.koniecTytul;
+      t.textContent = wygrana ? 'Wygrana!' : 'Koniec gry';
+      t.className = wygrana ? 'wygrana' : 'przegrana';
+      this.el.koniecOpis.textContent = wygrana
+        ? 'Tajny kod odszyfrowany. Oto on:'
+        : 'Próby się wyczerpały. Tajny kod był:';
+
+      const kodEl = this.el.koniecKod;
+      kodEl.innerHTML = '';
+      gra.kod.forEach((kolor, i) => {
+        const p = document.createElement('span');
+        p.className = 'koniecPionek';
+        p.style.setProperty('--k', paleta[kolor].kolor);
+        p.style.setProperty('--i', String(i));
+        if (this.game.konfiguracja.symbole) {
+          const s = document.createElement('span');
+          s.className = 'symbol';
+          s.style.setProperty('--sk', paleta[kolor].symbolKolor);
+          s.textContent = LOGIKA.SYMBOLE[kolor];
+          p.appendChild(s);
+        }
+        kodEl.appendChild(p);
+      });
+
+      const nazwaPoziomu = gra.tryb === 'wyzwanie' ? 'Wyzwanie' : LOGIKA.POZIOMY[gra.poziom].nazwa;
+      const wiersze = [];
+      wiersze.push(['Tryb', (LOGIKA.TRYBY.find((x) => x.id === gra.tryb) || { nazwa: gra.tryb }).nazwa + ' · ' + nazwaPoziomu]);
+      wiersze.push(['Czas', LOGIKA.formatCzas(gra.czas)]);
+      wiersze.push(['Próby', gra.wiersze.length + ' / ' + gra.maxProb]);
+      wiersze.push(['Podpowiedzi', String(gra.podpowiedzi)]);
+      if (this.game.konfiguracja.punktacja) {
+        wiersze.push(['Punkty', String(gra.punkty === null ? 0 : gra.punkty)]);
+      }
+      this.el.koniecSzczegoly.innerHTML = wiersze
+        .map((w) => '<div><span>' + w[0] + '</span><b>' + w[1] + '</b></div>')
+        .join('');
+
+      this.el.btnKoniecNowa.textContent = wygrana ? 'Nowa gra' : 'Ponów grę';
+      this.otworzNakladke('naklKoniec');
+      if (wygrana) this.konfeti();
+    }
+
+    konfeti() {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const paleta = this.paleta();
+      const pojemnik = this.el.konfeti;
+      pojemnik.innerHTML = '';
+      pojemnik.hidden = false;
+      for (let i = 0; i < 28; i++) {
+        const czastka = document.createElement('i');
+        czastka.style.left = Math.random() * 100 + '%';
+        czastka.style.background = paleta[i % paleta.length].kolor;
+        czastka.style.animationDuration = 2.2 + Math.random() * 1.6 + 's';
+        czastka.style.animationDelay = Math.random() * 0.9 + 's';
+        pojemnik.appendChild(czastka);
+      }
+      setTimeout(() => {
+        pojemnik.hidden = true;
+        pojemnik.innerHTML = '';
+      }, 4600);
+    }
+
+    /* --- statystyki --- */
+    pokazStatystyki() {
+      const g = this.game;
+      const s = g.statystyki.dane;
+      const tryb = g.gra.tryb;
+      const nazwy = { klasyczny: 'Klasyczny', bezPowtorzen: 'Bez powtórzeń', wyzwanie: 'Wyzwanie' };
+
+      const karta = (etykieta, wartosc) =>
+        '<div class="kartaStat"><i>' + etykieta + '</i><b>' + wartosc + '</b></div>';
+
+      const sTryb = s[tryb];
+      const naj = sTryb.najlepszyCzas;
+      const najlepsze = Object.keys(naj)
+        .sort()
+        .map((k) => {
+          const nazwa = k === 'wyzwanie' ? 'Wyzwanie' : LOGIKA.POZIOMY[k] ? LOGIKA.POZIOMY[k].nazwa : k;
+          return nazwa + ': ' + LOGIKA.formatCzas(naj[k]);
+        })
+        .join(' · ');
+      const srednia = LOGIKA.sredniaProb(sTryb.sumaProb, sTryb.liczbaProb);
+
+      let html = '';
+      html += '<h3>Tryb: ' + nazwy[tryb] + ' (obecna gra)</h3>';
+      html += '<div class="kartyStat">';
+      html += karta('ROZEGANE', String(sTryb.gry));
+      html += karta('WYGRANE', String(sTryb.wygrane));
+      html += karta('PRZEGRANE', String(sTryb.przegrane));
+      html += karta('SKUTECZNOŚĆ', LOGIKA.procentWygranych(sTryb.wygrane, sTryb.gry) + '%');
+      html += karta('ŚREDNIA PRÓB', srednia === null ? '—' : String(srednia));
+      html += karta('PODPOWIEDZI', String(sTryb.podpowiedzi));
+      html += karta('SERIA OBCAS', String(sTryb.seria));
+      html += karta('SERIA NAJDŁUŻSZA', String(sTryb.seriaNajdluzsza));
+      html += karta('PUNKTY', String(sTryb.punkty));
+      html += '</div>';
+      html += '<p class="drobny" style="margin-top:8px">Najlepszy czas: ' + (najlepsze || '—') + '</p>';
+
+      html += '<h3>Wszystkie tryby</h3>';
+      html += '<table class="tabelaStat"><thead><tr><th>Tryb</th><th>Gry</th><th>Wygrane</th><th>Przegrane</th><th>Skuteczność</th><th>Punkty</th></tr></thead><tbody>';
+      for (const t of LOGIKA.TRYBY) {
+        const st = s[t.id];
+        html += '<tr><td>' + nazwy[t.id] + '</td><td><b>' + st.gry + '</b></td><td><b>' + st.wygrane + '</b></td><td><b>' + st.przegrane +
+          '</b></td><td><b>' + LOGIKA.procentWygranych(st.wygrane, st.gry) + '%</b></td><td><b>' + st.punkty + '</b></td></tr>';
+      }
+      html += '</tbody></table>';
+
+      this.el.statTresc.innerHTML = html;
+      this.otworzNakladke('naklStatystyki');
+    }
+
+    /* --- ustawienia: synchronizacja kontrolek z konfiguracją --- */
+    pokazUstawienia() {
+      const k = this.game.konfiguracja;
+      for (const r of document.querySelectorAll('input[name="ustTryb"]')) r.checked = r.value === k.tryb;
+      const poziomSelect = document.getElementById('ustPoziom');
+      poziomSelect.value = k.poziom;
+      poziomSelect.disabled = k.tryb === 'wyzwanie';
+      const powtorki = document.getElementById('ustPowtorki');
+      powtorki.checked = k.tryb === 'klasyczny' ? k.powtorki : k.tryb === 'bezPowtorzen' ? false : true;
+      powtorki.disabled = k.tryb !== 'klasyczny';
+      document.getElementById('ustMotyw').value = k.motyw;
+      document.getElementById('ustPaleta').value = String(k.paleta);
+      document.getElementById('ustSymbole').checked = k.symbole;
+      document.getElementById('ustDzwiek').checked = k.dzwiek;
+      document.getElementById('ustPunktacja').checked = k.punktacja;
+      this.el.ustStatus.textContent = '';
+      this.otworzNakladke('naklUstawienia');
+    }
+
+    /* --- testy diagnostyczne (wyniki do nakładki) --- */
+    pokazTesty(wyniki) {
+      const kontener = this.el.testyWyniki;
+      kontener.innerHTML = '';
+      let ok = 0;
+      for (const w of wyniki) {
+        const div = document.createElement('div');
+        div.className = 'testWiersz ' + (w.ok ? 'ok' : 'blad');
+        div.innerHTML = '<span class="znak">' + (w.ok ? '✓' : '✗') + '</span><span>' + w.nazwa + '</span>' +
+          (w.ok ? '' : '<span class="blad">— ' + String(w.blad).replace(/</g, '&lt;') + '</span>');
+        kontener.appendChild(div);
+        if (w.ok) ok++;
+      }
+      this.el.testyPodsumowanie.textContent = ok + ' / ' + wyniki.length + ' testów przeszło pomyślnie';
+      this.el.testyPodsumowanie.style.color = ok === wyniki.length ? 'var(--dobrze)' : 'var(--zle)';
+      this.otworzNakladke('naklTesty');
+    }
+  }
+
+  /* ---------------- InputHandler: mysz, palec, klawiatura ------------------- */
+  class InputHandler {
+    constructor(game) {
+      this.game = game;
+      this._zegarDlugiego = null;
+      this._dlugie = false;
+    }
+
+    podlacz() {
+      const g = this.game;
+
+      // paleta: klik = wybór koloru
+      document.getElementById('paleta').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-kolor]');
+        if (!b) return;
+        const i = Number(b.dataset.kolor);
+        // ponowne kliknięcie wybranego koloru odznacza go (ustępuje miejsca
+        // usuwaniu tapnięciem pola bez wyboru)
+        if (g.gra.wybranyKolor === i) g.wybierzKolor(null);
+        else g.wybierzKolor(i);
+      });
+
+      // plansza: długie przytrzymanie usuwa, klik action, prawy przycisk usuwa
+      const plansza = document.getElementById('plansza');
+      plansza.addEventListener('pointerdown', (e) => this._pointerDown(e));
+      plansza.addEventListener('pointerup', () => this._zatrzymajDlugie());
+      plansza.addEventListener('pointercancel', () => this._zatrzymajDlugie());
+      plansza.addEventListener('pointerleave', () => this._zatrzymajDlugie());
+      plansza.addEventListener('click', (e) => this._klik(e));
+      plansza.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        const s = e.target.closest('.slot');
+        if (s && !s.disabled) g.usun(Number(s.dataset.p));
+      });
+      plansza.addEventListener('dragstart', (e) => e.preventDefault());
+
+      // przyciski
+      const pod = (id, fn) => document.getElementById(id).addEventListener('click', fn);
+      pod('btnZatwierdz', () => g.zatwierdz());
+      pod('btnUsun', () => g.usunOstatni());
+      pod('btnWyczysc', () => g.wyczysc());
+      pod('btnPodpowiedz', () => g.podpowiedz());
+      pod('btnNowaGra', () => g.nowaGra());
+      pod('btnCofnij', () => g.cofnij());
+      pod('btnPonow', () => g.ponowZmian());
+      pod('btnInstrukcja', () => {
+        g.demo.podlacz();
+        g.demo.odswiez();
+        g.renderer.otworzNakladke('naklInstrukcja');
+      });
+      pod('btnStatystyki', () => g.renderer.pokazStatystyki());
+      pod('btnUstawienia', () => g.renderer.pokazUstawienia());
+      pod('btnDzwiek', () => g.przelaczDzwiek());
+      pod('btnKoniecNowa', () => {
+        g.renderer.zamknijNakladki();
+        g.nowaGra();
+      });
+      pod('btnKoniecStat', () => g.renderer.pokazStatystyki());
+      pod('btnTesty', () => g.uruchomTesty());
+      pod('btnWyzerujStat', () => {
+        if (window.confirm('Wyczyścić wszystkie statystyki we wszystkich trybach?')) {
+          g.statystyki.wyzeruj();
+          g.zapisz();
+          g.renderer.pokazStatystyki();
+        }
+      });
+
+      // zamykanie nakładek: krzyżyk, tło, Escape
+      for (const nak of document.querySelectorAll('.nakladka')) {
+        nak.addEventListener('click', (e) => {
+          if (e.target === nak) g.renderer.zamknijNakladki();
+        });
+      }
+      for (const b of document.querySelectorAll('[data-zamknij]')) {
+        b.addEventListener('click', () => g.renderer.zamknijNakladki());
+      }
+
+      // ustawienia
+      for (const r of document.querySelectorAll('input[name="ustTryb"]')) {
+        r.addEventListener('change', () => {
+          if (r.checked) g.zmienKonfiguracje({ tryb: r.value });
+        });
+      }
+      document.getElementById('ustPoziom').addEventListener('change', (e) => g.zmienKonfiguracje({ poziom: e.target.value }));
+      document.getElementById('ustPowtorki').addEventListener('change', (e) => g.zmienKonfiguracje({ powtorki: e.target.checked }));
+      document.getElementById('ustMotyw').addEventListener('change', (e) => g.zmienKonfiguracje({ motyw: e.target.value }));
+      document.getElementById('ustPaleta').addEventListener('change', (e) => g.zmienKonfiguracje({ paleta: Number(e.target.value) }));
+      document.getElementById('ustSymbole').addEventListener('change', (e) => g.zmienKonfiguracje({ symbole: e.target.checked }));
+      document.getElementById('ustDzwiek').addEventListener('change', (e) => g.zmienKonfiguracje({ dzwiek: e.target.checked }));
+      document.getElementById('ustPunktacja').addEventListener('change', (e) => g.zmienKonfiguracje({ punktacja: e.target.checked }));
+
+      // klawiatura +gesture audio + visibility
+      document.addEventListener('keydown', (e) => this._klawiatura(e));
+      document.addEventListener('pointerdown', () => Dzwiek.zapewnij(), { once: true });
+      document.addEventListener('visibilitychange', () => g.ustapVisibility());
+      window.addEventListener('pagehide', () => g.zapiszTeraz());
+    }
+
+    _slotZ(e) {
+      const s = e.target.closest ? e.target.closest('.slot') : null;
+      return s && !s.disabled ? s : null;
+    }
+
+    _pointerDown(e) {
+      this._dlugie = false;
+      const s = this._slotZ(e);
+      if (!s) return;
+      const p = Number(s.dataset.p);
+      if (this.game.gra.aktualny[p] === null || this.game.gra.aktualny[p] === undefined) return;
+      this._zegarDlugiego = setTimeout(() => {
+        this._dlugie = true;
+        this.game.usun(p);
+        if (navigator.vibrate) {
+          try {
+            navigator.vibrate(12);
+          } catch (err) {
+            /* wibracja to dodatek */
+          }
+        }
+      }, CZAS_DLUGIEGO_PRZYTRZYMANIA_MS);
+    }
+
+    _zatrzymajDlugie() {
+      if (this._zegarDlugiego) {
+        clearTimeout(this._zegarDlugiego);
+        this._zegarDlugiego = null;
+      }
+    }
+
+    _klik(e) {
+      if (this._dlugie) {
+        this._dlugie = false;
+        return;
+      }
+      const s = this._slotZ(e);
+      if (!s) return;
+      this.game.klikSlot(Number(s.dataset.p));
+    }
+
+    _klawiatura(e) {
+      const g = this.game;
+      if (g.renderer.aktualnaNakladka) {
+        if (e.key === 'Escape') g.renderer.zamknijNakladki();
+        return;
+      }
+      const cel = e.target;
+      if (cel && /^(INPUT|SELECT|TEXTAREA)$/.test(cel.tagName)) return;
+      if (g.gra.stan !== 'gra') return;
+
+      if (e.ctrlKey || e.metaKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) g.ponowZmian();
+          else g.cofnij();
+        } else if (k === 'y') {
+          e.preventDefault();
+          g.ponowZmian();
+        }
+        return;
+      }
+
+      if (/^[1-8]$/.test(e.key)) {
+        const i = Number(e.key) - 1;
+        if (i < g.gra.liczbaKolorow) {
+          e.preventDefault();
+          g.wybierzKolor(i);
+          g.wstawWybranyDoPustego();
+        }
+        return;
+      }
+
+      switch (e.key) {
+        case 'ArrowLeft':
+          e.preventDefault();
+          g.ruchKursora(-1);
+          break;
+        case 'ArrowRight':
+          e.preventDefault();
+          g.ruchKursora(1);
+          break;
+        case 'Backspace':
+        case 'Delete':
+          e.preventDefault();
+          g.usunKursor();
+          break;
+        case 'Enter':
+          e.preventDefault();
+          g.zatwierdz();
+          break;
+        case 'Escape':
+          g.wybierzKolor(null);
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  /* ---------------- Game: kontroler rozgrywki ------------------------------- */
+  class Game {
+    constructor() {
+      this.konfiguracja = this._domyslnaKonfiguracja();
+      this.gra = null;
+      this.kursor = 0;
+      this.statystyki = new Statistics();
+      this.generator = new CodeGenerator();
+      this.hinty = new HintSystem(this);
+      this.demo = new DemoInstrukcji(this);
+      this.timer = new Timer(() => this.renderer.odswiezCzas());
+      this.renderer = new Renderer(this);
+      this.input = new InputHandler(this);
+      this.board = null;
+    }
+
+    _domyslnaKonfiguracja() {
+      return {
+        tryb: 'klasyczny',
+        poziom: 'normalny',
+        powtorki: true,
+        motyw: 'ciemny',
+        paleta: 0,
+        symbole: false,
+        dzwiek: true,
+        punktacja: true,
+      };
+    }
+
+    /* --- start: przywrócenie albo nowa gra --- */
+    start() {
+      const pamiec = Storage.wczyt();
+      if (pamiec && pamiec.konfiguracja) {
+        this.konfiguracja = Object.assign(this._domyslnaKonfiguracja(), pamiec.konfiguracja);
+      }
+      if (pamiec && pamiec.statystyki) this.statystyki.wczytaj(pamiec.statystyki);
+
+      const przywrocona = this._sprawdzGra(pamiec && pamiec.gra);
+      if (przywrocona) {
+        this.gra = przywrocona;
+        if (this.gra.stan === 'gra') {
+          this.timer.bazowy = this.gra.czas || 0;
+          this.timer.od = null;
+          this.timer.wznow();
+        } else {
+          this.timer.bazowy = this.gra.czas || 0;
+        }
+      } else {
+        this.nowaGra(true);
+      }
+
+      this.board = new Board(this.gra);
+      this.renderer.zastosujPreferencje();
+      this.renderer.zbudujPlansze();
+      this.input.podlacz();
+      this.demo.podlacz();
+
+      if (this.gra.stan !== 'gra') {
+        this.renderer.pokazKoniec(this.gra.stan === 'wygrana');
+      }
+
+      // `#testy` w adresie odpala diagnostykę od razu (jak w Slitherlinku)
+      if (typeof window.location === 'object' && String(window.location.hash).indexOf('testy') >= 0) {
+        this.uruchomTesty();
+      }
+    }
+
+    /* Ochrona przed uszkodzonym zapisem: jeśli czegoś brakuje, gramy od nowa. */
+    _sprawdzGra(g) {
+      if (!g || typeof g !== 'object') return null;
+      if (!Array.isArray(g.kod) || g.kod.length === 0) return null;
+      if (!Array.isArray(g.wiersze) || !Array.isArray(g.aktualny)) return null;
+      if (g.aktualny.length !== g.kod.length) return null;
+      if (!Number.isInteger(g.dlugosc) || !Number.isInteger(g.maxProb)) return null;
+      if (g.stan !== 'gra' && g.stan !== 'wygrana' && g.stan !== 'przegrana') return null;
+      g.historiaCofnij = Array.isArray(g.historiaCofnij) ? g.historiaCofnij : [];
+      g.historiaPonow = Array.isArray(g.historiaPonow) ? g.historiaPonow : [];
+      if (typeof g.wybranyKolor === 'undefined') g.wybranyKolor = null;
+      return g;
+    }
+
+    /* --- nowa gra --- */
+    nowaGra(cisza) {
+      const k = this.konfiguracja;
+      let konfig;
+      if (k.tryb === 'wyzwanie') {
+        konfig = this.generator.konfiguracjaWyzwania();
+      } else {
+        const p = LOGIKA.POZIOMY[k.poziom] || LOGIKA.POZIOMY.normalny;
+        konfig = {
+          tryb: k.tryb,
+          dlugosc: p.dlugosc,
+          liczbaKolorow: p.kolory,
+          maxProb: p.proby,
+          powtorki: k.tryb === 'bezPowtorzen' ? false : k.powtorki,
+        };
+      }
+      const w = LOGIKA.sprawdzKonfiguracja(konfig);
+      if (!w.ok) {
+        // teoretycznie niemożliwe przy poprawnych poziomach; zabezpieczenie
+        konfig = { tryb: 'klasyczny', dlugosc: 4, liczbaKolorow: 6, maxProb: 10, powtorki: true };
+      }
+
+      this.gra = {
+        id: Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e9).toString(36),
+        tryb: konfig.tryb,
+        poziom: k.tryb === 'wyzwanie' ? 'wyzwanie' : k.poziom,
+        dlugosc: konfig.dlugosc,
+        liczbaKolorow: konfig.liczbaKolorow,
+        maxProb: konfig.maxProb,
+        powtorki: konfig.powtorki,
+        kod: this.generator.generuj({
+          dlugosc: konfig.dlugosc,
+          liczbaKolorow: konfig.liczbaKolorow,
+          powtorki: konfig.powtorki,
+        }),
+        wiersze: [],
+        aktualny: new Array(konfig.dlugosc).fill(null),
+        czas: 0,
+        podpowiedzi: 0,
+        stan: 'gra',
+        punkty: null,
+        wybranyKolor: null,
+        historiaCofnij: [],
+        historiaPonow: [],
+      };
+      this.board = new Board(this.gra);
+      this.kursor = 0;
+      this.hinty.ostatniaSygnatura = null;
+      this.timer.start();
+      this.statystyki.dodajGre(this.gra.tryb);
+
+      this.renderer.zastosujPreferencje();
+      this.renderer.zbudujPlansze();
+      this.renderer.pokazKomunikat(
+        this.gra.tryb === 'wyzwanie'
+          ? 'Wyzwanie: ' + this.gra.dlugosc + ' pozycji, ' + this.gra.liczbaKolorow + ' kolorów, ' + this.gra.maxProb + ' prób. Bez podpowiedzi!'
+          : 'Odgadnij tajny kod: ' + this.gra.dlugosc + ' pozycji, ' + this.gra.liczbaKolorow + ' kolorów, ' + this.gra.maxProb + ' prób.',
+        '',
+      );
+      if (!cisza) Dzwiek.odtworz('zatwierdz', this.konfiguracja.dzwiek);
+      this.zapisz();
+    }
+
+    /* --- zmiana konfiguracji z ustawień --- */
+    zmienKonfiguracje(czesc) {
+      Object.assign(this.konfiguracja, czesc);
+      const dotyczyGry = 'tryb' in czesc || 'poziom' in czesc || 'powtorki' in czesc;
+      this.renderer.zastosujPreferencje();
+      if (dotyczyGry) {
+        this.nowaGra(true);
+        this.renderer.pokazKomunikat('Ustawienia zapisane — zaczęła się nowa gra.', 'ok');
+        this.renderer.pokazUstawienia(); // odśwież kontrolki (np. blokada powtórek)
+      } else {
+        // motyw / paleta / symbole: tylko przerysuj, gra zostaje
+        this.renderer.odswiezWszystko();
+        this.zapisz();
+      }
+    }
+
+    przelaczDzwiek() {
+      this.zmienKonfiguracje({ dzwiek: !this.konfiguracja.dzwiek });
+      if (this.konfiguracja.dzwiek) Dzwiek.odtworz('poloz', true);
+    }
+
+    /* --- wybory gracza --- */
+    wybierzKolor(i) {
+      if (this.gra.stan !== 'gra') return;
+      this.gra.wybranyKolor = i === null ? null : i;
+      this.renderer.odswiezPalete();
+      this.zapisz();
+    }
+
+    _snapshot() {
+      this.gra.historiaCofnij.push(this.board.snapshot());
+      if (this.gra.historiaCofnij.length > 60) this.gra.historiaCofnij.shift();
+      this.gra.historiaPonow = [];
+    }
+
+    umiesc(kolor, p) {
+      if (this.gra.stan !== 'gra') return false;
+      if (p < 0 || p >= this.gra.dlugosc) return false;
+      if (!this.gra.powtorki) {
+        const juz = this.gra.aktualny.findIndex((k, i) => k === kolor && i !== p);
+        if (juz >= 0) {
+          this.renderer.pokazKomunikat('W tej grze kolory się nie powtarzają — ten kolor jest już na pozycji ' + (juz + 1) + '.', 'zle');
+          Dzwiek.odtworz('blad', this.konfiguracja.dzwiek);
+          return false;
+        }
+      }
+      this._snapshot();
+      this.gra.aktualny[p] = kolor;
+      this.kursor = p;
+      this.renderer.odswiezWiersz(this.board.aktywnyNumer);
+      this.renderer.odswiezPalete();
+      this.renderer.odswiezPrzyciski();
+      Dzwiek.odtworz('poloz', this.konfiguracja.dzwiek);
+      this.zapisz();
+      return true;
+    }
+
+    klikSlot(p) {
+      if (this.gra.stan !== 'gra') return;
+      const zajety = this.gra.aktualny[p] !== null && this.gra.aktualny[p] !== undefined;
+      if (!zajety) {
+        if (this.gra.wybranyKolor === null || this.gra.wybranyKolor === undefined) {
+          this.renderer.pokazKomunikat('Najpierw wybierz kolor z palety (albo klawiszem 1–8).', '');
+          this.renderer.pulsujPalete();
+          return;
+        }
+        this.umiesc(this.gra.wybranyKolor, p);
+      } else if (this.gra.wybranyKolor !== null && this.gra.wybranyKolor !== undefined) {
+        this.umiesc(this.gra.wybranyKolor, p);
+      } else {
+        this.usun(p);
+      }
+    }
+
+    usun(p) {
+      if (this.gra.stan !== 'gra') return false;
+      if (this.gra.aktualny[p] === null || this.gra.aktualny[p] === undefined) return false;
+      this._snapshot();
+      this.gra.aktualny[p] = null;
+      this.renderer.odswiezWiersz(this.board.aktywnyNumer);
+      this.renderer.odswiezPalete();
+      this.renderer.odswiezPrzyciski();
+      this.zapisz();
+      return true;
+    }
+
+    usunOstatni() {
+      if (this.gra.stan !== 'gra') return;
+      for (let p = this.gra.dlugosc - 1; p >= 0; p--) {
+        const k = this.gra.aktualny[p];
+        if (k !== null && k !== undefined) {
+          this.usun(p);
+          return;
+        }
+      }
+      this.renderer.pokazKomunikat('Bieżący wiersz jest już pusty.', '');
+    }
+
+    wyczysc() {
+      if (this.gra.stan !== 'gra') return;
+      if (this.gra.aktualny.every((k) => k === null || k === undefined)) {
+        this.renderer.pokazKomunikat('Bieżący wiersz jest już pusty.', '');
+        return;
+      }
+      this._snapshot();
+      this.gra.aktualny = new Array(this.gra.dlugosc).fill(null);
+      this.renderer.odswiezWiersz(this.board.aktywnyNumer);
+      this.renderer.odswiezPalete();
+      this.renderer.odswiezPrzyciski();
+      this.zapisz();
+    }
+
+    cofnij() {
+      if (this.gra.stan !== 'gra' || this.gra.historiaCofnij.length === 0) return;
+      this.gra.historiaPonow.push(this.board.snapshot());
+      this.board.restore(this.gra.historiaCofnij.pop());
+      this.renderer.odswiezWiersz(this.board.aktywnyNumer);
+      this.renderer.odswiezPalete();
+      this.renderer.odswiezPrzyciski();
+      this.zapisz();
+    }
+
+    ponowZmian() {
+      if (this.gra.stan !== 'gra' || this.gra.historiaPonow.length === 0) return;
+      this.gra.historiaCofnij.push(this.board.snapshot());
+      this.board.restore(this.gra.historiaPonow.pop());
+      this.renderer.odswiezWiersz(this.board.aktywnyNumer);
+      this.renderer.odswiezPalete();
+      this.renderer.odswiezPrzyciski();
+      this.zapisz();
+    }
+
+    ruchKursora(delta) {
+      if (this.gra.stan !== 'gra') return;
+      this.kursor = Math.max(0, Math.min(this.gra.dlugosc - 1, this.kursor + delta));
+      this.renderer.odswiezWiersz(this.board.aktywnyNumer);
+    }
+
+    wstawWybranyDoPustego() {
+      if (this.gra.stan !== 'gra') return;
+      if (this.gra.wybranyKolor === null || this.gra.wybranyKolor === undefined) return;
+      for (let p = 0; p < this.gra.dlugosc; p++) {
+        const k = this.gra.aktualny[p];
+        if (k === null || k === undefined) {
+          this.umiesc(this.gra.wybranyKolor, p);
+          return;
+        }
+      }
+    }
+
+    usunKursor() {
+      if (this.gra.stan !== 'gra') return;
+      const k = this.gra.aktualny[this.kursor];
+      if (k !== null && k !== undefined) {
+        this.usun(this.kursor);
+        return;
+      }
+      this.usunOstatni();
+    }
+
+    /* --- zatwierdzenie próby --- */
+    zatwierdz() {
+      if (this.gra.stan !== 'gra') return;
+      if (!this.board.pelne) {
+        this.renderer.pokazKomunikat('Uzupełnij wszystkie pozycje przed zatwierdzeniem.', 'zle');
+        this.renderer.wstrzasniPlansze();
+        Dzwiek.odtworz('blad', this.konfiguracja.dzwiek);
+        return;
+      }
+      if (this.board.czyDuplikaty()) {
+        this.renderer.pokazKomunikat('W tej grze kolory się nie powtarzają — popraw wiersz.', 'zle');
+        Dzwiek.odtworz('blad', this.konfiguracja.dzwiek);
+        return;
+      }
+
+      const ocena = FeedbackEngine.ocen(this.gra.aktualny, this.gra.kod);
+      const bylAktywny = this.board.aktywnyNumer;
+      this.board.dodajWiersz(this.gra.aktualny, ocena);
+      this.kursor = 0;
+
+      this.renderer.odswiezWiersz(bylAktywny);
+      this.renderer.odswiezWiersz(this.board.aktywnyNumer);
+      this.renderer.odswiezPalete();
+      this.renderer.odswiezHUD();
+      this.renderer.odswiezPrzyciski();
+      this.renderer.scrollToaktywny();
+      Dzwiek.odtworz('zatwierdz', this.konfiguracja.dzwiek);
+
+      if (ocena.czarne === this.gra.dlugosc) {
+        this.koniec(true);
+        return;
+      }
+      if (this.gra.wiersze.length >= this.gra.maxProb) {
+        this.koniec(false);
+        return;
+      }
+      const pozostalo = this.gra.maxProb - this.gra.wiersze.length;
+      this.renderer.pokazKomunikat(
+        'Znaczniki: ' + ocena.czarne + ' czarne, ' + ocena.biale + ' białe. Zostały ' + pozostalo + (pozostalo === 1 ? ' próba.' : ' próby.'),
+        'ok',
+      );
+      this.zapisz();
+    }
+
+    /* --- koniec gry --- */
+    koniec(wygrana) {
+      this.gra.stan = wygrana ? 'wygrana' : 'przegrana';
+      this.gra.czas = this.timer.czas();
+      this.timer.stop();
+
+      const kluczCzasu = this.gra.tryb === 'wyzwanie' ? 'wyzwanie' : this.gra.poziom;
+      if (wygrana) {
+        const punkty = this.konfiguracja.punktacja
+          ? LOGIKA.punkty({
+              tryb: this.gra.tryb,
+              poziom: this.gra.poziom,
+              maxProb: this.gra.maxProb,
+              probyUzyte: this.gra.wiersze.length,
+              czasMs: this.gra.czas,
+              podpowiedzi: this.gra.podpowiedzi,
+            })
+          : 0;
+        this.gra.punkty = punkty;
+        this.statystyki.zapiszWygrana(this.gra.tryb, {
+          czasMs: this.gra.czas,
+          probyUzyte: this.gra.wiersze.length,
+          podpowiedzi: this.gra.podpowiedzi,
+          punkty,
+          kluczCzasu,
+        });
+      } else {
+        this.statystyki.zapiszPrzegrana(this.gra.tryb, this.gra.podpowiedzi);
+      }
+
+      this.renderer.odswiezHUD();
+      this.renderer.odswiezPrzyciski();
+      this.zapisz();
+      Dzwiek.odtworz(wygrana ? 'wygrana' : 'przegrana', this.konfiguracja.dzwiek);
+
+      // chwila na animację ostatniego wiersza, potem ekran wyniku.
+      // Zabezpieczenie: jeśli gracz zdążył zacząć nową grę, ekranu nie pokazujemy.
+      const idGry = this.gra.id;
+      setTimeout(() => {
+        if (this.gra.id === idGry) this.renderer.pokazKoniec(wygrana);
+      }, 650);
+    }
+
+    /* --- podpowiedź --- */
+    podpowiedz() {
+      if (!this.hinty.dostepna) {
+        if (this.gra.tryb === 'wyzwanie') {
+          this.renderer.pokazKomunikat('W trybie Wyzwanie podpowiedzi nie ma — same logika.', 'zle');
+        }
+        return;
+      }
+      const tekst = this.hinty.podaj();
+      this.renderer.pokazKomunikat('Podpowiedź: ' + tekst, 'podpowiedz');
+      this.renderer.odswiezHUD();
+      Dzwiek.odtworz('podpowiedz', this.konfiguracja.dzwiek);
+      this.zapisz();
+    }
+
+    /* --- widoczność karty: zegar staje, stan się zapisuje --- */
+    ustapVisibility() {
+      if (document.visibilityState === 'hidden') {
+        if (this.gra.stan === 'gra') this.timer.pauza();
+        this.zapiszTeraz();
+      } else if (this.gra.stan === 'gra') {
+        this.timer.wznow();
+      }
+    }
+
+    /* --- zapis --- */
+    zapisz() {
+      this.zapiszTeraz();
+    }
+
+    zapiszTeraz() {
+      if (!this.gra) return;
+      // normalizacja zegara: zapisujemy pełny czas bazowy, bez „od"
+      this.gra.czas = this.timer.czas();
+      Storage.zapisz({
+        konfiguracja: this.konfiguracja,
+        gra: this.gra,
+        statystyki: this.statystyki.dane,
+      });
+    }
+
+    /* --- testy diagnostyczne w przeglądarce --- */
+    uruchomTesty() {
+      const wyniki = TESTY(this);
+      this.renderer.pokazTesty(wyniki);
+      return wyniki;
+    }
+  }
+
+  /* ---------------- TESTY DIAGNOSTYCZNE (przeglądarka) ----------------------
+     Logika jest tej same co w testach Node (blok LOGIKA), tu dochodzą jeszcze
+     kontrole interfejsu: liczba wierszy, paleta, ukrycie kodu przed DOM. */
+  function TESTY(g) {
+    const wyniki = [];
+    const sprawdz = (nazwa, funkcja) => {
+      try {
+        const blad = funkcja();
+        wyniki.push({ nazwa, ok: blad === true || blad === undefined, blad: blad === true ? null : blad });
+      } catch (e) {
+        wyniki.push({ nazwa, ok: false, blad: String((e && e.message) || e) });
+      }
+    };
+    const O = LOGIKA.ocen;
+
+    sprawdz('ocen — przykład ze specyfikacji (1 czarny, 2 białe)', () => {
+      const o = O([0, 1, 0, 3], [0, 0, 1, 2]);
+      return o.czarne === 1 && o.biale === 2 ? true : 'dostałem ' + o.czarne + 'cz/' + o.biale + 'b';
+    });
+
+    sprawdz('ocen — pełne trafienie', () => {
+      const o = O([2, 0, 3, 1], [2, 0, 3, 1]);
+      return o.czarne === 4 && o.biale === 0 ? true : 'dostałem ' + o.czarne + 'cz/' + o.biale + 'b';
+    });
+
+    sprawdz('ocen — same kolory na złych miejscach (rotacja)', () => {
+      const o = O([1, 2, 3, 0], [0, 1, 2, 3]);
+      return o.czarne === 0 && o.biale === 4 ? true : 'dostałem ' + o.czarne + 'cz/' + o.biale + 'b';
+    });
+
+    sprawdz('ocen — brak trafień', () => {
+      const o = O([4, 5, 6, 7], [0, 1, 2, 3]);
+      return o.czarne === 0 && o.biale === 0 ? true : 'dostałem ' + o.czarne + 'cz/' + o.biale + 'b';
+    });
+
+    sprawdz('ocen — powtórzenia liczone bez podwójnego zaliczania', () => {
+      const pruebas = [
+        [[1, 1, 0, 0], [0, 0, 1, 1], 0, 4],
+        [[0, 0, 1, 1], [0, 0, 0, 1], 3, 0],
+        [[2, 2, 0, 0], [0, 0, 1, 2], 0, 3],
+        [[0, 1, 1, 1], [0, 0, 0, 0], 1, 0],
+      ];
+      for (const [p, k, cz, b] of pruebas) {
+        const o = O(p, k);
+        if (o.czarne !== cz || o.biale !== b) return p + ' vs ' + k + ': ' + o.czarne + 'cz/' + o.biale + 'b (znaleziono ' + cz + 'cz/' + b + 'b)';
+      }
+      return true;
+    });
+
+    sprawdz('ocen — suma dopasowań = suma minimów (400 losowych przypadków)', () => {
+      const rng = LOGIKA.rngZiarna('diag-krzyzowy');
+      for (let i = 0; i < 400; i++) {
+        const n = 2 + LOGIKA.losujCalkowite(rng, 5);
+        const kolory = 2 + LOGIKA.losujCalkowite(rng, 6);
+        const kod = [];
+        const prop = [];
+        for (let j = 0; j < n; j++) {
+          kod.push(LOGIKA.losujCalkowite(rng, kolory));
+          prop.push(LOGIKA.losujCalkowite(rng, kolory));
+        }
+        const o = O(prop, kod);
+        const licznikKod = {};
+        const licznikProp = {};
+        for (const k of kod) licznikKod[k] = (licznikKod[k] || 0) + 1;
+        for (const k of prop) licznikProp[k] = (licznikProp[k] || 0) + 1;
+        let sumaMin = 0;
+        for (const k of Object.keys(licznikKod)) sumaMin += Math.min(licznikKod[k], licznikProp[k] || 0);
+        let czarne = 0;
+        for (let j = 0; j < n; j++) if (kod[j] === prop[j]) czarne++;
+        if (o.czarne !== czarne) return 'czarne niezgodne';
+        if (o.czarne + o.biale !== sumaMin) return 'suma ' + (o.czarne + o.biale) + ' ≠ ' + sumaMin;
+      }
+      return true;
+    });
+
+    sprawdz('generujKod — wszystkie poziomy, długości i zakresy', () => {
+      for (const id of LOGIKA.KOLEJNOSC_POZIOMOW) {
+        const p = LOGIKA.POZIOMY[id];
+        for (let i = 0; i < 20; i++) {
+          const kod = LOGIKA.generujKod({ dlugosc: p.dlugosc, liczbaKolorow: p.kolory, powtorki: true }, LOGIKA.rngZiarna('diag-' + id + i));
+          if (kod.length !== p.dlugosc) return id + ': zła długość';
+          for (const k of kod) if (k < 0 || k >= p.kolory) return id + ': kolor poza paletą';
+        }
+      }
+      return true;
+    });
+
+    sprawdz('generujKod — bez powtórek nie duplikuje (100 losowań na poziom)', () => {
+      for (const id of LOGIKA.KOLEJNOSC_POZIOMOW) {
+        const p = LOGIKA.POZIOMY[id];
+        for (let i = 0; i < 100; i++) {
+          const kod = LOGIKA.generujKod({ dlugosc: p.dlugosc, liczbaKolorow: p.kolory, powtorki: false }, LOGIKA.rngZiarna('diag-brak-' + id + '-' + i));
+          if (new Set(kod).size !== p.dlugosc) return id + ': duplikat';
+        }
+      }
+      return true;
+    });
+
+    sprawdz('generujKod — determinizm z ziarna', () => {
+      const a = LOGIKA.generujKod({ dlugosc: 5, liczbaKolorow: 7, powtorki: true }, LOGIKA.rngZiarna('ziarno-1'));
+      const b = LOGIKA.generujKod({ dlugosc: 5, liczbaKolorow: 7, powtorki: true }, LOGIKA.rngZiarna('ziarno-1'));
+      return a.join() === b.join() ? true : 'te same ziarna dały różne kody';
+    });
+
+    sprawdz('sprawdzKonfiguracja — bez powtórek wymaga kolorów ≥ pozycji', () => {
+      const zle = LOGIKA.sprawdzKonfiguracja({ dlugosc: 5, liczbaKolorow: 4, powtorki: false });
+      const dobrze = LOGIKA.sprawdzKonfiguracja({ dlugosc: 5, liczbaKolorow: 5, powtorki: false });
+      return !zle.ok && dobrze.ok ? true : 'walidacja zawiodła';
+    });
+
+    sprawdz('konfiguracjaWyzwania — granice (300 losowań)', () => {
+      for (let i = 0; i < 300; i++) {
+        const k = LOGIKA.konfiguracjaWyzwania(LOGIKA.rngZiarna('diag-wyz-' + i));
+        if (k.dlugosc < 3 || k.dlugosc > 6) return 'długość ' + k.dlugosc;
+        if (k.liczbaKolorow < k.dlugosc || k.liczbaKolorow > 8) return 'kolory ' + k.liczbaKolorow;
+        if (k.maxProb < 10 || k.maxProb > 14) return 'próby ' + k.maxProb;
+        if (k.powtorki !== true) return 'powtorki';
+      }
+      return true;
+    });
+
+    sprawdz('punkty — determinizm, kara za podpowiedzi, podłoga zera', () => {
+      const o = { tryb: 'klasyczny', poziom: 'normalny', maxProb: 10, probyUzyte: 6, czasMs: 120000, podpowiedzi: 0 };
+      const p1 = LOGIKA.punkty(o);
+      const p2 = LOGIKA.punkty(o);
+      if (p1 !== p2) return 'niedeterministyczny';
+      const o3 = Object.assign({}, o, { podpowiedzi: 3 });
+      if (LOGIKA.punkty(o3) !== p1 - 120) return 'kara za podpowiedzi inna niż 3×40';
+      const o4 = Object.assign({}, o, { czasMs: 999000, probyUzyte: 10, podpowiedzi: 50 });
+      if (LOGIKA.punkty(o4) !== 0) return 'powyżej zera';
+      return true;
+    });
+
+    sprawdz('podpowiedz — prawdziwość na 300 losowych kodach', () => {
+      const rng = LOGIKA.rngZiarna('diag-podpowiedzi');
+      for (let i = 0; i < 300; i++) {
+        const dlugosc = 3 + LOGIKA.losujCalkowite(rng, 4);
+        const kolory = dlugosc + LOGIKA.losujCalkowite(rng, 9 - dlugosc);
+        const powtorki = rng() < 0.5;
+        const kod = LOGIKA.generujKod({ dlugosc, liczbaKolorow: kolory, powtorki }, rng);
+        for (let j = 0; j < 6; j++) {
+          const h = LOGIKA.podpowiedz(kod, kolory, rng);
+          if (h.typ === 'kolor') {
+            if (h.jest !== kod.includes(h.kolor)) return 'kolor fałszywy';
+          } else if (h.typ === 'wiecej') {
+            if (h.kolor !== null) {
+              const ile = kod.filter((k) => k === h.kolor).length;
+              if (ile < 2) return 'wiecej fałszywe';
+            }
+          } else if (h.typ === 'pozycja') {
+            if (kod[h.pozycja] !== h.kolor) return 'pozycja fałszywa';
+            if (h.pozycja < 0 || h.pozycja >= dlugosc) return 'poza zakresem';
+          } else if (h.typ === 'rozne') {
+            if (h.liczba !== new Set(kod).size) return 'rozne fałszywe';
+          } else {
+            return 'nieznany typ ' + h.typ;
+          }
+        }
+      }
+      return true;
+    });
+
+    sprawdz('formatCzas', () => {
+      return LOGIKA.formatCzas(0) === '0:00' &&
+        LOGIKA.formatCzas(65000) === '1:05' &&
+        LOGIKA.formatCzas(3661000) === '1:01:01'
+        ? true : 'format niezgodny';
+    });
+
+    sprawdz('UI — liczba wierszy i kolorów zgodna z grą', () => {
+      const wierszy = document.querySelectorAll('#plansza .wiersz').length;
+      const kolorow = document.querySelectorAll('#paleta .kolor').length;
+      if (wierszy !== g.gra.maxProb) return 'wierszy ' + wierszy + ' ≠ ' + g.gra.maxProb;
+      if (kolorow !== g.gra.liczbaKolorow) return 'kolorów ' + kolorow + ' ≠ ' + g.gra.liczbaKolorow;
+      return true;
+    });
+
+    sprawdz('UI — tajny kod nie wyszedł do DOM ani do API', () => {
+      if (document.querySelector('[data-kod]')) return 'element z atrybutem data-kod';
+      const dozwolone = ['wersja', 'LOGIKA', 'diagnostyka'];
+      const api = window.__mastermind || {};
+      for (const k of Object.keys(api)) if (!dozwolone.includes(k)) return 'klucz API: ' + k;
+      if (g.gra.stan === 'gra') {
+        if (!document.getElementById('naklKoniec').hidden) return 'ekran końca widoczny w trakcie gry';
+        if (document.getElementById('koniecKod').children.length !== 0) return 'kod na ekranie końcowym w trakcie gry';
+      }
+      return true;
+    });
+
+    sprawdz('Storage — zapis i odczyt przez pełny stan', () => {
+      const stan = Storage.wczyt();
+      if (!stan) return 'brak zapisu po starcie';
+      if (!stan.konfiguracja || !stan.gra || !stan.statystyki) return 'niepełny stan';
+      return true;
+    });
+
+    return wyniki;
+  }
+
+  /* ---------------- start ---------------------------------------------------- */
+  function start() {
+    const gra = new Game();
+    gra.start();
+    // API diagnostyczne: bez dostępu do tajnego kodu (spec §13)
+    window.__mastermind = {
+      wersja: WERSJA,
+      LOGIKA,
+      diagnostyka: () => gra.uruchomTesty(),
+    };
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
+  }
+})();
+</script>
+</body>
+</html>

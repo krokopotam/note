@@ -452,10 +452,11 @@ buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RA
 
 ## Gry
 
-Siedemnaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
+Osiemnaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
 Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard,
-Boulder Dash, Pipe Mania, Hashi, Slitherlink — plus Hexagon, który grą nie jest: to piaskownica
-fizyczna (dwadzieścia numerowanych kół w obracającym się sześciokącie), bez wyniku i bez końca.
+Boulder Dash, Pipe Mania, Hashi, Slitherlink, Mastermind — plus Hexagon, który grą nie jest: to
+piaskownica fizyczna (dwadzieścia numerowanych kół w obracającym się sześciokącie), bez wyniku
+i bez końca.
 
 ```
 frontend/src/apps/games/<gra>/
@@ -557,6 +558,31 @@ frontend/src/apps/games/<gra>/
   `#testy` w adresie (albo guzik w menu) odpala wewnętrzne testy diagnostyczne. Ten sam schemat co
   przy Hashim: plik w `deploy/copy-standalone.js`, okno renderuje ramkę z `srcDoc`, a logika gry
   jest wyciągana z pliku do testów (`slitherlinkLogika.test.ts`).
+- **Mastermind odgaduje tajny kod znacznikami, nigdy pozycjami.** `mastermind.html` (zero
+  zależności) to klasyczne Mastermind: komputer losuje kod kolorów (`crypto.getRandomValues`,
+  równomierny rozkład przez odrzucanie reszt modulo), a gracz w ograniczonej liczbie prób odgaduje
+  jego dokładną kolejność. Po każdej próbie dostaje czarne znaczniki (kolor i pozycja) i białe
+  (kolor tak, pozycja nie), a algorytm liczy je w dwóch etapach: najpierw trafienia idealne z
+  oznaczeniem wykorzystanych pozycji, potem liczniki wystąpień kolorów z reszty — więc powtórzone
+  kolory nigdy nie są zaliczane podwójnie (przykład ze specyfikacji: kod
+  czerwony–czerwony–niebieski–zielony vs propozycja czerwony–niebieski–czerwony–żółty daje
+  1 czarny i 2 białe). Kolejność znaczników nie ujawnia, który kolor trafił. Cztery poziomy (Łatwy 3·5·10, Normalny 4·6·10,
+  Trudny 5·7·10, Ekspert 6·8·12 — pozycje·kolory·próby) i trzy tryby: Klasyczny (powtórki
+  dozwolone), Bez powtórzeń (generator tasuje pulę kolorów, a paleta szarzeje zużyte kolory
+  i blokuje duplikaty) oraz Wyzwanie (losowa długość, paleta i liczba prób, bez podpowiedzi,
+  punkty ×1,5). Podpowiedzi dają jedną prawdziwą informację o kodzie (czy kolor występuje, czy
+  się powtarza, co stoi na jednej pozycji, ile jest różnych kolorów) i nigdy się nie sprzeczają.
+  Punktacja jest deterministyczna: baza za poziom + premia za niewykorzystane próby + premia za
+  szybkość − kara za podpowiedzi; punkty dopisują się tylko przy wygranej, więc resetowanie tej
+  samej gry nic nie daje. Statystyki osobno na każdy tryb (gry, wygrane/przegrane, skuteczność,
+  najlepszy czas poziomu, średnia prób, podpowiedzi, najdłuższa seria), wznawianie partii po
+  odświeżeniu (wiersze, bieżący wiersz, czas, licznik podpowiedzi), motyw ciemny domyślny
+  (jasny w Ustawieniach), paleta klasyczna i daltoników (Okabe–Ito) z opcjonalnymi symbolami
+  na pionkach, dźwięk z oscylatorów, długie przytrzymanie czyści pole, klawiatura 1–8/strzałki/
+  Enter/Ctrl+Z. Instrukcja ma interaktywny przykład znaczników; `#testy` w adresie (albo guzik
+  w Ustawieniach) odpala wewnętrzną diagnostykę. Ten sam schemat co przy Hashim i Slitherlinku:
+  plik w `deploy/copy-standalone.js`, okno renderuje ramkę z `srcDoc`, a logika gry jest
+  wyciągana z pliku do testów (`mastermindLogika.test.ts`).
 - **Stół wygląda jak grafik, nie jak diagram.** Szare korytarze po bokach, czerwone koło zębate
   pośrodku, zielone gumowe bandy, krwiste bryzgi, pierścień rzymskich cyfr wokół koła i wioska
   z kościółkiem pod księżycem. Koło nie jest dekoracją: kręci się, a uderzenie dostaje od niego

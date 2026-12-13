@@ -118,6 +118,10 @@ export const GAMES = [
   // grach, a plansza i tak bierze tyle szerokości, ile może — kwadrat w
   // pionowym prostokącie po prostu zostawia pas góry i dołu.
   { id: 'slitherlink', title: 'Slitherlink', width: 620, height: 860 },
+  // Mastermind z osobnego pliku HTML: kolumna prób z paletą i paskiem
+  // guzików na dole. Okno jest pionowe jak przy trzech poprzednich grach;
+  // przy 12 próbach (Ekspert) plansza sama pomniejsza pola.
+  { id: 'mastermind', title: 'Mastermind', width: 620, height: 860 },
 ];
 
 /** @param {string} id */

@@ -43,11 +43,12 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Boulder Dash — jaskinia 16×16 w jednym pliku HTML w ramce (jak Graveyard): 100 poziomów o narastającym trudzie, głazy spadają wyłącznie w dół, potwory biegają tunelami przy diamentach, krzyżyk dotykowy | gotowy, **wdrożony 2026-12-11**, migracja 021 na ośmiu pulpitach |
 | Pipe Mania — układanie rur w jednym pliku HTML w ramce (jak Boulder Dash): ciecz płynie grafem połączeń, 4 rodzaje rur, obrót widoczny na rurze w tacce przed postawieniem, usuwanie długim przytrzymaniem lub prawym przyciskiem, kafelki i miedziane rury rysowane proceduralnie, 32 poziomy z gwiazdkami, tryby kampania/klasyczny/relaks/wyzwanie | gotowy, **wdrożony**, migracja 022 |
 | Slitherlink (Fences, Loopy) — jedna zamknięta pętla w jednym pliku HTML w ramce (jak Hashi): generator składa pętlę z rosnącego zbioru pól, czyta z niej liczby, wycina wskazówki dowodząc solverem jednoznaczności (budżet węzłów i łącznej pracy, nie zegar), 4 poziomy 5×5–10×10, trzy stany krawędzi, podpowiedzi z rozwiązania, gwiazdki/rekordy/zagadka dnia w `localStorage`, testy diagnostyczne w przeglądarce | gotowy, testy logiki + próba w Chromium 390×844 i w oknie pulpitu, migracja 024 |
+| Mastermind — odgadnij tajny kod kolorów w jednym pliku HTML w ramce (jak Slitherlink): znaczniki liczone w dwóch etapach (trafienia idealne, potem liczniki kolorów z reszty — powtórki nigdy nie liczone podwójnie), 4 poziomy 3·5·10 / 4·6·10 / 5·7·10 / 6·8·12, trzy tryby (Klasyczny, Bez powtórzeń, Wyzwanie z losową konfiguracją i mnożnikiem punktów ×1,5), podpowiedzi zawsze prawdziwe, deterministyczna punktacja, statystyki osobno na tryb, wznawianie partii po odświeżeniu, paleta daltoników (Okabe–Ito) i symbole na pionkach, testy diagnostyczne w przeglądarce | gotowy, testy logiki + próba w Chromium 900×860 i 390×844 z dotykiem, migracja 025 |
 | Hashi (Hashiwokakero) — gra o mostach w jednym pliku HTML w ramce (jak Pipe Mania): generator najpierw układa sieć mostów, potem czyta z niej liczby, solver dowodzi jednoznaczności (backtracking + propagacja, budżet węzłów zamiast zegara), 4 poziomy 5–50 wysp, zagadka dnia z ziarna daty, podpowiedzi liczone solverem, gwiazdki/rekordy/seria dni w `localStorage` | gotowy, testy logiki + próba w Chromium 390×844, migracja 023 |
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1541 przechodzi (backend 312, frontend 1229). `npm run lint` → czysto.
+Testy: `npm test` → 1576 przechodzi (backend 312, frontend 1264). `npm run lint` → czysto.
 
 Migracja `021_boulder_dash.sql` (ikona „Boulder Dash" na istniejące pulpity) przećwiczona w
 `db.test.js` (pętla `DOKŁADANE_GRY`), a przed restartem na serwerze zrobiona kopia `VACUUM INTO`
@@ -66,6 +67,11 @@ Migracja `024_slitherlink.sql` (ikona „Slitherlink" na istniejące pulpity) pr
 `db.test.js` (ta sama pętla `DOKŁADANE_GRY` plus wykreślenie ikon i migracji w `pretendNo*`,
 żeby test porównywał folder do stanu z dnia migracji). Plik `slitherlink.html` dokłada się do
 frontu w `deploy/copy-standalone.js` i serwowany jest pod `/slitherlink.html`.
+
+Migracja `025_mastermind.sql` (ikona „Mastermind" na istniejące pulpity) przećwiczona w
+`db.test.js` (ta sama pętla `DOKŁADANE_GRY` plus `mastermind` w listach `pretendNo*`). Plik
+`mastermind.html` dokłada się do frontu w `deploy/copy-standalone.js` i serwowany jest pod
+`/mastermind.html`.
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na
@@ -1764,3 +1770,52 @@ wygranej, rekord w `localStorage`, zero błędów w konsoli.
 Czego **nie** sprawdzałem: nie grałem na prawdziwym Androidzie (dotyk, wibracje i przeciąganie
 były w Chromium z `hasTouch`/`isMobile`, DPR 3), a próby w oknie pulpitu robiłem myszą i tapnięciem
 w Chromium, nie palcem na szybie.
+
+## Decyzje (Mastermind — znaczniki liczone dwa razy, ale bez podwójnego zaliczania)
+
+Zgłoszenie: „zrób grę wg opisu [kompletna specyfikacja Masterminda], zainstaluj na
+note.wincyj.pl analogicznie jak inne gry". Specyfikacja była szczegółowa (algorytm znaczników
+w dwóch etapach, poziomy, tryby, podpowiedzi, punktacja, statystyki, testy), więc port zrobiłem
+jak przy Slitherlinku: jeden plik HTML w korzeniu, okno pulpitu jako ramka z `srcDoc`, logika
+wycięta z pliku do testów.
+
+- **Kolory w kodzie to indeksy, nie nazwy.** Przełączenie palety (klasyczna ↔ daltoników
+  Okabe–Ito) w trakcie gry nie psuje ani tajnego kodu, ani podpowiedzi, ani zapisanej partii —
+  zmienia się tylko to, co widać i jak kolor się nazywa. To jedyny sposób, żeby preferencja
+  wizualna działała „od razu" bez przerywania partii.
+- **Silnik znaczników ma dwa etapy i liczniki, nie pary.** Najpierw trafienia idealne z
+  oznaczeniem wykorzystanych pozycji, potem licznik wystąpień każdego koloru z reszty kodu,
+  zużywany po jednym na trafienie częściowe. Dzięki licznikom ten sam kolor nie zostanie
+  zaliczony więcej razy, niż w kodzie występuje — test krzyżowy porównuje to z sumą minimów
+  wystąpień na 400 losowych parach (plus 5000 w próbie przeglądarkowej). Symetria
+  `ocen(a,b) == ocen(b,a)` też jest testowana: liczby znaczników nie mogą zależeć od tego,
+  kto czyj kod zgaduje.
+- **Znaczniki to liczby, nie pozycje.** Wiersz odpowiedzi wypełnia się od lewej (czarne, potem
+  białe, reszta pusta) i nie mówi, który kolor trafił — zgodnie ze specyfikacją.
+- **Podpowiedzi liczą się z prawdziwego kodu i są strukturalne.** `podpowiedz()` zwraca obiekt
+  (`kolor` / `wiecej` / `pozycja` / `rozne`), a tekst składa interfejs — dzięki temu testy
+  sprawdzają prawdziwość bez parsowania polskich zdań. Przy wyłączonych powtórkach podpowiedź
+  „wiecej" potrafi uczciwie powiedzieć, że żaden kolor się nie powtarza. `unikaj` pilnuje, by
+  ta sama podpowiedź nie wyszła dwa razy pod rząd (8 losowań, ostatnie zwraca mimo wszystko).
+- **Punktacja jest deterministyczna i zapisuje się raz.** Baza za poziom + 25 za każdą
+  niewykorzystaną próbę + 1 za sekundę poniżej 10 minut − 40 za podpowiedź, podłoga zero,
+  Wyzwanie ×1,5. Punkt dopisuje się wyłącznie przy przejściu do `wygrana`, a stan końca gry
+  zapisuje się od razu — odświeżenie na ekranie wyniku niczego nie powtarza, więc „resetowanie
+  tej samej gry" nie jest kanałem dochodu.
+- **Zegar normalizuje się przy zapisie.** Zapis doesyła pełny czas bazowy i zeruje „od", więc
+  zamknięta karta nie zawyża czasu gry o czas nieobecności; po wznowieniu zegar jedzie od
+  wznowienia. To samo dotyczy `pagehide`.
+- **Paleta szarzeje zużyte kolory, ale nie blokuje kliknięcia.** Przy wyłączonych powtórkach
+  kliknięcie zużytego koloru po prostu nie wmiesza duplikatu (komunikat + bzyczek), a tapnięcie
+  zajętego pola bez wyboru koloru czyści je — to jedyny sposób na „odznaczanie" palcem.
+- **Motyw ciemny domyślnie**, jak przy Slitherlinku: pulpit note jest ciemny, a jasny zostaje
+  w Ustawieniach i przeżywa odświeżenie razem z resztą preferencji.
+- **Testy w dwóch miejscach, bez duplikowania logiki.** Blok `LOGIKA_START/KONIEC` nie zna
+  dokumentu, więc `mastermindLogika.test.ts` wykonuje go przez `?raw` (jak u Hashi i
+  Slitherlinka) — 30+ asercji na silnik, generator, podpowiedzi, punktację i statystyki.
+  `diagnostyka()` w przeglądarce dokłada kontrole interfejsu (liczba wierszy, paleta, ukrycie
+  kodu przed DOM i API) i odpala się guzikiem w Ustawieniach albo `#testy` w adresie.
+
+Czego nie testowałem na żywo: nie grałem na prawdziwym Androidzie — dotyk, długie przytrzymanie
+i wibracje były w Chromium z `hasTouch`/`isMobile` (DPR 3, 390×844), a próby w oknie pulpitu
+robiłem w Chromium 900×860.

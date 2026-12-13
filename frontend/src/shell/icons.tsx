@@ -307,6 +307,23 @@ export function SlitherlinkIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function MastermindIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      {plate()}
+      {/* Tajny kod: cztery kolorowe pionki. */}
+      <circle cx="14" cy="16.5" r="4.1" fill="#e5484d" />
+      <circle cx="23.3" cy="16.5" r="4.1" fill="#3f8efc" />
+      <circle cx="32.6" cy="16.5" r="4.1" fill="#30a46c" />
+      {/* Propozycja i znaczniki odpowiedzi: czarny i biały. */}
+      <circle cx="14" cy="30" r="4.1" fill="#c9d2e3" />
+      <circle cx="23.3" cy="30" r="4.1" fill="#0c0f13" stroke="#8b98a5" strokeWidth="1.3" />
+      <circle cx="32.6" cy="30" r="4.1" fill="#f4f7fa" stroke="#8b98a5" strokeWidth="1.3" />
+      <circle cx="23.3" cy="39" r="2" fill="#ffc861" />
+    </svg>
+  );
+}
+
 export function PipeManiaIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>
