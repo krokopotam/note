@@ -44,11 +44,12 @@ zaproszonych — na telefonie dokument i czat jako dwie zakładki).
 | Pipe Mania — układanie rur w jednym pliku HTML w ramce (jak Boulder Dash): ciecz płynie grafem połączeń, 4 rodzaje rur, obrót widoczny na rurze w tacce przed postawieniem, usuwanie długim przytrzymaniem lub prawym przyciskiem, kafelki i miedziane rury rysowane proceduralnie, 32 poziomy z gwiazdkami, tryby kampania/klasyczny/relaks/wyzwanie | gotowy, **wdrożony**, migracja 022 |
 | Slitherlink (Fences, Loopy) — jedna zamknięta pętla w jednym pliku HTML w ramce (jak Hashi): generator składa pętlę z rosnącego zbioru pól, czyta z niej liczby, wycina wskazówki dowodząc solverem jednoznaczności (budżet węzłów i łącznej pracy, nie zegar), 4 poziomy 5×5–10×10, trzy stany krawędzi, podpowiedzi z rozwiązania, gwiazdki/rekordy/zagadka dnia w `localStorage`, testy diagnostyczne w przeglądarce | gotowy, testy logiki + próba w Chromium 390×844 i w oknie pulpitu, migracja 024 |
 | Mastermind — odgadnij tajny kod kolorów w jednym pliku HTML w ramce (jak Slitherlink): znaczniki liczone w dwóch etapach (trafienia idealne, potem liczniki kolorów z reszty — powtórki nigdy nie liczone podwójnie), 4 poziomy 3·5·10 / 4·6·10 / 5·7·10 / 6·8·12, trzy tryby (Klasyczny, Bez powtórzeń, Wyzwanie z losową konfiguracją i mnożnikiem punktów ×1,5), podpowiedzi zawsze prawdziwe, deterministyczna punktacja, statystyki osobno na tryb, wznawianie partii po odświeżeniu, paleta daltoników (Okabe–Ito) i symbole na pionkach, testy diagnostyczne w przeglądarce | gotowy, testy logiki + próba w Chromium 900×860 i 390×844 z dotykiem, migracja 025 |
+| Unblock Me — uwolnij czerwony klocek w jednym pliku HTML w ramce (jak Mastermind): generator losowych plansz sprawdzanych solverem BFS (kanoniczne haszowane stany, pociągnięcie o kilka pól = 1 ruch), pula 10 zweryfikowanych solverem plansz (opt 14–21) jako awaria generatora, podpowiedzi i rozwiązanie krok po kroku liczone z bieżącej pozycji, 4 poziomy o zakresach odpowiadających zmierzonej złożoności 6×6 (losowe rozmieszczenia zamykają się przy ~18 ruchów; pomiar: 6300 konfiguracji), Pointer Events z gumowym oporem, odrzucaniem niemożliwych ruchów i snapem do siatki, deterministyczna punktacja, statystyki i postęp w `localStorage`, wznawianie partii, instrukcja z interaktywnym przykładem 4×4, testy diagnostyczne w przeglądarce | gotowy, testy logiki + próba w Chromium 900×860 i 390×844 z dotykiem, migracja 026 |
 | Hashi (Hashiwokakero) — gra o mostach w jednym pliku HTML w ramce (jak Pipe Mania): generator najpierw układa sieć mostów, potem czyta z niej liczby, solver dowodzi jednoznaczności (backtracking + propagacja, budżet węzłów zamiast zegara), 4 poziomy 5–50 wysp, zagadka dnia z ziarna daty, podpowiedzi liczone solverem, gwiazdki/rekordy/seria dni w `localStorage` | gotowy, testy logiki + próba w Chromium 390×844, migracja 023 |
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1580 przechodzi (backend 316, frontend 1264). `npm run lint` → czysto.
+Testy: `npm test` → 1615 przechodzi (backend 320, frontend 1295). `npm run lint` → czysto.
 
 Migracja `021_boulder_dash.sql` (ikona „Boulder Dash" na istniejące pulpity) przećwiczona w
 `db.test.js` (pętla `DOKŁADANE_GRY`), a przed restartem na serwerze zrobiona kopia `VACUUM INTO`
@@ -72,6 +73,11 @@ Migracja `025_mastermind.sql` (ikona „Mastermind" na istniejące pulpity) prze
 `db.test.js` (ta sama pętla `DOKŁADANE_GRY` plus `mastermind` w listach `pretendNo*`). Plik
 `mastermind.html` dokłada się do frontu w `deploy/copy-standalone.js` i serwowany jest pod
 `/mastermind.html`.
+
+Migracja `026_unblock_me.sql` (ikona „Unblock Me" na istniejące pulpity) przećwiczona w
+`db.test.js` (ta sama pętla `DOKŁADANE_GRY` plus `unblockme` w listach `pretendNo*`). Plik
+`unblock-me.html` dokłada się do frontu w `deploy/copy-standalone.js` i serwowany jest pod
+`/unblock-me.html`.
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na

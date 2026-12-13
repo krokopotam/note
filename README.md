@@ -452,9 +452,9 @@ buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RA
 
 ## Gry
 
-Osiemnaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
+Dziewiętnaście gierek mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
 Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard,
-Boulder Dash, Pipe Mania, Hashi, Slitherlink, Mastermind — plus Hexagon, który grą nie jest: to
+Boulder Dash, Pipe Mania, Hashi, Slitherlink, Mastermind, Unblock Me — plus Hexagon, który grą nie jest: to
 piaskownica fizyczna (dwadzieścia numerowanych kół w obracającym się sześciokącie), bez wyniku
 i bez końca.
 
@@ -583,6 +583,28 @@ frontend/src/apps/games/<gra>/
   w Ustawieniach) odpala wewnętrzną diagnostykę. Ten sam schemat co przy Hashim i Slitherlinku:
   plik w `deploy/copy-standalone.js`, okno renderuje ramkę z `srcDoc`, a logika gry jest
   wyciągana z pliku do testów (`mastermindLogika.test.ts`).
+- **Unblock Me uwalnia czerwony klocek przez wyjście.** `unblock-me.html` (zero zależności) to
+  klasyczne Unblock Me na planszy 6×6: klocki jeżdżą wyłącznie wzdłuż swojej osi, nie da się ich
+  obracać ani przejeżdżać przez inne, a czerwony musi wyjechać nyciem w prawej krawędzi planszy.
+  Plansze powstaje z losowego rozmieszczenia sprawdzanego solverem BFS (haszowane stany kanoniczne,
+  jedno pociągnięcie = jeden ruch niezależnie od liczby pól); gdy generator wyczerpie budżet,
+  sięga po pulę plansz zweryfikowanych solverem — gracz nigdy nie dostaje planszy bez
+  potwierdzonego rozwiązania. Podpowiedzi i tryb „Rozwiązanie krok po kroku" (następny/poprzedni,
+  auto-odtwarzanie do zatrzymania, duch docelowej pozycji) liczy solver z bieżącej pozycji, więc
+  zawsze są zgodne z optimum. Cztery poziomy (Łatwy/Normalny/Trudny/Ekspert) z zakresami ruchów
+  odpowiadającymi zmierzonej złożoności 6×6 — pomiar na 6300 konfiguracjach pokazał sufit około
+  18 ruchów przy liczeniu pociągnięcia o kilka pól jako jednego ruchu, więc progi odpowiadają
+  tej rzeczywistej złożoności, a najgłębsze plansze (Ekspert) wyselekcjonowano solverem.
+  Sterowanie na Pointer Events (`pointerdown/move/up/cancel`, `touch-action: none`) z gumowym
+  oporem poza dozwolonym zakresem, odrzuceniem niemożliwego ruchu i przyskoczeniem do siatki;
+  jeden ruch = jedno pociągnięcie licznikowi. Postęp (odblokowane plansze, powtórki), statystyki,
+  deterministyczna punktacja (baza + premia za optimum i szybkość − kara za podpowiedzi, zero po
+  rozwiązaniu) i wznawianie partii po odświeżeniu siedzą w `localStorage`; motyw jasny kremowy
+  domyślny (ciemny guzikiem w pasku), dźwięk z oscylatorów, `prefers-reduced-motion` wygasza
+  animacje; instrukcja ma interaktywny przykład na planszy 4×4; `#testy` w adresie (albo guzik
+  w Statystykach) odpala 20 testów diagnostycznych. Ten sam schemat co przy Mastermindzie:
+  plik w `deploy/copy-standalone.js`, okno renderuje ramkę z `srcDoc`, a logika gry jest
+  wyciągana z pliku do testów (`unblockmeLogika.test.ts`).
 - **Stół wygląda jak grafik, nie jak diagram.** Szare korytarze po bokach, czerwone koło zębate
   pośrodku, zielone gumowe bandy, krwiste bryzgi, pierścień rzymskich cyfr wokół koła i wioska
   z kościółkiem pod księżycem. Koło nie jest dekoracją: kręci się, a uderzenie dostaje od niego
