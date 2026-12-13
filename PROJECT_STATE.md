@@ -29,7 +29,7 @@ Dependency Explorerem, szablonami, dokumentacją i udostępnianiem).
 | Pliki (zasoby, drag & drop, pobieranie, zmiana nazw, udostępnianie read/edit) | gotowy, działa |
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
 | Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
-| NOTE IcePanel (model C4: jeden model, wiele widoków, nawigacja C1–C4, eksplorator, walidacja, dependencje, szablony, dokumentacja, udostępnianie) | gotowy, testy backend + frontend, wdrażany 2026-12-14 |
+| NOTE IcePanel (model C4: jeden model, wiele widoków, nawigacja C1–C4, eksplorator, walidacja, dependencje, szablony, dokumentacja, udostępnianie) | gotowy, **wdrożony 2026-12-14**, sprawdzony na produkcji (31 sprawdzeń, konta testowe usunięte) |
 | Klik w nazwę rozmowy dokumentu w Czatach otwiera Workspace na tym dokumencie (`Conversation.workspace_id`) | gotowy, **wdrożony 2026-12-07**, sprawdzony na produkcji (konta tymczasowe usunięte) |
 | Workspace na telefonie: `Dokument` / `Czat` jako osobne zakładki + licznik przy wiadomości | gotowy, **wdrożony 2026-12-04**, sprawdzony w Chromium 390×844 na produkcji |
 | Adres w akapicie zostaje linkiem — każdą drogą schowka, wpisany palcami i taki, który leży w bazie literami (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-07** (dziesiąty raz tego dnia), sprawdzony w Chromium na produkcji |
@@ -109,6 +109,29 @@ restart serwisu = migracja 029. Próba w Chromium na produkcji: 28 sprawdzeń OK
 projekt, edytor, konektor z portu, cofanie, zapis, trwałość po odświeżeniu, udostępnianie Viewerowi,
 zapis Viewera odrzucony 403, czysta konsola). Regresja: wszystkie API zwracają 401 anonimowo,
 gry standalone działają, ikony wyłącznie po jednej na pulpit.
+
+Wdrożenie NOTE IcePanel na `https://note.wincyj.pl` (2026-12-14): `push.sh` przez publiczny adres
+(`10.8.0.1` nie odpowiada, `wg0` nie stał), kopia bazy `note-przed-icepanel-2026-12-13T23-51-51.db`
+(`VACUUM INTO`, `integrity_check: ok`) przed restartem. Migracja `030_icepanel.sql` (siedem tabel +
+ikona „IcePanel” na istniejące pulpity, strażnik NOT EXISTS jak 019/029) przećwiczona na kopii
+produkcyjnej: `integrity_check: ok`, osiem ikon (po jednej na pulpit), szesnaście slotów (dock +
+launcher na konto), drugie otwarcie bez zmian, `architect_projects` nietknięte. Vhost odświeżony
+`install-https.sh` (addytywny `location` dla `PUT /api/icepanel/projects/<id>/model|views/<id>`,
+`client_max_body_size 5m`), restart serwisu = migracja 030.
+
+Próba w Chromium na produkcji: 31 sprawdzeń OK (rejestracja, ikona, ekran projektów, projekt z
+szablonu e-commerce, okruszki «Krajobraz / Platforma e-commerce», badge C1, elementy na płótnie,
+dwuclk w eksploratorze → C2 z kontenerami, powrót o poziom → C1, edycja nazwy + Ctrl+S + trwałość
+po odświeżeniu [jeden model], udostępnianie Viewerowi, brak eksploratora u Viewera, zapis Viewera
+odrzucony 403, API Architekta 200, API IcePanel anonimowo 401, czysta konsola). Po próbie: wszystkie
+konta testowe usunięte (`npm run cli -- remove`), na serwerze zero sierot (`icepanel_projects: 0`),
+`users` wróciło do ośmiu, `desktop_items` 268 (260 + osiem ikon), `favorites` 144 (128 + szesnaście).
+
+Dwie usterki złapała próba w przeglądarce i naprawiono przed drugą próbą: (1) wiersze zagnieżdżone
+eksploratora dziedziczyły akcje rodzica (klik w kontener zaznaczał system) — każdy wiersz liczy teraz
+swoje akcje ze swojego id; (2) powrót o poziom z C2 korzenia systemu pomijał kontekst (C1) — cofa się
+teraz schodek po schodku. Przy okazji ekran błędu `init()` dostał przycisk „Spróbuj ponownie”
+(chwilowy limit nginx nie może być wyrokiem).
 
 Migracja `019_workspace.sql` (pięć tabel + ikona „Workspace" na istniejących pulpitach) była
 przećwiczona **w testach** na bazie zbudowanej bez niej (`db.test.js`, „migracja 019 — Workspace na

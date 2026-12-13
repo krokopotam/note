@@ -48,8 +48,15 @@ istniejących plikach są wyłącznie addytywne (manifest, schematy, rejestr, ik
 - Migracja `030_icepanel.sql` dokłada ikonę na istniejące pulpity (raz, bez
   duplikatów) — te same strażniki NOT EXISTS co 019/029.
 - Testy: backend 357 → 377 (+20 IcePanel API: CRUD, role, konflikty, wersje,
-  log zmian, udostępnianie, separacja kont), frontend 1463 → 1547 (+84: model,
+  log zmian, udostępnianie, separacja kont), frontend 1463 → 1549 (+86: model,
   derive, szablony, dokumentacja, polecenia, store, okno aplikacji).
+- **Wdrożone 2026-12-14** na `note.wincyj.pl` (kopia bazy przed restartem,
+  migracja 030 sprawdzona na kopii produkcyjnej, vhost z addytywnym `location`
+  dla zapisów, próba w Chromium 31/31 OK, konta testowe usunięte po próbie).
+  Próba w przeglądarce złapała dwie usterki naprawione od razu: wiersze
+  zagnieżdżone eksploratora dziedziczyły akcje rodzica oraz powrót o poziom
+  z C2 korzenia pomijał kontekst (C1); ekran błędu init() dostał przycisk
+  „Spróbuj ponownie”.
 
 ## 2026-12-14 — TASK-007: Architect — wybór motywu z górnego paska (4 motywy)
 
