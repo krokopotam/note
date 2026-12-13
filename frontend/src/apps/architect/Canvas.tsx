@@ -16,13 +16,14 @@ import {
   moveNodes,
   patchEdges,
   patchNodes,
+  reconnectEdge,
   reorderNodes,
   setParent,
   snapValue,
   ungroupNodes,
   type ZOrder,
 } from './model';
-import { anchorPoint, type Side } from './geometry';
+import { anchorPoint, pointInNode, routeEdge, type Side } from './geometry';
 import { Minimap } from './Minimap';
 import { NodeView } from './NodeView';
 import { EdgeView } from './EdgeView';
@@ -37,7 +38,16 @@ type DragState =
   | { kind: 'resize'; handle: string; startX: number; startY: number; node: ArchitectNode }
   | { kind: 'rotate'; node: ArchitectNode; centerX: number; centerY: number }
   | { kind: 'marquee'; startX: number; startY: number; currentX: number; currentY: number; additive: boolean }
-  | { kind: 'connect'; fromId: string; fromSide: Side; currentX: number; currentY: number; targetId: string | null };
+  | { kind: 'connect'; fromId: string; fromSide: Side; currentX: number; currentY: number; targetId: string | null }
+  | {
+      kind: 'reconnect';
+      edgeId: string;
+      end: 'from' | 'to';
+      currentX: number;
+      currentY: number;
+      targetId: string | null;
+      targetSide: Side | 'auto' | null;
+    };
 
 interface Guide {
   axis: 'x' | 'y';
@@ -256,6 +266,23 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
     setDrag(dragRef.current);
   };
 
+  /** Złapanie końca konektora: ogon (`from`) albo grot (`to`) jedzie na inny punkt styku. */
+  const beginReconnect = (event: React.PointerEvent, edge: ArchitectEdge, end: 'from' | 'to') => {
+    if (readOnly) return;
+    event.stopPropagation();
+    const point = toDiagram(event.clientX, event.clientY);
+    dragRef.current = {
+      kind: 'reconnect',
+      edgeId: edge.id,
+      end,
+      currentX: point.x,
+      currentY: point.y,
+      targetId: null,
+      targetSide: null,
+    };
+    setDrag(dragRef.current);
+  };
+
   const onPointerDownBackground = (event: React.PointerEvent) => {
     if (event.button === 1 || tool === 'pan' || spaceRef.current) {
       event.preventDefault();
@@ -374,6 +401,39 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
       dragRef.current = next;
       setDrag(next);
     }
+
+    if (state.kind === 'reconnect') {
+      const edge = edges.find((item) => item.id === state.edgeId);
+      if (!edge) return;
+      // Kandydat: dowolny widoczny element poza tym, do którego trzyma drugi koniec
+      // (to by była pętla self). Kółko portu pod kursorem wybiera bok, ciało — auto.
+      const opposite = state.end === 'to' ? edge.from : edge.to;
+      const target = nodes.find(
+        (node) =>
+          node.id !== opposite &&
+          !node.hidden &&
+          visibleLayerIds.has(node.layer_id) &&
+          pointInNode(node, point),
+      );
+      let targetSide: Side | 'auto' | null = null;
+      if (target) {
+        const tolerance = 11 / viewport.zoom;
+        targetSide =
+          (['n', 's', 'e', 'w'] as Side[]).find((side) => {
+            const anchor = anchorPoint(target, side);
+            return Math.hypot(anchor.x - point.x, anchor.y - point.y) <= tolerance;
+          }) ?? 'auto';
+      }
+      const next = {
+        ...state,
+        currentX: point.x,
+        currentY: point.y,
+        targetId: target?.id ?? null,
+        targetSide,
+      };
+      dragRef.current = next;
+      setDrag(next);
+    }
   };
 
   const onPointerUp = (event: React.PointerEvent) => {
@@ -469,6 +529,24 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
           useArchitect.getState().commit(result.data);
         }
       }
+      return;
+    }
+
+    if (state.kind === 'reconnect') {
+      // Anulowanie po cichu: tło, ukryty element, kandydat-nielegal (self-loop).
+      if (!state.targetId || !state.targetSide || readOnly) return;
+      const current = useArchitect.getState().data;
+      if (!current) return;
+      const edge = current.edges.find((item) => item.id === state.edgeId);
+      if (!edge) return;
+      const samePlace =
+        (state.end === 'to' ? edge.to === state.targetId : edge.from === state.targetId) &&
+        (state.end === 'to' ? edge.to_side : edge.from_side) === state.targetSide &&
+        (edge.waypoints ?? []).length === 0;
+      if (samePlace) return;
+      const next = reconnectEdge(current, state.edgeId, state.end, state.targetId, state.targetSide);
+      if (next === current) return;
+      useArchitect.getState().commit(next);
     }
   };
 
@@ -720,7 +798,19 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
 
   const marquee = drag.kind === 'marquee' ? drag : null;
   const connect = drag.kind === 'connect' ? drag : null;
+  const reconnect = drag.kind === 'reconnect' ? drag : null;
   const selectedNode = selection.length === 1 ? renderById.get(selection[0]) : undefined;
+  // Uchwyty końców tylko dla jednego zaznaczonego konektora (read-only nie łapie).
+  const endEdge =
+    !readOnly && edgeSelection.length === 1
+      ? edges.find(
+          (edge) =>
+            edge.id === edgeSelection[0] &&
+            visibleLayerIds.has(edge.layer_id) &&
+            renderById.has(edge.from) &&
+            renderById.has(edge.to),
+        )
+      : undefined;
   const gridSize = data.view.grid_size * viewport.zoom;
 
   const remoteCursors = presence.filter(
@@ -798,6 +888,29 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
               );
             })()}
 
+          {/* Podgląd przeciąganego końca konektora: od drugiego końca do kursora. */}
+          {reconnect &&
+            (() => {
+              const edge = edges.find((item) => item.id === reconnect.edgeId);
+              const from = edge ? renderById.get(edge.from) : undefined;
+              const to = edge ? renderById.get(edge.to) : undefined;
+              if (!edge || !from || !to) return null;
+              const route = routeEdge(edge, from, to);
+              const anchor = reconnect.end === 'to' ? route.start : route.end;
+              return (
+                <line
+                  x1={anchor.x}
+                  y1={anchor.y}
+                  x2={reconnect.currentX}
+                  y2={reconnect.currentY}
+                  stroke={reconnect.targetId ? '#1f7a33' : '#2f6fed'}
+                  strokeWidth={1.5 / viewport.zoom}
+                  strokeDasharray="6 4"
+                  pointerEvents="none"
+                />
+              );
+            })()}
+
           {/* Węzły w kolejności z. */}
           {[...renderNodes]
             .sort((a, b) => a.z - b.z)
@@ -817,7 +930,7 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
               );
             })}
 
-          {/* Porty przyłączenia: zaznaczone, najechane i te, które trzyma kursor. */}
+          {/* Porty przyłączenia: zaznaczone, najechane, trzymane kursorem i kandydat rekoniektu. */}
           {!readOnly &&
             renderNodes
               .filter(
@@ -825,7 +938,8 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
                   selection.includes(node.id) ||
                   hoveredNode === node.id ||
                   portHover === node.id ||
-                  connect?.fromId === node.id,
+                  connect?.fromId === node.id ||
+                  reconnect?.targetId === node.id,
               )
               .filter((node) => !node.hidden && visibleLayerIds.has(node.layer_id))
               .map((node) =>
@@ -901,6 +1015,40 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
                 style={{ cursor: 'grab' }}
                 onPointerDown={(event) => beginRotate(event, selectedNode)}
               />
+            </g>
+          )}
+
+          {/* Uchwyty końców zaznaczonego konektora — złap i przenieś punkt styku. */}
+          {endEdge && (
+            <g>
+              {(() => {
+                const from = renderById.get(endEdge.from)!;
+                const to = renderById.get(endEdge.to)!;
+                const route = routeEdge(endEdge, from, to);
+                return (
+                  <>
+                    {(
+                      [
+                        { end: 'from' as const, point: route.start },
+                        { end: 'to' as const, point: route.end },
+                      ]
+                    ).map(({ end, point }) => (
+                      <circle
+                        key={end}
+                        data-edge-end={end}
+                        cx={point.x}
+                        cy={point.y}
+                        r={6 / viewport.zoom}
+                        fill="#ffffff"
+                        stroke="#2f6fed"
+                        strokeWidth={1.5 / viewport.zoom}
+                        style={{ cursor: 'crosshair' }}
+                        onPointerDown={(event) => beginReconnect(event, endEdge, end)}
+                      />
+                    ))}
+                  </>
+                );
+              })()}
             </g>
           )}
 

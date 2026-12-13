@@ -484,7 +484,11 @@ każdym żądaniu, a każdy zapis zostawia wiersz w logu zmian.
 - konektory: proste, ortogonalne, łagodne (Bezier) i łamane z ręcznymi punktami; końcówki
   (strzałka, otwarta, trójkąt, romb, koło, dziedziczenie UML) ustawiane osobno dla początku i końca;
   przyłączają się do portów węzłów i trzymają przy nich podczas przesuwania, a etykiety
-  (np. „TCP : 5432”, „Kafka Event”) są edytowalne i mają własne pola (protokół, port, autoryzacja),
+  (np. „TCP : 5432”, „Kafka Event”) są edytowalne i mają własne pola (protokół, port, autoryzacja);
+  po zaznaczeniu konektora na jego końcach pojawiają się uchwyty — można złapać ogon albo grot
+  i przeciągnąć na inny punkt styku: na drugi bok tego samego elementu albo na inny element
+  (puszczenie na kółku portu wybiera bok, na ciele — trasę automatyczną; puszczenie w tle,
+  na ukrytym elemencie lub tam, gdzie powstałaby pętla self, anuluje gest bez śladu),
 - kontenery (domeny, moduły, środowiska, trust boundaries) zagnieżdżane, przenoszące zawartość
   i opcjonalnie dociągające rozmiar; warstwy diagramu z widocznością, blokadą i kolejnością,
 - inspektor właściwości rysowany z katalogu pól per typ elementu (baza: silnik/port/replikacja;

@@ -16,11 +16,13 @@ import {
   distributeNodes,
   dropTarget,
   duplicateNodes,
+  edgeById,
   emptyDiagram,
   groupNodes,
   moveNodes,
   normalizeData,
   patchNodes,
+  reconnectEdge,
   reorderNodes,
   searchNodes,
   snapValue,
@@ -148,6 +150,60 @@ describe('model — konektory', () => {
     const { data, ids } = withNodes(2);
     const result = addEdge(data, ids[0], ids[1], { label: 'TCP : 5432', end_head: 'open', dashed: true });
     expect(result.edge).toMatchObject({ label: 'TCP : 5432', end_head: 'open', dashed: true, from: ids[0], to: ids[1] });
+  });
+
+  it('rekoniekt grotu na inny element: to + auto, reszta nietknięta, waypointy skasowane', () => {
+    const { data, ids } = withNodes(3);
+    const made = addEdge(data, ids[0], ids[1], { waypoints: [{ x: 200, y: 100 }], label: 'HTTPS' });
+
+    const next = reconnectEdge(made.data, made.edge.id, 'to', ids[2], 'auto');
+    const edge = edgeById(next, made.edge.id)!;
+    expect(edge.to).toBe(ids[2]);
+    expect(edge.to_side).toBe('auto');
+    expect(edge.waypoints).toEqual([]);
+    // reszta konektora bez zmian — kierunek, etykieta, ogon
+    expect(edge.from).toBe(ids[0]);
+    expect(edge.from_side).toBe('auto');
+    expect(edge.label).toBe('HTTPS');
+  });
+
+  it('rekoniekt ogona na port: from + wybrany bok', () => {
+    const { data, ids } = withNodes(3);
+    const made = addEdge(data, ids[0], ids[1]);
+
+    const next = reconnectEdge(made.data, made.edge.id, 'from', ids[2], 'n');
+    const edge = edgeById(next, made.edge.id)!;
+    expect(edge.from).toBe(ids[2]);
+    expect(edge.from_side).toBe('n');
+    expect(edge.to).toBe(ids[1]);
+  });
+
+  it('rekoniekt na ten sam element zmienia tylko bok', () => {
+    const { data, ids } = withNodes(2);
+    const made = addEdge(data, ids[0], ids[1], { to_side: 'e', waypoints: [{ x: 5, y: 5 }] });
+
+    const next = reconnectEdge(made.data, made.edge.id, 'to', ids[1], 'w');
+    const edge = edgeById(next, made.edge.id)!;
+    expect(edge.to).toBe(ids[1]);
+    expect(edge.to_side).toBe('w');
+    expect(edge.from).toBe(ids[0]);
+    expect(edge.waypoints).toEqual([]);
+  });
+
+  it('rekoniekt odrzuca pętlę self i niebyłe id — dane bez zmian', () => {
+    const { data, ids } = withNodes(2);
+    const made = addEdge(data, ids[0], ids[1], { waypoints: [{ x: 9, y: 9 }] });
+
+    // grot na element ogona i odwrotnie — pętla self niedozwolona
+    expect(reconnectEdge(made.data, made.edge.id, 'to', ids[0], 'auto')).toBe(made.data);
+    expect(reconnectEdge(made.data, made.edge.id, 'from', ids[1], 'auto')).toBe(made.data);
+    // niebyły konektor / niebyły węzeł
+    expect(reconnectEdge(made.data, 'niebyly-konektor', 'to', ids[1], 'auto')).toBe(made.data);
+    expect(reconnectEdge(made.data, made.edge.id, 'to', 'nic', 'auto')).toBe(made.data);
+    // a stan sprzed próby jest nietknięty
+    const edge = edgeById(made.data, made.edge.id)!;
+    expect(edge.to).toBe(ids[1]);
+    expect(edge.waypoints).toEqual([{ x: 9, y: 9 }]);
   });
 });
 

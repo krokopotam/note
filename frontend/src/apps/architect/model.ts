@@ -390,6 +390,32 @@ export function deleteEdges(data: ArchitectDiagramData, ids: string[]): Architec
   return { ...data, edges: data.edges.filter((edge) => !targets.has(edge.id)) };
 }
 
+/**
+ * Przeklejenie końca konektora na inny punkt styku — inny element albo inny
+ * bok tego samego. `end` mówi, który koniec jedzie: `'from'` (ogon) czy
+ * `'to'` (grot); kierunek strzałki zostaje. Warunki brzegowe rozstrzygane po
+ * cichu, tak jak przy tworzeniu połączenia: niebyłe id i pętla na siebie
+ * (koniec wskazujący element drugiego końca) zwracają dane bez zmian.
+ * Ręczne `waypoints` wylatują — trasa liczy się od nowa od nowej kotwicy.
+ */
+export function reconnectEdge(
+  data: ArchitectDiagramData,
+  edgeId: string,
+  end: 'from' | 'to',
+  nodeId: string,
+  side: ArchitectEdge['from_side'],
+): ArchitectDiagramData {
+  const edge = edgeById(data, edgeId);
+  if (!edge) return data;
+  if (!nodeById(data, nodeId)) return data;
+  if (end === 'to' ? nodeId === edge.from : nodeId === edge.to) return data;
+  const patch: Partial<ArchitectEdge> =
+    end === 'to'
+      ? { to: nodeId, to_side: side, waypoints: [] }
+      : { from: nodeId, from_side: side, waypoints: [] };
+  return patchEdges(data, [edgeId], patch);
+}
+
 /** Id węzłów połączonych z wybranym (zaznaczanie „sąsiedztwa"). */
 export function connectedTo(data: ArchitectDiagramData, nodeId: string): string[] {
   const result = new Set<string>();

@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-13 — TASK-002: Architect — przeciąganie końca konektora na inny punkt styku
+
+- Nowy gest: po zaznaczeniu jednego konektora na jego końcach (start/meta trasy z
+  `routeEdge`) pojawiają się uchwyty; przeciągnięcie uchwytu podczepia koniec do innego
+  elementu (ciało → bok `auto`, kółko portu → `n/s/e/w`) albo zmienia tylko bok tego samego.
+  Tło, ukryty element, nie widoczna warstwa i próba pętli self anulują gest bez wpisu do
+  historii. `reconnectEdge` (model) kasuje `waypoints` reconnectowanego konektora; zmiana
+  idzie przez `commit` (autosave + jeden undo przywraca stan).
+- Pliki: `frontend/src/apps/architect/model.ts`, `Canvas.tsx` (+ `model.test.ts`,
+  nowy `Canvas.test.tsx`), `README.md`, `PROJECT_STATE.md`.
+
 ## 2026-12-04 (poprawka) — workspace: dokument i czat jako zakładki, adresy jako linki
 
 Prośba po pierwszym wdrożeniu: „w wersji mobilnej panel rozmowy osłania dokument — zamiast tego
