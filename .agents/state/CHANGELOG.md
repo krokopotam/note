@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-13 — TASK-005: Architect — pięć punktów styku na boku (kotwice ¼ i ¾)
+
+- Enum `ARCHITECT_SIDES` poszerzony o osiem kotwic ćwierciowych (`n1/n3`,
+  `e1/e3`, `s1/s3`, `w1/w3` — liczone od lewej dla boków poziomych, od góry
+  dla pionowych): na każdym boku wypada pięć punktów styku (róg, ¼, środek, ¾,
+  róg). Normalna ćwierci = normalna boku, więc routing traktuje ją jak bok
+  (`startsWith` w klasyfikacji osi); przy okazji łokcie wspólliniowe w gałęziach
+  h↔h i v↔v nie są już dokładane (prosta to prosta). Selektory inspektora z
+  etykietami „— 1/4 od …". Bez migracji — enum tylko się poszerza.
+- Pliki: `shared/manifest.js`, `frontend/src/apps/architect/{geometry,Canvas,PropertiesPanel}.tsx?`
+  (+ testy geometry/Canvas/ArchitectApp, `backend/test/architect.api.test.js`),
+  `README.md`, `PROJECT_STATE.md`.
+
 ## 2026-12-13 — TASK-004: Architect — koniec kikuta nad portem przy poziomym podejściu
 
 - Routing ortogonalny miał degenerację: gdy źródło leży na wysokości kotwicy

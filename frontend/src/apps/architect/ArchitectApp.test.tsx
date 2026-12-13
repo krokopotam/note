@@ -208,10 +208,16 @@ describe('ArchitectApp — edycja', () => {
     const entrySide = within(panel).getByLabelText('Bok wejścia') as HTMLSelectElement;
     expect(within(entrySide).getByText('Róg prawy dolny')).toBeTruthy();
     expect(within(entrySide).getByText('Róg lewy górny')).toBeTruthy();
+    expect(within(entrySide).getByText('Góra — 1/4 od lewej')).toBeTruthy();
+    expect(within(entrySide).getByText('Prawo — 3/4 od góry')).toBeTruthy();
 
     fireEvent.change(entrySide, { target: { value: 'se' } });
-    const edge = useArchitect.getState().data!.edges.find((item) => item.id === made.edge.id)!;
+    let edge = useArchitect.getState().data!.edges.find((item) => item.id === made.edge.id)!;
     expect(edge.to_side).toBe('se');
+
+    fireEvent.change(entrySide, { target: { value: 'n1' } });
+    edge = useArchitect.getState().data!.edges.find((item) => item.id === made.edge.id)!;
+    expect(edge.to_side).toBe('n1');
   });
 
   it('inspektor po zaznaczeniu węzła pokazuje jego właściwości', async () => {

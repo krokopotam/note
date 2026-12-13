@@ -446,10 +446,20 @@ export const ARCHITECT_BASE_SHAPES = [
 ];
 
 /**
- * Kierunki, z których konektor może wychodzić i do których wchodzi: cztery boki,
- * cztery rogi i `auto` (trasa sama wybiera bok — rogu nigdy nie wybiera).
+ * Kierunki, z których konektor może wychodzić i do których wchodzi: boki
+ * (`n/s/e/w`, środek), ich kotwice ćwierciowe (`n1`/`n3` — liczone od lewej
+ * dla boków poziomych, od góry dla pionowych), rogi (`nw/ne/se/sw`) i `auto`
+ * (trasa sama wybiera bok — rogu ani ćwierci nigdy nie wybiera).
+ * Na każdym boku wypada więc pięć punktów styku: róg, ¼, środek, ¾, róg.
  */
-export const ARCHITECT_SIDES = ['auto', 'n', 's', 'e', 'w', 'nw', 'ne', 'se', 'sw'];
+export const ARCHITECT_SIDES = [
+  'auto',
+  'n', 'n1', 'n3',
+  'e', 'e1', 'e3',
+  's', 's1', 's3',
+  'w', 'w1', 'w3',
+  'nw', 'ne', 'se', 'sw',
+];
 
 /** Rodzaje linii i końcówek konektora. */
 export const ARCHITECT_EDGE_STYLES = ['orthogonal', 'straight', 'curve', 'polyline'];

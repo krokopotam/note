@@ -952,8 +952,9 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
                 ANCHOR_SIDES.map((side) => {
                   const point = anchorPoint(node, side);
                   const active = connect?.fromId === node.id && connect.fromSide === side;
-                  // Roigi są mniejsze: przy małych węzłach osiem kółek nie tłokuje się.
-                  const radius = (side.length === 1 ? 5 : 3.5) / viewport.zoom;
+                  // Hierarchia chwytów: środek boku > ćwierć > róg — przy małych
+                  // węzłach szesnaście kółek nie tłokuje się wzrokowo.
+                  const radius = (side.length === 1 ? 5 : /\d/.test(side) ? 4 : 3.5) / viewport.zoom;
                   return (
                     <g key={`${node.id}-${side}`}>
                       {/* Powiększacz chwytu: niewidoczne koło wokół portu. */}

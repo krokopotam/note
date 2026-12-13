@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { Canvas } from './Canvas';
 import { resetArchitect, useArchitect } from './architectStore';
 import { addEdge, addNode, emptyDiagram } from './model';
+import { ANCHOR_SIDES } from './geometry';
 import type { ArchitectDiagramData } from '../../api/types';
 
 const template = { id: 'rect', base: 'rect', category: 'basic', w: 100, h: 60, fill: '#eee' } as const;
@@ -190,6 +191,19 @@ describe('Canvas — przeciąganie końca konektora', () => {
     expect(useArchitect.getState().data).toBe(before);
   });
 
+  it('AC-4: rekoniekt na kotwicę 1/4 górnego boku — to_side = n1', () => {
+    mounted();
+    // północna ćwierć C: (25, 300) — od środka (50,300) dalej niż zasięg chwytu
+    dragEnd(document.querySelector('[data-edge-end="to"]')!, [
+      { x: fix.b.x, y: fix.b.y + fix.b.h / 2 },
+      { x: fix.c.x + fix.c.w * 0.25, y: fix.c.y },
+    ]);
+
+    const edge = edgeOf(useArchitect.getState().data!, fix.edgeId);
+    expect(edge.to).toBe(fix.c.id);
+    expect(edge.to_side).toBe('n1');
+  });
+
   it('AC-4: rekoniekt wpuszczony w głąb ciała bliżej rogu — to_side = róg', () => {
     mounted();
     // punkt (98,358) leży w ciele C, ale najbliższa kotwica to róg `se`
@@ -203,11 +217,12 @@ describe('Canvas — przeciąganie końca konektora', () => {
     expect(edge.to_side).toBe('se');
   });
 
-  it('AC-3: węzeł wystawia osiem portów, a złapanie rogu startuje połączenie z tym rogiem', () => {
+  it('AC-3/AC-4: węzeł wystawia szesnaście portów, a złapanie rogu startuje połączenie z tym rogiem', () => {
     useArchitect.setState({ selection: [fix.a.id], edgeSelection: [] });
     mounted();
     const svg = document.querySelector('svg')!;
-    for (const side of ['n', 's', 'e', 'w', 'nw', 'ne', 'se', 'sw']) {
+    expect(ANCHOR_SIDES).toHaveLength(16);
+    for (const side of ANCHOR_SIDES) {
       expect(document.querySelector(`circle[data-port-node="${fix.a.id}"][data-port-side="${side}"]`)).toBeTruthy();
     }
 

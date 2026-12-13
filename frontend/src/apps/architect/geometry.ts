@@ -13,10 +13,25 @@ export interface Point {
   y: number;
 }
 
-/** Kotwice węzła: cztery boki i cztery rogi (`auto` nie jest kotwicą). */
-export type Side = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'se' | 'sw';
+/**
+ * Kotwice węzła: środek boku, ¼ i ¾ każdego boku oraz cztery rogi
+ * (`auto` nie jest kotwicą). ćwierci liczymy od lewej (boki poziome)
+ * i od góry (pionowe).
+ */
+export type Side =
+  | 'n' | 'n1' | 'n3'
+  | 'e' | 'e1' | 'e3'
+  | 's' | 's1' | 's3'
+  | 'w' | 'w1' | 'w3'
+  | 'nw' | 'ne' | 'se' | 'sw';
 
-export const ANCHOR_SIDES: Side[] = ['n', 's', 'e', 'w', 'nw', 'ne', 'se', 'sw'];
+export const ANCHOR_SIDES: Side[] = [
+  'n', 'n1', 'n3',
+  'e', 'e1', 'e3',
+  's', 's1', 's3',
+  'w', 'w1', 'w3',
+  'nw', 'ne', 'se', 'sw',
+];
 
 /** Środek węzła. */
 export function centerOf(node: Pick<ArchitectNode, 'x' | 'y' | 'w' | 'h'>): Point {
@@ -29,11 +44,20 @@ export function anchorPoint(
   side: Side,
 ): Point {
   const c = centerOf(node);
+  const q = 0.25;
   const base: Record<Side, Point> = {
     n: { x: c.x, y: node.y },
+    n1: { x: node.x + node.w * q, y: node.y },
+    n3: { x: node.x + node.w * (1 - q), y: node.y },
     s: { x: c.x, y: node.y + node.h },
+    s1: { x: node.x + node.w * q, y: node.y + node.h },
+    s3: { x: node.x + node.w * (1 - q), y: node.y + node.h },
     e: { x: node.x + node.w, y: c.y },
+    e1: { x: node.x + node.w, y: node.y + node.h * q },
+    e3: { x: node.x + node.w, y: node.y + node.h * (1 - q) },
     w: { x: node.x, y: c.y },
+    w1: { x: node.x, y: node.y + node.h * q },
+    w3: { x: node.x, y: node.y + node.h * (1 - q) },
     nw: { x: node.x, y: node.y },
     ne: { x: node.x + node.w, y: node.y },
     se: { x: node.x + node.w, y: node.y + node.h },
@@ -52,11 +76,20 @@ export function anchorPoint(
 /** Kierunek wyjścia z boku (normalna na zewnątrz), z obrotem. */
 export function sideNormal(side: Side, rotation = 0): Point {
   const d = Math.SQRT1_2; // przekątna znormalizowana do długości 1
+  // ćwierć boku wychodzi prostopadle jak jego środek — dzieli z nim normalną.
   const base: Record<Side, Point> = {
     n: { x: 0, y: -1 },
+    n1: { x: 0, y: -1 },
+    n3: { x: 0, y: -1 },
     s: { x: 0, y: 1 },
+    s1: { x: 0, y: 1 },
+    s3: { x: 0, y: 1 },
     e: { x: 1, y: 0 },
+    e1: { x: 1, y: 0 },
+    e3: { x: 1, y: 0 },
     w: { x: -1, y: 0 },
+    w1: { x: -1, y: 0 },
+    w3: { x: -1, y: 0 },
     nw: { x: -d, y: -d },
     ne: { x: d, y: -d },
     se: { x: d, y: d },
@@ -197,18 +230,27 @@ export function routeEdge(
     return finish(points, start, end);
   }
 
-  const horizontalFrom = fromSide === 'e' || fromSide === 'w';
-  const horizontalTo = toSide === 'e' || toSide === 'w';
+  // Pierwsza litera decyduje o osi wyjścia: ćwiercie (`e1`, `w3`) jadą jak ich
+  // bok, rogi (`ne`, `sw`, …) jak dziś — po normalnej swojej gałęzi.
+  const horizontalFrom = fromSide.startsWith('e') || fromSide.startsWith('w');
+  const horizontalTo = toSide.startsWith('e') || toSide.startsWith('w');
   const points: Point[] = [start, s0];
 
   if (waypoints.length > 0) points.push(...waypoints);
 
   if (horizontalFrom && horizontalTo) {
-    const midX = (s0.x + s1.x) / 2;
-    points.push({ x: midX, y: s0.y }, { x: midX, y: s1.y }, s1);
+    // Współliniowe ujścia (ta sama wysokość): łokcie leżałyby na linii — jedziemy prosto.
+    if (Math.abs(s0.y - s1.y) >= 1) {
+      const midX = (s0.x + s1.x) / 2;
+      points.push({ x: midX, y: s0.y }, { x: midX, y: s1.y });
+    }
+    points.push(s1);
   } else if (!horizontalFrom && !horizontalTo) {
-    const midY = (s0.y + s1.y) / 2;
-    points.push({ x: s0.x, y: midY }, { x: s1.x, y: midY }, s1);
+    if (Math.abs(s0.x - s1.x) >= 1) {
+      const midY = (s0.y + s1.y) / 2;
+      points.push({ x: s0.x, y: midY }, { x: s1.x, y: midY });
+    }
+    points.push(s1);
   } else if (horizontalFrom && !horizontalTo) {
     // Źródło na wysokości kotwicy: róg łokcia spadłby dokładnie na `end`, a
     // ogon `s1 → end` narysowałby słupek wystający nad portem (tam i z

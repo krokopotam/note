@@ -252,6 +252,35 @@ describe('architect — diagramy', () => {
     expect(bogus.status).toBe(400);
   });
 
+  it('przyjmuje kotwice ćwierciowe boku i odrzuca nieistniejące', async () => {
+    const { owner, projectId, diagramId } = await open();
+    const quarter = await owner.api
+      .put(`/api/architect/projects/${projectId}/diagrams/${diagramId}`)
+      .send({
+        base_rev: 1,
+        data: {
+          ...emptyData(),
+          nodes: [node('n1'), node('n2', { x: 300 })],
+          edges: [edge('e1', 'n1', 'n2', { from_side: 'e1', to_side: 'n1' })],
+        },
+      });
+    expect(quarter.status).toBe(200);
+    const saved = await owner.api.get(`/api/architect/projects/${projectId}/diagrams/${diagramId}`);
+    expect(saved.body.data.edges[0]).toMatchObject({ from_side: 'e1', to_side: 'n1' });
+
+    const bogus = await owner.api
+      .put(`/api/architect/projects/${projectId}/diagrams/${diagramId}`)
+      .send({
+        base_rev: 2,
+        data: {
+          ...emptyData(),
+          nodes: [node('n1'), node('n2', { x: 300 })],
+          edges: [edge('e1', 'n1', 'n2', { to_side: 'n7' })],
+        },
+      });
+    expect(bogus.status).toBe(400);
+  });
+
   it('odrzuca zapis na nieaktualnej wersji konfliktem, nie cichym nadpisaniem', async () => {
     const { owner, projectId, diagramId } = await open();
     const editor = await signInAnother({ app: owner.app }, { username: 'ola' });

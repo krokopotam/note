@@ -96,6 +96,28 @@ describe('geometria — kotwice', () => {
     expect(Math.hypot(normal.x, normal.y)).toBeCloseTo(1, 10);
   });
 
+  it('kotwice ćwierciowe leżą w 1/4 i 3/4 boku, z rotacją też', () => {
+    const n = node(); // (0, 0, 100, 60)
+    expect(anchorPoint(n, 'n1')).toEqual({ x: 25, y: 0 });
+    expect(anchorPoint(n, 'n3')).toEqual({ x: 75, y: 0 });
+    expect(anchorPoint(n, 's1')).toEqual({ x: 25, y: 60 });
+    expect(anchorPoint(n, 'e1')).toEqual({ x: 100, y: 15 });
+    expect(anchorPoint(n, 'e3')).toEqual({ x: 100, y: 45 });
+    expect(anchorPoint(n, 'w3')).toEqual({ x: 0, y: 45 });
+
+    // obrót o 180° wokół środka: n1 (25, 0) jedzie tam, gdzie normalnie s3
+    const rotated = anchorPoint(node({ rotation: 180 }), 'n1');
+    expect(rotated.x).toBeCloseTo(75, 5);
+    expect(rotated.y).toBeCloseTo(60, 5);
+  });
+
+  it('ćwierć ma normalną swojego boku', () => {
+    expect(sideNormal('e3')).toEqual({ x: 1, y: 0 });
+    expect(sideNormal('n1')).toEqual({ x: 0, y: -1 });
+    expect(sideNormal('w1')).toEqual({ x: -1, y: 0 });
+    expect(sideNormal('s3')).toEqual({ x: 0, y: 1 });
+  });
+
   it('autoSide wybiera bok patrzący na sąsiada i nigdy nie wybiera rogu', () => {
     const a = node({ x: 0, y: 0 });
     const b = node({ x: 300, y: 0 });
@@ -143,6 +165,25 @@ describe('geometria — trasy', () => {
     const ortho = routeEdge(edge({ from_side: 'se', to_side: 'nw' }), a, b);
     expect(ortho.points[0]).toEqual({ x: 100, y: 60 });
     expect(ortho.points[ortho.points.length - 1]).toEqual({ x: 200, y: 100 });
+  });
+
+  it('router prowadzi kotwice e/w-ćwierciowe poziomo jak ich bok', () => {
+    const from = node({ x: 0, y: 70, w: 100, h: 60 }); // e1: (100, 85)
+    const to = node({ x: 300, y: 0, w: 100, h: 60 }); // w: (300, 30)
+    const route = routeEdge(edge({ from_side: 'e1', to_side: 'w' }), from, to);
+    // jak dla 'e': pozioma ucieczka ze startu, potem łamanina między rurami
+    expect(route.points[1]).toEqual({ x: 114, y: 85 });
+
+    // degeneracja też dziedziczy: e1 → cel dokładnie na wysokości startu —
+    // trasa pozostaje jedną poziomą linią prosto do portu (bez słupka)
+    const flat = routeEdge(
+      edge({ from_side: 'e1', to_side: 'w' }),
+      from,
+      node({ x: 300, y: 55, w: 100, h: 60 }), // w: (300, 85)
+    );
+    expect(flat.points.every((point) => point.y === 85)).toBe(true);
+    expect(flat.points[0]).toEqual({ x: 100, y: 85 });
+    expect(flat.points[flat.points.length - 1]).toEqual({ x: 300, y: 85 });
   });
 
   it('poziome podejście na wysokości kotwicy północnej — słupek nie wystaje nad port', () => {
