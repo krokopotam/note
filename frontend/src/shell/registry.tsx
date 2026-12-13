@@ -23,6 +23,7 @@ import {
   SlitherlinkIcon,
   MastermindIcon,
   UnblockMeIcon,
+  FlappyBirdIcon,
   SnakeIcon,
   StickiesIcon,
   TetrisIcon,
@@ -57,6 +58,7 @@ import { HashiApp } from '../apps/games/hashi/HashiApp';
 import { SlitherlinkApp } from '../apps/games/slitherlink/SlitherlinkApp';
 import { MastermindApp } from '../apps/games/mastermind/MastermindApp';
 import { UnblockMeApp } from '../apps/games/unblockme/UnblockMeApp';
+import { FlappyBirdApp } from '../apps/games/flappybird/FlappyBirdApp';
 import { HexagonApp } from '../apps/games/hexagon/HexagonApp';
 import { FolderView } from './FolderView';
 
@@ -128,6 +130,7 @@ const APP_VIEWS: Record<string, ComponentType<AppProps>> = {
   slitherlink: SlitherlinkApp,
   mastermind: MastermindApp,
   unblockme: UnblockMeApp,
+  flappybird: FlappyBirdApp,
   billiard3d: Billiards3dView,
 };
 
@@ -201,6 +204,8 @@ export function AppGlyph({ appId, size = 48 }: { appId: string; size?: number })
       return <MastermindIcon size={size} />;
     case 'unblockme':
       return <UnblockMeIcon size={size} />;
+    case 'flappybird':
+      return <FlappyBirdIcon size={size} />;
     case 'billiard2d':
       return <Billiard2dIcon size={size} />;
     case 'billiard3d':

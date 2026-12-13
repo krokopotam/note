@@ -1,0 +1,2274 @@
+<!DOCTYPE html>
+<!--
+  Flappy Bird — jedna gra w jednym pliku, bez żadnych zależności.
+
+  Otwiera się z dysku (file://) i działa bez internetu: cała grafika jest
+  rysowana w Canvas 2D, całość dźwięku generuje Web Audio API, postępy trzymają
+  `localStorage`. Fizyka liczy się w „jednostkach świata" (plansza ma zawsze
+  640 jednostek wysokości), więc rozmiar okna, devicePixelRatio ani częstotliwość
+  klatek nie zmieniają zachowania gry — symulacja idzie stałym krokiem
+  z akumulatorem czasu.
+
+  Czyste funkcje silnika (fizyka, kolizje, generator, punktacja, trudność,
+  statystyki) siedzą w bloku ===LOGIKA_START=== / ===LOGIKA_KONIEC=== — testy
+  wyciągają go z tego pliku do `?raw` i wykonują bez dokumentu.
+-->
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Flappy Bird</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234aa3e8'/%3E%3Crect x='3' y='0' width='7' height='12' fill='%234ca24a'/%3E%3Crect x='22' y='20' width='7' height='12' fill='%234ca24a'/%3E%3Ccircle cx='16' cy='17' r='7' fill='%23ffc93c'/%3E%3Ccircle cx='19' cy='15' r='1.6' fill='%2326221c'/%3E%3Cpath d='M22 17l5 1.4-5 1.6z' fill='%23ff8c42'/%3E%3C/svg%3E">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #4aa3e8;
+  }
+
+  body {
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Cały ekran to plansza: dotyk musi trafiać w grę, nie w przewijanie. */
+  #gra {
+    position: fixed;
+    inset: 0;
+    touch-action: none;
+  }
+
+  #plansza {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* ---------- pasek górny: nazwa, wynik, rekord, dźwięk, pauza ---------- */
+
+  #hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px;
+    pointer-events: none;
+  }
+
+  #hud .tytul {
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    color: #ffffff;
+    text-shadow: 0 1px 0 rgba(10, 30, 50, 0.55), 0 2px 6px rgba(10, 30, 50, 0.35);
+    white-space: nowrap;
+  }
+
+  #hud-wynik {
+    flex: 1;
+    text-align: center;
+    font-size: 36px;
+    line-height: 1;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    color: #ffffff;
+    text-shadow: 0 0 3px rgba(15, 35, 55, 0.9), 2px 3px 0 rgba(15, 35, 55, 0.55);
+  }
+
+  #hud-wynik.pul { animation: pul 0.25s ease; }
+
+  @keyframes pul {
+    40% { transform: scale(1.28); }
+  }
+
+  .hud-prawo {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  .hud-prawo button {
+    pointer-events: auto;
+  }
+
+  #hud-rekord {
+    margin-right: 2px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffffff;
+    text-shadow: 0 1px 0 rgba(10, 30, 50, 0.55);
+    white-space: nowrap;
+  }
+
+  .guzik-ikona {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 11px;
+    background: rgba(11, 27, 43, 0.55);
+    color: #ffffff;
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .guzik-ikona:active { background: rgba(11, 27, 43, 0.8); }
+
+  /* ---------- „Dotknij, aby rozpocząć" ---------- */
+
+  #podpowiedz {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 34%;
+    z-index: 4;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  #podpowiedz .haslo {
+    display: inline-block;
+    padding: 11px 20px;
+    border-radius: 15px;
+    background: rgba(11, 27, 43, 0.4);
+    font-size: 21px;
+    font-weight: 900;
+    letter-spacing: 0.3px;
+    color: #ffffff;
+    text-shadow: 0 2px 0 rgba(10, 30, 50, 0.5);
+    animation: unos 1.6s ease-in-out infinite;
+  }
+
+  #podpowiedz .mikro {
+    margin-top: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.92);
+    text-shadow: 0 1px 0 rgba(10, 30, 50, 0.5);
+  }
+
+  @keyframes unos {
+    50% { transform: translateY(-7px); }
+  }
+
+  /* ---------- ekrany (menu, pauza, koniec, statystyki, instrukcja, testy) ---------- */
+
+  .ekran {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    padding: 14px;
+    background: rgba(7, 16, 28, 0.45);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+
+  .ukryte { display: none !important; }
+
+  .karta {
+    width: min(430px, 100%);
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 22px 20px 18px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 18px;
+    background: linear-gradient(180deg, #14263e, #0d1a2c);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+    color: #eaf2fb;
+    text-align: center;
+  }
+
+  .karta h1 {
+    font-size: 34px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    color: #ffd23f;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  }
+
+  .karta h2 {
+    font-size: 24px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  .karta .podtytul {
+    margin-top: 4px;
+    font-size: 13px;
+    color: #9fb3c8;
+  }
+
+  .rekord-menu {
+    margin-top: 10px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #cfe0f2;
+  }
+
+  .rekord-menu b { color: #ffd23f; font-variant-numeric: tabular-nums; }
+
+  .trudnosc {
+    display: flex;
+    gap: 6px;
+    margin: 16px 0 6px;
+  }
+
+  .trudnosc button {
+    flex: 1;
+    min-height: 44px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 11px;
+    background: transparent;
+    color: #cfe0f2;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .trudnosc button.aktywny {
+    border-color: #3d8bfd;
+    background: rgba(61, 139, 253, 0.22);
+    color: #ffffff;
+  }
+
+  .przycisk {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 10px;
+    border: 0;
+    border-radius: 12px;
+    background: #22344e;
+    color: #eaf2fb;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .przycisk:active { transform: translateY(1px); }
+
+  .przycisk.glowny {
+    background: linear-gradient(180deg, #ffd23f, #f5a623);
+    color: #3a2a00;
+    font-size: 19px;
+    font-weight: 900;
+  }
+
+  .rzad {
+    display: flex;
+    gap: 8px;
+  }
+
+  .rzad .przycisk { flex: 1; }
+
+  .stopka-karta {
+    margin-top: 14px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: #7e93a8;
+  }
+
+  /* ---------- koniec gry ---------- */
+
+  .duzy-wynik {
+    margin: 8px 0 2px;
+    font-size: 56px;
+    font-weight: 900;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: #ffffff;
+    text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+  }
+
+  .linia-wyniku {
+    font-size: 15px;
+    font-weight: 700;
+    color: #cfe0f2;
+  }
+
+  .linia-wyniku b { color: #ffd23f; font-variant-numeric: tabular-nums; }
+
+  .badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #ffd23f, #f5a623);
+    color: #3a2a00;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 0.3px;
+    animation: swiadcenie 1.1s ease-in-out infinite;
+  }
+
+  @keyframes swiadcenie {
+    50% { transform: scale(1.07); }
+  }
+
+  .mikro-karta {
+    margin-top: 8px;
+    font-size: 12.5px;
+    color: #9fb3c8;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- statystyki ---------- */
+
+  .staty {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 7px 14px;
+    margin: 14px 2px 6px;
+    text-align: left;
+    font-size: 14px;
+  }
+
+  .staty dt { color: #9fb3c8; }
+
+  .staty dd {
+    font-weight: 800;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: #eaf2fb;
+  }
+
+  /* ---------- instrukcja ---------- */
+
+  #demo {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-width: 300px;
+    margin: 12px auto 4px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #8fd0f7;
+  }
+
+  .instrukcja {
+    margin: 10px 0 4px;
+    text-align: left;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: #cfe0f2;
+    list-style: none;
+  }
+
+  .instrukcja li {
+    position: relative;
+    padding-left: 20px;
+    margin-top: 7px;
+  }
+
+  .instrukcja li::before {
+    content: '›';
+    position: absolute;
+    left: 4px;
+    color: #ffd23f;
+    font-weight: 900;
+  }
+
+  /* ---------- testy diagnostyczne ---------- */
+
+  .testy-lista {
+    margin: 12px 0 4px;
+    max-height: 42vh;
+    overflow-y: auto;
+    text-align: left;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .testy-lista div {
+    padding: 4px 2px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .testy-lista .ok { color: #7ee2a8; }
+  .testy-lista .zle { color: #ff8f8f; }
+
+  #testy-podsum {
+    margin-top: 10px;
+    font-size: 15px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  /* ---------- ograniczony ruch ---------- */
+
+  @media (prefers-reduced-motion: reduce) {
+    #podpowiedz .haslo { animation: none; }
+    #hud-wynik.pul { animation: none; }
+    .badge { animation: none; }
+  }
+
+  /* Na telefonie chowamy „tytuł" z paska, żeby wynik miał air. */
+  @media (max-width: 400px) {
+    #hud .tytul { display: none; }
+    #hud-wynik { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<div id="gra">
+  <canvas id="plansza" aria-label="Plansza gry Flappy Bird"></canvas>
+
+  <header id="hud">
+    <span class="tytul">Flappy Bird</span>
+    <span id="hud-wynik" aria-live="off">0</span>
+    <span class="hud-prawo">
+      <span id="hud-rekord">Rekord: 0</span>
+      <button id="btn-dzwiek" class="guzik-ikona" type="button" aria-label="Dźwięk" aria-pressed="true">🔊</button>
+      <button id="btn-pauza" class="guzik-ikona ukryte" type="button" aria-label="Pauza">⏸</button>
+    </span>
+  </header>
+
+  <div id="podpowiedz" class="ukryte">
+    <span class="haslo">Dotknij, aby rozpocząć</span>
+    <div class="mikro">każde dotknięcie to jeden skok — przytrzymanie palca nic nie daje</div>
+  </div>
+
+  <!-- A. MENU -->
+  <section id="ekran-menu" class="ekran" aria-label="Menu">
+    <div class="karta">
+      <h1>Flappy Bird</h1>
+      <p class="podtytul">przelatuj ptakiem przez szczeliny między rurami</p>
+      <p class="rekord-menu">Rekord: <b id="menu-rekord">0</b></p>
+      <div class="trudnosc" role="group" aria-label="Poziom trudności">
+        <button type="button" data-trudnosc="latwy">Łatwy</button>
+        <button type="button" data-trudnosc="normalny" class="aktywny">Normalny</button>
+        <button type="button" data-trudnosc="trudny">Trudny</button>
+      </div>
+      <button id="btn-start" class="przycisk glowny" type="button">Start</button>
+      <div class="rzad">
+        <button id="btn-instrukcja" class="przycisk" type="button">Instrukcja</button>
+        <button id="btn-statystyki" class="przycisk" type="button">Statystyki</button>
+      </div>
+      <button id="btn-dzwiek-menu" class="przycisk" type="button">Dźwięk: włączony</button>
+      <p class="stopka-karta">Sterowanie: dotknięcie ekranu, lewy przycisk myszy, spacja lub ↑.<br>Pauza: guzik ⏸ albo przełączenie karty — gra sama się wtedy zatrzyma.</p>
+    </div>
+  </section>
+
+  <!-- B/C/D. Pauza -->
+  <section id="ekran-pauza" class="ekran ukryte" aria-label="Pauza">
+    <div class="karta">
+      <h2>Pauza</h2>
+      <p class="podtytul">fizyka i rury stoją w miejscu</p>
+      <button id="btn-wznow" class="przycisk glowny" type="button">Wznów</button>
+      <button id="btn-menu-pauza" class="przycisk" type="button">Menu</button>
+    </div>
+  </section>
+
+  <!-- D. GAME OVER -->
+  <section id="ekran-getover" class="ekran ukryte" aria-label="Koniec gry">
+    <div class="karta">
+      <h2>Koniec gry</h2>
+      <p class="duzy-wynik" id="go-wynik">0</p>
+      <p class="linia-wyniku">Rekord: <b id="go-rekord">0</b><span id="go-nowy" class="badge ukryte">Nowy rekord!</span></p>
+      <p class="mikro-karta" id="go-stat">Rury: 0 · Gier: 0 · Średnia: 0</p>
+      <button id="btn-restart" class="przycisk glowny" type="button">Zagraj ponownie</button>
+      <button id="btn-menu-getover" class="przycisk" type="button">Menu</button>
+      <p class="stopka-karta">Tuż po koncu gry tapnięcie w planszę też zaczyna od nowa.</p>
+    </div>
+  </section>
+
+  <!-- Statystyki -->
+  <section id="ekran-statystyki" class="ekran ukryte" aria-label="Statystyki">
+    <div class="karta">
+      <h2>Statystyki</h2>
+      <p class="podtytul">zapisane w tej przeglądarce (localStorage)</p>
+      <dl class="staty">
+        <dt>Najlepszy wynik</dt><dd id="st-najlepszy">0</dd>
+        <dt>Rozegrane gry</dt><dd id="st-gry">0</dd>
+        <dt>Łączna liczba punktów</dt><dd id="st-punkty">0</dd>
+        <dt>Średni wynik</dt><dd id="st-srednia">0</dd>
+        <dt>Liczba rekordów</dt><dd id="st-rekordy">0</dd>
+        <dt>Ostatni wynik</dt><dd id="st-ostatni">0</dd>
+        <dt>Wybrana trudność</dt><dd id="st-trudnosc">Normalny</dd>
+      </dl>
+      <button id="btn-testy" class="przycisk" type="button">Testy diagnostyczne</button>
+      <button id="btn-wyczysc" class="przycisk" type="button">Wyzeruj statystyki</button>
+      <button id="btn-zamknij-stat" class="przycisk glowny" type="button">Zamknij</button>
+    </div>
+  </section>
+
+  <!-- Instrukcja -->
+  <section id="ekran-instrukcja" class="ekran ukryte" aria-label="Instrukcja">
+    <div class="karta">
+      <h2>Jak grać</h2>
+      <canvas id="demo" width="300" height="150" aria-hidden="true"></canvas>
+      <ul class="instrukcja">
+        <li>Grawitacja ciągnie ptaka w dół i z każdą sekundą popycha go mocniej — bez tapnięcia ptak spada coraz szybciej.</li>
+        <li>Każde dotknięcie (albo spacja / ↑ / lewy przycisk myszy) to jeden impuls w górę. Trzymanie palca nic nie daje — trzeba tapnąć jeszcze raz.</li>
+        <li>Omijaj pary rur i celuj w szczelinę między nimi — za każdą pokonaną parę dostajesz 1 punkt.</li>
+        <li>Z każdym punktem jest trudniej: rury jadą szybciej, szczeliny robią się węższe. Po 60 punktach trudność ma sufit i dalej już nie rośnie.</li>
+        <li>Koniec gry: uderzenie w rurę, w sufit albo w ziemię.</li>
+        <li>Pauza: guzik ⏸ (albo P / Esc). Przełączenie karty też zatrzymuje grę — po powrocie wznowisz z tego miejsca.</li>
+      </ul>
+      <button id="btn-zamknij-instrukcja" class="przycisk glowny" type="button">Zamknij</button>
+    </div>
+  </section>
+
+  <!-- Testy diagnostyczne -->
+  <section id="ekran-testy" class="ekran ukryte" aria-label="Testy diagnostyczne">
+    <div class="karta">
+      <h2>Testy diagnostyczne</h2>
+      <p class="podtytul">silnik gry sprawdzany w przeglądarce</p>
+      <div id="testy-lista" class="testy-lista"></div>
+      <p id="testy-podsum"></p>
+      <button id="btn-zamknij-testy" class="przycisk glowny" type="button">Zamknij</button>
+    </div>
+  </section>
+</div>
+
+<noscript><p style="color:#fff;padding:20px">Flappy Bird potrzebuje JavaScriptu.</p></noscript>
+
+<script>
+'use strict';
+
+/* ===LOGIKA_START=== */
+/*
+ * Silnik gry — czyste funkcje i klasy, które nie znają dokumentu ani Canvasa.
+ * Testy (frontend/src/apps/games/flappybird/flappybirdLogika.test.ts) wycinają
+ * ten blok z pliku przez `?raw` i wykonują go poza przeglądarką, więc to, co
+ * tutaj działa, to dokładnie to, co leci w grze.
+ */
+const LOGIKA = (function () {
+  'use strict';
+
+  // ---------------------------------------------------------------------------
+  // Świat: plansza ma zawsze 640 jednostek wysokości; szerokość wynika z
+  // proporcji ekranu (z ograniczeniami). Fizyka i kolizje liczą się w tych
+  // jednostkach, a ekran tylko je przeskalowuje — zmiana rozmiaru okna nie
+  // zmienia zachowania gry.
+  // ---------------------------------------------------------------------------
+  const SWIAT = {
+    WYS: 640,
+    ZIEMIA: 96, // pas ziemi na dole (w jednostkach świata)
+    TRUBA_SZER: 74,
+    TRUBA_CZAP: 26,
+    PTAK_X: 0.3, // pozycja ptaka w poziomie (ułamek szerokości świata)
+    PTAK_RYS: 17, // promień rysowanego ptaka
+    PTAK_KOLO: 13, // promień kolizji — mniejszy od grafiki, gra musi być uczciwa
+    MIN_SZER: 320,
+    MAX_SZER: 900,
+    ODEJNIŚCIE_GORA: 46, // ile nieba nad szczeliną
+    ODEJNIŚCIE_DOL: 60, // ile ziemi pod szczeliną
+  };
+  SWIAT.ZIEMIA_Y = SWIAT.WYS - SWIAT.ZIEMIA; // 544 — górna krawędź ziemi
+
+  // ---------------------------------------------------------------------------
+  // Fizyka lotu. Jednostki: świat na sekundę. Stały krok (1/128 s — potęga
+  // dwójki, więc akumulator nie gromadzi śmieci po zmiennoprzecinku) daje
+  // jednakowe loty przy 30, 60, 90 i 144 klatkach na sekundę.
+  // ---------------------------------------------------------------------------
+  const FIZYKA = {
+    GRAWITACJA: 1500, // px/s²
+    IMPULS: -450, // px/s nadane po impulsie gracza
+    MAX_OPADANIE: 600, // px/s — ptak nie spada w nieskończoność szybko
+    MAX_WZNOSZENIE: -500, // px/s — sufit prędkości w górę
+    KROK: 1 / 128,
+    MAX_KLATKA: 0.05, // najdłuższy frame, jaki akceptujemy (uśpienie karty)
+  };
+
+  // Impuls: prędkość pionowa jest NADAWANA, nie dodawana — kolejny tap zawsze
+  // daje ten sam efekt, niezależnie od tego, co ptak robił przed chwilą.
+  function impulsion(ptak) {
+    ptak.vy = Math.max(FIZYKA.IMPULS, FIZYKA.MAX_WZNOSZENIE);
+    return ptak;
+  }
+
+  // Jeden stały krok symulacji: v += g·dt, potem y += v·dt (pół jawnej Eulera
+  // ze zmianą prędkości przed pozycją — stabilna i przewidywalna).
+  function krokPtaka(ptak, dt) {
+    ptak.vy += FIZYKA.GRAWITACJA * dt;
+    if (ptak.vy > FIZYKA.MAX_OPADANIE) ptak.vy = FIZYKA.MAX_OPADANIE;
+    if (ptak.vy < FIZYKA.MAX_WZNOSZENIE) ptak.vy = FIZYKA.MAX_WZNOSZENIE;
+    ptak.y += ptak.vy * dt;
+    return ptak;
+  }
+
+  // Obrót ptaka zależy od prędkości pionowej: w górę dziób lekko do góry,
+  // w dół nos do ziemi. Wartości zawsze w zawartym zakresie — animacja nie
+  // może wywrócić ptaka do góry dnem ani wpływać na kolizje.
+  function katPtaka(vy) {
+    const t = Math.max(-1, Math.min(1, vy / FIZYKA.MAX_OPADANIE));
+    return t < 0 ? t * 0.5 : t * 1.35;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Trudność: trzy progi startowe i wspólna progresja. Parametry płynnie
+  // zjeżdżają od wartości startowych do maksymalnych przy 60 punktach i dalej
+  // już NIE rosną — gra musi pozostać fizycznie do wygrania.
+  // ---------------------------------------------------------------------------
+  const PROGRODZIE = 60;
+
+  const TRUDNOSCI = {
+    latwy: { nazwa: 'Łatwy', start: 130, max: 185, gapStart: 205, gapMin: 165, odstepStart: 310, odstepMin: 272 },
+    normalny: { nazwa: 'Normalny', start: 150, max: 220, gapStart: 185, gapMin: 148, odstepStart: 290, odstepMin: 256 },
+    trudny: { nazwa: 'Trudny', start: 170, max: 250, gapStart: 168, gapMin: 136, odstepStart: 272, odstepMin: 240 },
+  };
+
+  function walidujTrudnosc(k) {
+    return TRUDNOSCI[k] ? k : 'normalny';
+  }
+
+  function zliniuj(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  class DifficultyManager {
+    constructor(rodzaj) {
+      this.rodzaj = walidujTrudnosc(rodzaj);
+    }
+
+    // Jak daleko może skoczyć środek kolejnej szczeliny względem poprzedniej:
+    // na tyle, na ile ptak jest w stanie wspiąć się/zanurknąć w czasie
+    // między rurami, ale nigdy teleport.
+    maxSkok(odstep) {
+      return Math.min(185, Math.max(90, odstep * 0.62));
+    }
+
+    paramsFor(punktacja) {
+      const t = Math.min(1, Math.max(0, punktacja / PROGRODZIE));
+      const p = TRUDNOSCI[this.rodzaj];
+      const odstep = zliniuj(p.odstepStart, p.odstepMin, t);
+      return {
+        predkosc: zliniuj(p.start, p.max, t),
+        szczelina: zliniuj(p.gapStart, p.gapMin, t),
+        odstep: odstep,
+        maxSkok: this.maxSkok(odstep),
+      };
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Generator przeszkód. Losowość przechodzi przez wstrzyknięte `rng`, więc
+  // testy mogą powtarzać dokładnie te same serie rur (mulberry32 z ziarna).
+  // ---------------------------------------------------------------------------
+  function mulberry32(zieno) {
+    let a = zieno >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  class ObstacleGenerator {
+    constructor(rng) {
+      this.rng = rng || Math.random;
+      this.rury = [];
+      this.srodek = null; // środek ostatniej szczeliny — punkt odniesienia
+    }
+
+    reset() {
+      this.rury = [];
+      this.srodek = null;
+    }
+
+    // Bezpieczny zakres środka szczeliny: z góry co najmniej ODEJNIŚCIE_GORA
+    // nieba, z dołu co najmniej ODEJNIŚCIE_DOL ziemi.
+    graniceSrodka(szczelina) {
+      const gora = SWIAT.ODEJNIŚCIE_GORA + szczelina / 2;
+      const dol = SWIAT.ZIEMIA_Y - SWIAT.ODEJNIŚCIE_DOL - szczelina / 2;
+      return [gora, Math.max(gora, dol)];
+    }
+
+    nowySrodek(params) {
+      const granice = this.graniceSrodka(params.szczelina);
+      const min = granice[0];
+      const max = granice[1];
+      if (this.srodek === null) {
+        // Pierwsza szczelina gdzieś w połowie planszy — bez skrajności.
+        this.srodek = (min + max) / 2 + (this.rng() * 2 - 1) * 40;
+      } else {
+        const skok = (this.rng() * 2 - 1) * params.maxSkok;
+        this.srodek = Math.min(max, Math.max(min, this.srodek + skok));
+      }
+      return this.srodek;
+    }
+
+    spawn(x, params) {
+      const srodek = this.nowySrodek(params);
+      const rura = {
+        x: x,
+        srodek: srodek,
+        szczelina: params.szczelina,
+        gora: srodek - params.szczelina / 2, // dolna krawędź górnej rury
+        dol: srodek + params.szczelina / 2, // górna krawędź dolnej rury
+        oddane: false, // czy ptak już za nią (punkt liczony raz)
+      };
+      this.rury.push(rura);
+      return rura;
+    }
+
+    // Ruch, usuwanie i dokładanie kolejnych par. Nowa rura pojawia się zawsze
+    // o `odstep` za najdalszą widoczną, więc odstępy są równe, a po zmianie
+    // rozmiaru okna pętla dokłada to, czego brakuje (maks. 10 na raz).
+    // Usuwanie jest zwarte w miejscu — przy 128 krokach na sekundę nie warto
+    // produkować nowych tablic dla kilku rur.
+    update(dt, params, swiatSzer, predkosc) {
+      let zapis = 0;
+      for (let i = 0; i < this.rury.length; i++) {
+        const r = this.rury[i];
+        r.x -= predkosc * dt;
+        if (r.x + SWIAT.TRUBA_SZER > -20) this.rury[zapis++] = r;
+      }
+      this.rury.length = zapis;
+
+      let najdalszy = -Infinity;
+      for (const r of this.rury) najdalszy = Math.max(najdalszy, r.x);
+
+      if (najdalszy === -Infinity) {
+        // Pierwsza para wchodzi tuż za prawą krawędź — chwilę oddechu.
+        this.spawn(swiatSzer + 140, params);
+        return;
+      }
+      let x = najdalszy;
+      let zabezpieczenie = 0;
+      while (x <= swiatSzer + 20 - params.odstep && zabezpieczenie++ < 10) {
+        x += params.odstep;
+        this.spawn(x, params);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Kolizje: koło ptaka kontra prostokąty rur. Test najbliższego punktu
+  // prostokąta — precyzyjny także przy narożnikach i przy dużej prędkości
+  // (krok symulacji jest krótki, więc ptak nie „przeskakuje" rury).
+  // ---------------------------------------------------------------------------
+  function koloProstokat(kolo, prostokat) {
+    const nx = Math.max(prostokat.x, Math.min(kolo.x, prostokat.x + prostokat.szer));
+    const ny = Math.max(prostokat.y, Math.min(kolo.y, prostokat.y + prostokat.wys));
+    const dx = kolo.x - nx;
+    const dy = kolo.y - ny;
+    return dx * dx + dy * dy <= kolo.r * kolo.r;
+  }
+
+  // Zwraca powód śmiertelny albo null. Sufit i ziemia również zabijają —
+  // zgodnie z zasadami: uderzenie w granicę planszy kończy grę.
+  // Obiekty kolizji są wspólne i nadpisywane w każdym wywołaniu — silnik woła
+  // to 128 razy na sekundę i nie ma powodu produkować śmieci do GC.
+  const _kolo = { x: 0, y: 0, r: SWIAT.PTAK_KOLO };
+  const _gorna = { x: 0, y: -60, szer: SWIAT.TRUBA_SZER, wys: 0 };
+  const _dolna = { x: 0, y: 0, szer: SWIAT.TRUBA_SZER, wys: 0 };
+
+  function kolizjaPtaka(ptak, rury) {
+    _kolo.x = ptak.x;
+    _kolo.y = ptak.y;
+    if (ptak.y - _kolo.r <= 0) return 'sufit';
+    if (ptak.y + _kolo.r >= SWIAT.ZIEMIA_Y) return 'ziemia';
+    for (const r of rury) {
+      if (ptak.x + _kolo.r < r.x || ptak.x - _kolo.r > r.x + SWIAT.TRUBA_SZER) continue;
+      _gorna.x = r.x;
+      _gorna.wys = r.gora + 60;
+      _dolna.x = r.x;
+      _dolna.y = r.dol;
+      _dolna.wys = SWIAT.ZIEMIA_Y - r.dol;
+      if (koloProstokat(_kolo, _gorna)) return 'rura';
+      if (koloProstokat(_kolo, _dolna)) return 'rura';
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Punktacja: 1 punkt za parę rur, dokładnie raz. Linią punktacji jest
+  // ŚRODEK rury; flaga `oddane` na samej rurze blokuje podwójne zaliczenie,
+  // więc stanie się w pobliżu rury nic nie daje.
+  // ---------------------------------------------------------------------------
+  class ScoreManager {
+    constructor() {
+      this.wynik = 0;
+    }
+
+    reset() {
+      this.wynik = 0;
+    }
+
+    sprawdz(rury, xPtaka) {
+      let zysk = 0;
+      let ostatnia = null;
+      for (const r of rury) {
+        if (!r.oddane && xPtaka > r.x + SWIAT.TRUBA_SZER / 2) {
+          r.oddane = true;
+          zysk++;
+          ostatnia = r;
+        }
+      }
+      this.wynik += zysk;
+      return { zysk: zysk, ostatnia: ostatnia };
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Silnik fizyki: akumulator czasu. Frame byle jak długie (30/60/90/120 Hz,
+  // a nawet uśpienie karty) rozkładane jest na stałe kroki; frame dłuższy niż
+  // MAX_KLATKA jest obcinany, więc powrót z uśpienia nie teleportuje ptaka.
+  // ---------------------------------------------------------------------------
+  class PhysicsEngine {
+    constructor(krok) {
+      this.krok = krok || FIZYKA.KROK;
+      this.kumul = 0;
+    }
+
+    reset() {
+      this.kumul = 0;
+    }
+
+    kroki(dtReal) {
+      const dt = Math.min(dtReal, FIZYKA.MAX_KLATKA);
+      this.kumul += dt < 0 ? 0 : dt;
+      let n = 0;
+      while (this.kumul >= this.krok && n < 512) {
+        this.kumul -= this.krok;
+        n++;
+      }
+      return n;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Statystyki — czyste liczenie; zapis robi warstwa Storage w grze.
+  // ---------------------------------------------------------------------------
+  const STATYSTYKI = {
+    puste: function () {
+      return { najlepszy: 0, gry: 0, punkty: 0, rekordy: 0, ostatni: 0 };
+    },
+
+    srednia: function (s) {
+      return s.gry > 0 ? s.punkty / s.gry : 0;
+    },
+
+    // Rozegrana partia: aktualizuje liczniki i zwraca nowy obiekt razem z
+    // informacją, czy to był rekord (przy zerowym wyniku rekord nie pada).
+    policz: function (s, wynik) {
+      const nowyRekord = wynik > s.najlepszy;
+      return {
+        najlepszy: Math.max(s.najlepszy, wynik),
+        gry: s.gry + 1,
+        punkty: s.punkty + wynik,
+        rekordy: s.rekordy + (nowyRekord ? 1 : 0),
+        ostatni: wynik,
+        nowyRekord: nowyRekord,
+      };
+    },
+  };
+
+  // localStorage bywa niedostępny (tryb prywatny, niektóre sandboxy) — odczyt
+  // i zapis przechodzą przez mały, testowalny adapter.
+  function storePobierz(store, klucz, domyslny) {
+    try {
+      const surowe = store.getItem(klucz);
+      return surowe === null || surowe === undefined ? domyslny : JSON.parse(surowe);
+    } catch (e) {
+      return domyslny;
+    }
+  }
+
+  function storeZapisz(store, klucz, wartosc) {
+    try {
+      store.setItem(klucz, JSON.stringify(wartosc));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  return {
+    SWIAT: SWIAT,
+    FIZYKA: FIZYKA,
+    TRUDNOSCI: TRUDNOSCI,
+    PROGRODZIE: PROGRODZIE,
+    walidujTrudnosc: walidujTrudnosc,
+    mulberry32: mulberry32,
+    impulsion: impulsion,
+    krokPtaka: krokPtaka,
+    katPtaka: katPtaka,
+    DifficultyManager: DifficultyManager,
+    ObstacleGenerator: ObstacleGenerator,
+    koloProstokat: koloProstokat,
+    kolizjaPtaka: kolizjaPtaka,
+    ScoreManager: ScoreManager,
+    PhysicsEngine: PhysicsEngine,
+    STATYSTYKI: STATYSTYKI,
+    storePobierz: storePobierz,
+    storeZapisz: storeZapisz,
+  };
+})();
+/* ===LOGIKA_KONIEC=== */
+
+(function () {
+  'use strict';
+
+  const S = LOGIKA.SWIAT;
+  const $ = (id) => document.getElementById(id);
+
+  // ---------------------------------------------------------------------------
+  // Storage: localStorage z zapasową pamięcią w RAM, gdy przeglądarka go nie
+  // pozwala (tryb prywatny, pliki bez uprawnień). Klucze z prefiksem `flappy.`.
+  // ---------------------------------------------------------------------------
+  class Storage {
+    constructor() {
+      this.pamiec = new Map();
+    }
+
+    pobierz(klucz, domyslny) {
+      const pelny = 'flappy.' + klucz;
+      try {
+        const surowe = window.localStorage.getItem(pelny);
+        return surowe === null ? domyslny : JSON.parse(surowe);
+      } catch (e) {
+        return this.pamiec.has(pelny) ? this.pamiec.get(pelny) : domyslny;
+      }
+    }
+
+    zapisz(klucz, wartosc) {
+      const pelny = 'flappy.' + klucz;
+      this.pamiec.set(pelny, wartosc);
+      try {
+        window.localStorage.setItem(pelny, JSON.stringify(wartosc));
+      } catch (e) {
+        /* brak localStorage — gra dalej działa na pamieci */
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Statystyki: najlepszy wynik, liczba gier, łączna liczba punktów, średnia,
+  // liczba rekordów, ostatni wynik. Liczy LOGIKA.STATYSTYKI, tu tylko żyje.
+  // ---------------------------------------------------------------------------
+  class Statistics {
+    constructor(storage) {
+      this.storage = storage;
+      this.dane = this.wczytaj();
+    }
+
+    wczytaj() {
+      const puste = LOGIKA.STATYSTYKI.puste();
+      const z = this.storage.pobierz('statystyki', null);
+      if (!z || typeof z !== 'object') return puste;
+      const dane = {
+        najlepszy: Number(z.najlepszy) || 0,
+        gry: Number(z.gry) || 0,
+        punkty: Number(z.punkty) || 0,
+        rekordy: Number(z.rekordy) || 0,
+        ostatni: Number(z.ostatni) || 0,
+      };
+      return dane;
+    }
+
+    zagraj(wynik) {
+      const poprzednie = this.dane;
+      this.dane = LOGIKA.STATYSTYKI.policz(poprzednie, wynik);
+      this.storage.zapisz('statystyki', this.dane);
+      return this.dane.nowyRekord;
+    }
+
+    srednia() {
+      return LOGIKA.STATYSTYKI.srednia(this.dane);
+    }
+
+    wyzeruj() {
+      this.dane = LOGIKA.STATYSTYKI.puste();
+      this.storage.zapisz('statystyki', this.dane);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Dźwięk: krótkie blipy z Web Audio API, zero plików. AudioContext powstaje
+  // i jest odpalany dopiero przy pierwszej interakcji (limity autoplay), a
+  // włączenie/wyłączenie przeżywa odświeżenie w localStorage.
+  // ---------------------------------------------------------------------------
+  class AudioManager {
+    constructor(storage) {
+      this.storage = storage;
+      this.wlaczone = storage.pobierz('dzwiek', true) !== false;
+      this.ctx = null;
+    }
+
+    aktivuj() {
+      if (!this.ctx) {
+        const AudioCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtor) return;
+        try {
+          this.ctx = new AudioCtor();
+        } catch (e) {
+          this.ctx = null;
+          return;
+        }
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(function () {});
+      }
+    }
+
+    przelacz() {
+      this.wlaczone = !this.wlaczone;
+      this.storage.zapisz('dzwiek', this.wlaczone);
+      return this.wlaczone;
+    }
+
+    dzwiek(rodzaj) {
+      if (!this.wlaczone || !this.ctx || this.ctx.state !== 'running') return;
+      const t = this.ctx.currentTime;
+      switch (rodzaj) {
+        case 'impuls':
+          this.zyp(t, 'triangle', 480, 780, 0.07, 0.1);
+          break;
+        case 'punkt':
+          this.zyp(t, 'sine', 740, 740, 0.06, 0.12);
+          this.zyp(t + 0.07, 'sine', 1108, 1108, 0.09, 0.12);
+          break;
+        case 'zderzenie':
+          this.zyp(t, 'sawtooth', 210, 50, 0.2, 0.18);
+          break;
+        case 'koniec':
+          this.zyp(t, 'square', 392, 392, 0.12, 0.07);
+          this.zyp(t + 0.14, 'square', 311, 311, 0.12, 0.07);
+          this.zyp(t + 0.28, 'square', 233, 233, 0.2, 0.07);
+          break;
+        case 'rekord':
+          this.zyp(t, 'triangle', 523, 523, 0.09, 0.11);
+          this.zyp(t + 0.09, 'triangle', 659, 659, 0.09, 0.11);
+          this.zyp(t + 0.18, 'triangle', 784, 784, 0.09, 0.11);
+          this.zyp(t + 0.27, 'triangle', 1046, 1046, 0.18, 0.11);
+          break;
+      }
+    }
+
+    zyp(t, typ, f1, f2, trunc, glosnosc) {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = typ;
+      o.frequency.setValueAtTime(f1, t);
+      if (f2 !== f1) o.frequency.exponentialRampToValueAtTime(Math.max(1, f2), t + trunc);
+      g.gain.setValueAtTime(glosnosc, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + trunc);
+      o.connect(g);
+      g.connect(this.ctx.destination);
+      o.start(t);
+      o.stop(t + trunc + 0.03);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Renderer: wszystko co widać, rysowane w Canvas 2D. Tło (niebo, chmury,
+  // wzgórza, ziemia) w przestrzeni ekranu; świat (rury, ptak, cień, popupy)
+  // w jednostkach świata przeliczanych przez skala + offset. devicePixelRatio
+  // dba o ostrość na Retina; zmiana rozmiaru tylko przelicza skalę.
+  // ---------------------------------------------------------------------------
+  class Renderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.chmury = [];
+      this.dpr = 1;
+      this.skala = 1;
+      this.szer = 0;
+      this.wys = 0;
+      this.swiatSzer = S.MIN_SZER;
+      this.offX = 0;
+      this.tlo = null;
+    }
+
+    wymiary() {
+      const rect = this.canvas.getBoundingClientRect();
+      const cssW = Math.max(1, rect.width);
+      const cssH = Math.max(1, rect.height);
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const buforW = Math.round(cssW * dpr);
+      const buforH = Math.round(cssH * dpr);
+      if (this.canvas.width !== buforW || this.canvas.height !== buforH) {
+        this.canvas.width = buforW;
+        this.canvas.height = buforH;
+      }
+      this.dpr = dpr;
+      this.szer = cssW;
+      this.wys = cssH;
+      this.skala = cssH / S.WYS;
+      const naturalna = cssW / this.skala;
+      this.swiatSzer = Math.min(S.MAX_SZER, Math.max(S.MIN_SZER, naturalna));
+      this.offX = (naturalna - this.swiatSzer) / 2;
+      this.tlo = null;
+      this.rozlozChmury();
+    }
+
+    rozlozChmury() {
+      this.chmury = [];
+      if (this.szer === 0) return;
+      const warstwy = [
+        { liczba: 3, predkosc: 0.12, krycie: 0.4, skala: 0.62 },
+        { liczba: 3, predkosc: 0.26, krycie: 0.6, skala: 0.85 },
+        { liczba: 2, predkosc: 0.46, krycie: 0.8, skala: 1.15 },
+      ];
+      for (let w = 0; w < warstwy.length; w++) {
+        const warstwa = warstwy[w];
+        for (let i = 0; i < warstwa.liczba; i++) {
+          const puffy = [];
+          const liczba = 4 + Math.floor(Math.random() * 3);
+          for (let p = 0; p < liczba; p++) {
+            puffy.push({
+              dx: (p - liczba / 2) * 26 + (Math.random() * 14 - 7),
+              dy: Math.random() * 10 - 5,
+              r: 17 + Math.random() * 15,
+            });
+          }
+          this.chmury.push({
+            x: Math.random() * (this.szer + 240),
+            y: 24 + Math.random() * this.wys * 0.42,
+            s: warstwa.skala * (0.8 + Math.random() * 0.4),
+            krycie: warstwa.krycie,
+            predkosc: warstwa.predkosc,
+            puffy: puffy,
+          });
+        }
+      }
+    }
+
+    naSwiecie() {
+      const c = this.ctx;
+      c.setTransform(this.dpr * this.skala, 0, 0, this.dpr * this.skala, this.dpr * this.offX * this.skala, 0);
+    }
+
+    naEkranie() {
+      const c = this.ctx;
+      c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    }
+
+    rysuj(g) {
+      const c = this.ctx;
+      this.naEkranie();
+      this.rysujNiebo();
+      this.rysujSlonce();
+      this.rysujChmury(g);
+      this.rysujWzgorza(g);
+      this.rysujZiemie(g);
+
+      this.naSwiecie();
+      this.rysujRury(g);
+      this.rysujCien(g);
+      this.rysujPtaka(g);
+      this.rysujPopupy(g);
+
+      if (g.flash > 0 && !g.reduced) {
+        this.naEkranie();
+        c.fillStyle = 'rgba(255,255,255,' + Math.min(0.65, g.flash).toFixed(3) + ')';
+        c.fillRect(0, 0, this.szer, this.wys);
+      }
+    }
+
+    rysujNiebo() {
+      const c = this.ctx;
+      if (!this.tlo) {
+        const gr = c.createLinearGradient(0, 0, 0, this.wys);
+        gr.addColorStop(0, '#4aa3e8');
+        gr.addColorStop(0.55, '#8fd0f7');
+        gr.addColorStop(1, '#d9f1ff');
+        this.tlo = gr;
+      }
+      c.fillStyle = this.tlo;
+      c.fillRect(0, 0, this.szer, this.wys);
+    }
+
+    rysujSlonce() {
+      const c = this.ctx;
+      const x = this.szer * 0.84;
+      const y = this.wys * 0.14;
+      const r = Math.min(this.szer, this.wys) * 0.11;
+      const gr = c.createRadialGradient(x, y, r * 0.2, x, y, r * 2.1);
+      gr.addColorStop(0, 'rgba(255,244,190,0.95)');
+      gr.addColorStop(0.35, 'rgba(255,238,160,0.5)');
+      gr.addColorStop(1, 'rgba(255,238,160,0)');
+      c.fillStyle = gr;
+      c.beginPath();
+      c.arc(x, y, r * 2.1, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    rysujChmury(g) {
+      const c = this.ctx;
+      const zapas = 260;
+      for (const chmura of this.chmury) {
+        const przesuniecie = g.scroll * this.skala * chmura.predkosc * (g.reduced ? 0.15 : 1);
+        let px = (chmura.x - przesuniecie) % (this.szer + zapas);
+        if (px < 0) px += this.szer + zapas;
+        px -= zapas / 2;
+        const py = chmura.y;
+        c.fillStyle = 'rgba(255,255,255,' + chmura.krycie + ')';
+        c.beginPath();
+        for (const puff of chmura.puffy) {
+          c.moveTo(px + puff.dx * chmura.s + puff.r * chmura.s, py + puff.dy * chmura.s);
+          c.arc(px + puff.dx * chmura.s, py + puff.dy * chmura.s, puff.r * chmura.s, 0, Math.PI * 2);
+        }
+        c.fill();
+      }
+    }
+
+    rysujWzgorza(g) {
+      const c = this.ctx;
+      const gy = this.wys - S.ZIEMIA * this.skala;
+      this.fala(g, 0.16, gy, 52, '#a5d6a7');
+      this.fala(g, 0.32, gy, 32, '#81c784');
+    }
+
+    fala(g, factor, gy, amplituda, kolor) {
+      const c = this.ctx;
+      const off = g.scroll * this.skala * factor * (g.reduced ? 0.15 : 1);
+      c.beginPath();
+      c.moveTo(-4, gy + 4);
+      for (let x = -4; x <= this.szer + 24; x += 22) {
+        const y =
+          gy -
+          amplituda * this.skala * (0.55 + 0.45 * Math.sin((x + off) * 0.006)) -
+          9 * this.skala * Math.sin((x + off) * 0.017 + 2);
+        c.lineTo(x, y);
+      }
+      c.lineTo(this.szer + 24, gy + 4);
+      c.closePath();
+      c.fillStyle = kolor;
+      c.fill();
+    }
+
+    rysujZiemie(g) {
+      const c = this.ctx;
+      const gh = S.ZIEMIA * this.skala;
+      const gy = this.wys - gh;
+      c.fillStyle = '#7cb342';
+      c.fillRect(0, gy, this.szer, gh * 0.34);
+      c.fillStyle = '#689f38';
+      c.fillRect(0, gy + gh * 0.26, this.szer, gh * 0.1);
+      c.fillStyle = '#8d6e63';
+      c.fillRect(0, gy + gh * 0.36, this.szer, gh * 0.64);
+      // Faktura ziemi jedzie z tą samą prędkością co rury.
+      c.fillStyle = 'rgba(62,39,35,0.28)';
+      const krok = 48 * this.skala;
+      const offset = -((g.scroll * this.skala) % krok);
+      for (let x = offset - krok; x < this.szer + krok; x += krok) {
+        c.fillRect(x, gy + gh * 0.56, 22 * this.skala, 4 * this.skala);
+        c.fillRect(x + 26 * this.skala, gy + gh * 0.8, 13 * this.skala, 3 * this.skala);
+      }
+    }
+
+    rysujRury(g) {
+      const c = this.ctx;
+      for (const r of g.generator.rury) {
+        if (r.x > this.swiatSzer + 30 || r.x + S.TRUBA_SZER < -30) continue;
+        this.rura(r, true);
+        this.rura(r, false);
+      }
+    }
+
+    rura(r, gorna) {
+      const c = this.ctx;
+      const x = r.x;
+      const szer = S.TRUBA_SZER;
+      const gr = c.createLinearGradient(x, 0, x + szer, 0);
+      gr.addColorStop(0, '#7cc96d');
+      gr.addColorStop(0.35, '#4ca24a');
+      gr.addColorStop(1, '#2f7d33');
+      c.fillStyle = gr;
+      c.strokeStyle = '#1e5c22';
+      c.lineWidth = 3;
+      if (gorna) {
+        // Trzon idzie poza górną krawędź planszy; dół chowa czapa.
+        const dolTrzonu = r.gora - S.TRUBA_CZAP;
+        c.fillRect(x, -60, szer, dolTrzonu + 60);
+        c.strokeRect(x + 1.5, -60, szer - 3, dolTrzonu + 60);
+        this.czapa(x, dolTrzonu, szer);
+      } else {
+        const gorTrzonu = r.dol + S.TRUBA_CZAP - 2;
+        c.fillRect(x, gorTrzonu, szer, S.ZIEMIA_Y - gorTrzonu);
+        c.strokeRect(x + 1.5, gorTrzonu, szer - 3, S.ZIEMIA_Y - gorTrzonu);
+        this.czapa(x, r.dol, szer);
+      }
+    }
+
+    czapa(x, y, szer) {
+      const c = this.ctx;
+      const czapaGr = c.createLinearGradient(x - 5, 0, x + szer + 5, 0);
+      czapaGr.addColorStop(0, '#8ad177');
+      czapaGr.addColorStop(0.35, '#54ab51');
+      czapaGr.addColorStop(1, '#357f38');
+      c.fillStyle = czapaGr;
+      this.zaokraglony(x - 5, y, szer + 10, S.TRUBA_CZAP, 5);
+      c.fill();
+      c.strokeStyle = '#1e5c22';
+      c.lineWidth = 3;
+      this.zaokraglony(x - 5, y, szer + 10, S.TRUBA_CZAP, 5);
+      c.stroke();
+    }
+
+    zaokraglony(x, y, w, h, r) {
+      const c = this.ctx;
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.lineTo(x + w - r, y);
+      c.quadraticCurveTo(x + w, y, x + w, y + r);
+      c.lineTo(x + w, y + h - r);
+      c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      c.lineTo(x + r, y + h);
+      c.quadraticCurveTo(x, y + h, x, y + h - r);
+      c.lineTo(x, y + r);
+      c.quadraticCurveTo(x, y, x + r, y);
+      c.closePath();
+    }
+
+    rysujCien(g) {
+      const c = this.ctx;
+      const p = g.ptak;
+      const wysokosc = Math.max(0, S.ZIEMIA_Y - p.y);
+      const factor = Math.max(0.2, 1 - wysokosc / (S.ZIEMIA_Y * 0.9));
+      c.fillStyle = 'rgba(35,60,20,' + (0.22 * factor).toFixed(3) + ')';
+      c.beginPath();
+      c.ellipse(p.x, S.ZIEMIA_Y + 10, S.PTAK_RYS * 1.5 * factor + 6, 6 * factor + 2, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    rysujPtaka(g) {
+      const c = this.ctx;
+      const p = g.ptak;
+      const r = S.PTAK_RYS;
+      c.save();
+      c.translate(p.x, p.y);
+      c.rotate(p.kat);
+
+      // ogon
+      c.fillStyle = '#f0a020';
+      c.beginPath();
+      c.moveTo(-r * 0.9, -r * 0.1);
+      c.lineTo(-r * 1.7, -r * 0.55);
+      c.lineTo(-r * 1.55, r * 0.25);
+      c.closePath();
+      c.fill();
+
+      // korpus
+      const gr = c.createRadialGradient(-r * 0.2, -r * 0.35, r * 0.2, 0, 0, r * 1.35);
+      gr.addColorStop(0, '#ffe27a');
+      gr.addColorStop(0.55, '#ffc93c');
+      gr.addColorStop(1, '#f09d2e');
+      c.fillStyle = gr;
+      c.beginPath();
+      c.ellipse(0, 0, r * 1.18, r, 0, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = 'rgba(120,70,10,0.55)';
+      c.lineWidth = 2;
+      c.stroke();
+
+      // brzuch
+      c.fillStyle = 'rgba(255,244,214,0.85)';
+      c.beginPath();
+      c.ellipse(r * 0.15, r * 0.38, r * 0.72, r * 0.45, 0, 0, Math.PI * 2);
+      c.fill();
+
+      // skrzydło — macha szybko po impulsie, wolniej na zwykłym lotie
+      const mach = Math.sin(p.faza) * 0.85 - 0.15;
+      c.save();
+      c.translate(-r * 0.15, r * 0.05);
+      c.rotate(mach);
+      const gw = c.createLinearGradient(0, -r * 0.3, 0, r * 0.5);
+      gw.addColorStop(0, '#ffd75e');
+      gw.addColorStop(1, '#eda427');
+      c.fillStyle = gw;
+      c.beginPath();
+      c.ellipse(-r * 0.25, r * 0.12, r * 0.78, r * 0.46, -0.25, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = 'rgba(120,70,10,0.5)';
+      c.lineWidth = 1.5;
+      c.stroke();
+      c.restore();
+
+      // oko
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.arc(r * 0.52, -r * 0.38, r * 0.34, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = 'rgba(120,70,10,0.4)';
+      c.lineWidth = 1.5;
+      c.stroke();
+      c.fillStyle = '#26221c';
+      const spojrzenie = Math.max(-1, Math.min(1, p.vy / 500)) * r * 0.08;
+      c.beginPath();
+      c.arc(r * 0.62, -r * 0.38 + spojrzenie, r * 0.15, 0, Math.PI * 2);
+      c.fill();
+
+      // dziób
+      c.fillStyle = '#ff8c42';
+      c.beginPath();
+      c.moveTo(r * 0.95, -r * 0.12);
+      c.lineTo(r * 1.75, r * 0.05);
+      c.lineTo(r * 0.95, r * 0.32);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = 'rgba(140,60,10,0.6)';
+      c.lineWidth = 1.5;
+      c.stroke();
+      c.beginPath();
+      c.moveTo(r * 0.98, r * 0.09);
+      c.lineTo(r * 1.6, r * 0.06);
+      c.strokeStyle = 'rgba(140,60,10,0.45)';
+      c.stroke();
+
+      c.restore();
+    }
+
+    rysujPopupy(g) {
+      const c = this.ctx;
+      for (const pop of g.popupy) {
+        const zycie = Math.max(0, 1 - pop.t / 0.8);
+        c.globalAlpha = Math.min(1, zycie * 1.5);
+        c.font = '900 26px system-ui, sans-serif';
+        c.textAlign = 'center';
+        c.lineWidth = 5;
+        c.strokeStyle = 'rgba(20,30,15,0.85)';
+        const y = pop.y - (1 - zycie) * 34;
+        c.strokeText('+1', pop.x, y);
+        c.fillStyle = '#ffffff';
+        c.fillText('+1', pop.x, y);
+      }
+      c.globalAlpha = 1;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Gra: jedna maszyna stanów (menu → ready → playing → dying → gameover,
+  // z pauzy i powrotów do menu), pętla requestAnimationFrame i cała reszta
+  // świata: UI, wejście, dźwięk, statystyki.
+  // ---------------------------------------------------------------------------
+  class Game {
+    constructor() {
+      this.storage = new Storage();
+      this.statystyki = new Statistics(this.storage);
+      this.dzwiek = new AudioManager(this.storage);
+      this.trudnosc = new LOGIKA.DifficultyManager(
+        LOGIKA.walidujTrudnosc(this.storage.pobierz('trudnosc', 'normalny')),
+      );
+      this.silnik = new LOGIKA.PhysicsEngine();
+      this.generator = new LOGIKA.ObstacleGenerator();
+      this.punktacja = new LOGIKA.ScoreManager();
+      this.ptak = { x: 0, y: S.ZIEMIA_Y * 0.45, vy: 0, kat: 0, faza: 0 };
+      this.stan = 'menu';
+      this.czas = 0;
+      this.scroll = 0;
+      this.flash = 0;
+      this.popupy = [];
+      this.smiercCzas = 0;
+      this.getoverCzas = 0;
+      this.reduced = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
+      this.ostatniHud = -1;
+      this.ostatniRekordHud = -1;
+      this.renderer = null;
+    }
+
+    params() {
+      return this.trudnosc.paramsFor(this.punktacja.wynik);
+    }
+
+    setStan(nowy) {
+      this.stan = nowy;
+      if (nowy === 'menu') {
+        this.scenaMenu();
+        pokaz('menu');
+      } else if (nowy === 'paused') {
+        pokaz('pauza');
+      } else if (nowy === 'gameover') {
+        pokaz('getover');
+      } else {
+        ukryjEkrany();
+      }
+      $('podpowiedz').classList.toggle('ukryte', nowy !== 'ready');
+      $('btn-pauza').classList.toggle('ukryte', nowy !== 'playing');
+    }
+
+    scenaMenu() {
+      this.generator.reset();
+      this.punktacja.reset();
+      this.ptak.vy = 0;
+      this.ptak.kat = 0;
+      this.ptak.x = S.PTAK_X * this.renderer.swiatSzer;
+      this.ptak.y = S.ZIEMIA_Y * 0.45;
+      this.popupy.length = 0;
+      this.flash = 0;
+      this.silnik.reset();
+      this.aktualizujHud(true);
+      $('menu-rekord').textContent = this.statystyki.dane.najlepszy;
+      const trudnosc = LOGIKA.walidujTrudnosc(this.storage.pobierz('trudnosc', 'normalny'));
+      const przyciski = document.querySelectorAll('.trudnosc button');
+      for (const b of przyciski) {
+        b.classList.toggle('aktywny', b.dataset.trudnosc === trudnosc);
+      }
+      aktualizujDzwiek();
+    }
+
+    nowaGra() {
+      this.trudnosc = new LOGIKA.DifficultyManager(
+        LOGIKA.walidujTrudnosc(this.storage.pobierz('trudnosc', 'normalny')),
+      );
+      this.generator.reset();
+      this.punktacja.reset();
+      this.ptak.vy = 0;
+      this.ptak.kat = 0;
+      this.ptak.faza = 0;
+      this.ptak.x = S.PTAK_X * this.renderer.swiatSzer;
+      this.ptak.y = S.ZIEMIA_Y * 0.45;
+      this.popupy.length = 0;
+      this.flash = 0;
+      this.smiercCzas = 0;
+      this.silnik.reset();
+      this.setStan('ready');
+      this.aktualizujHud(true);
+    }
+
+    startLotu() {
+      this.setStan('playing');
+      this.silnik.reset();
+      this.dzwiek.aktivuj();
+      this.impuls();
+    }
+
+    impuls() {
+      LOGIKA.impulsion(this.ptak);
+      this.ptak.faza = 0;
+      this.dzwiek.dzwiek('impuls');
+    }
+
+    pauza() {
+      if (this.stan !== 'playing') return;
+      this.setStan('paused');
+      this.silnik.reset();
+    }
+
+    wznow() {
+      if (this.stan !== 'paused') return;
+      this.setStan('playing');
+      this.silnik.reset();
+    }
+
+    umrz(rodzaj) {
+      this.setStan('dying');
+      this.dzwiek.dzwiek('zderzenie');
+      if (!this.reduced) this.flash = 0.55;
+      this.smiercCzas = 0;
+      if (rodzaj === 'ziemia') {
+        this.ptak.vy = 0;
+      } else {
+        this.ptak.vy = -160; // delikatne odbicie od rury albo sufitu
+      }
+    }
+
+    zakńczGry() {
+      const wynik = this.punktacja.wynik;
+      const nowyRekord = this.statystyki.zagraj(wynik);
+      this.setStan('gameover');
+      this.getoverCzas = 0;
+      $('go-wynik').textContent = wynik;
+      $('go-rekord').textContent = this.statystyki.dane.najlepszy;
+      $('go-nowy').classList.toggle('ukryte', !nowyRekord);
+      $('go-stat').textContent =
+        'Rury: ' + wynik + ' · Gier: ' + this.statystyki.dane.gry +
+        ' · Średnia: ' + this.statystyki.srednia().toFixed(1);
+      this.dzwiek.dzwiek(nowyRekord ? 'rekord' : 'koniec');
+      this.aktualizujHud(true);
+    }
+
+    aktualizujHud(wymus) {
+      const w = this.punktacja.wynik;
+      if (wymus || w !== this.ostatniHud) {
+        hudWynik.textContent = w;
+        if (!wymus && !this.reduced && w > this.ostatniHud) {
+          hudWynik.classList.remove('pul');
+          void hudWynik.offsetWidth; // restart animacji CSS
+          hudWynik.classList.add('pul');
+        }
+        this.ostatniHud = w;
+      }
+      const rekord = this.statystyki.dane.najlepszy;
+      if (wymus || rekord !== this.ostatniRekordHud) {
+        hudRekord.textContent = 'Rekord: ' + rekord;
+        this.ostatniRekordHud = rekord;
+      }
+    }
+
+    aktualizuj(dt) {
+      this.czas += dt;
+      const graje = this.stan === 'playing';
+      const jedzie = graje || this.stan === 'dying';
+
+      // tło: przesuwa się z prędkością rur w locie, leniwie w menu
+      const predkoscTla = jedzie ? this.params().predkosc : this.reduced ? 6 : 26;
+      this.scroll += predkoscTla * dt;
+
+      // skrzydło i efekty (machanie przyspiesza w locie i tuż po impulsie)
+      this.ptak.faza += dt * (this.reduced ? 4 : graje || this.stan === 'ready' ? 16 : 7);
+      if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 2.2);
+      for (const pop of this.popupy) pop.t += dt;
+      if (this.popupy.length) this.popupy = this.popupy.filter((p) => p.t < 0.8);
+
+      if (this.stan === 'menu') {
+        this.ptak.y = S.ZIEMIA_Y * 0.45 + (this.reduced ? 0 : Math.sin(this.czas * 2) * 6);
+        this.ptak.kat = Math.sin(this.czas * 2) * 0.06;
+      } else if (this.stan === 'ready') {
+        const srodek = S.ZIEMIA_Y * 0.45;
+        this.ptak.y = srodek + (this.reduced ? 0 : Math.sin(this.czas * 2.6) * 9);
+        this.ptak.kat = this.reduced ? 0 : Math.sin(this.czas * 2.6) * 0.08;
+        this.ptak.vy = 0;
+      } else if (graje) {
+        const params = this.params();
+        const kroki = this.silnik.kroki(dt);
+        for (let i = 0; i < kroki; i++) {
+          LOGIKA.krokPtaka(this.ptak, this.silnik.krok);
+          this.generator.update(this.silnik.krok, params, this.renderer.swiatSzer, params.predkosc);
+          const trafienie = LOGIKA.kolizjaPtaka(this.ptak, this.generator.rury);
+          if (trafienie) {
+            this.umrz(trafienie);
+            break;
+          }
+          const zysk = this.punktacja.sprawdz(this.generator.rury, this.ptak.x);
+          if (zysk.zysk > 0) {
+            this.dzwiek.dzwiek('punkt');
+            if (!this.reduced && zysk.ostatnia) {
+              this.popupy.push({ x: zysk.ostatnia.x + S.TRUBA_SZER / 2, y: zysk.ostatnia.srodek, t: 0 });
+            }
+            this.aktualizujHud(false);
+          }
+        }
+        const docelowy = LOGIKA.katPtaka(this.ptak.vy);
+        this.ptak.kat += (docelowy - this.ptak.kat) * Math.min(1, dt * 12);
+      } else if (this.stan === 'dying') {
+        this.smiercCzas += dt;
+        const naZiemi = this.ptak.y >= S.ZIEMIA_Y - S.PTAK_KOLO - 0.5;
+        if (!naZiemi || this.ptak.vy < 0) {
+          LOGIKA.krokPtaka(this.ptak, Math.min(dt, 0.03));
+          if (this.ptak.y > S.ZIEMIA_Y - S.PTAK_KOLO) {
+            this.ptak.y = S.ZIEMIA_Y - S.PTAK_KOLO;
+            this.ptak.vy = 0;
+          }
+        }
+        this.ptak.kat += (1.45 - this.ptak.kat) * Math.min(1, dt * 6);
+        if ((naZiemi && this.smiercCzas > 0.5) || this.smiercCzas > 1.8) this.zakńczGry();
+      } else if (this.stan === 'gameover') {
+        this.getoverCzas += dt;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ekrany i UI
+  // ---------------------------------------------------------------------------
+  const EKRANY = ['menu', 'pauza', 'getover', 'statystyki', 'instrukcja', 'testy'];
+
+  function pokaz(nazwa) {
+    for (const e of EKRANY) {
+      $('ekran-' + e).classList.toggle('ukryte', e !== nazwa);
+    }
+  }
+
+  function ukryjEkrany() {
+    for (const e of EKRANY) {
+      $('ekran-' + e).classList.add('ukryte');
+    }
+  }
+
+  const graEl = $('gra');
+  const canvas = $('plansza');
+  const hudWynik = $('hud-wynik');
+  const hudRekord = $('hud-rekord');
+  const btnPauza = $('btn-pauza');
+  const btnDzwiek = $('btn-dzwiek');
+
+  const renderer = new Renderer(canvas);
+  const gra = new Game();
+  gra.renderer = renderer;
+
+  function aktualizujDzwiek() {
+    const wlaczone = gra.dzwiek.wlaczone;
+    btnDzwiek.textContent = wlaczone ? '🔊' : '🔇';
+    btnDzwiek.setAttribute('aria-pressed', String(wlaczone));
+    $('btn-dzwiek-menu').textContent = 'Dźwięk: ' + (wlaczone ? 'włączony' : 'wyłączony');
+  }
+
+  function otworzStatystyki() {
+    const d = gra.statystyki.dane;
+    $('st-najlepszy').textContent = d.najlepszy;
+    $('st-gry').textContent = d.gry;
+    $('st-punkty').textContent = d.punkty;
+    $('st-srednia').textContent = gra.statystyki.srednia().toFixed(1);
+    $('st-rekordy').textContent = d.rekordy;
+    $('st-ostatni').textContent = d.ostatni;
+    $('st-trudnosc').textContent =
+      LOGIKA.TRUDNOSCI[LOGIKA.walidujTrudnosc(gra.storage.pobierz('trudnosc', 'normalny'))].nazwa;
+    pokaz('statystyki');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Wejście: pointerdown (mysz, dotyk, rysik), klawiatura, visibilitychange.
+  // Każdy pointerdown to DOKŁADNIE jeden impuls — przytrzymany palec nie
+  // generuje serii, bo browser nie wysyła repeated pointerdown.
+  // ---------------------------------------------------------------------------
+  graEl.addEventListener(
+    'pointerdown',
+    function (e) {
+      if (e.target.closest('button')) return;
+      gra.dzwiek.aktivuj();
+      if (gra.stan === 'ready') {
+        e.preventDefault();
+        gra.startLotu();
+      } else if (gra.stan === 'playing') {
+        e.preventDefault();
+        gra.impuls();
+      } else if (gra.stan === 'gameover' && gra.getoverCzas > 1) {
+        e.preventDefault();
+        gra.nowaGra();
+      }
+    },
+    { passive: false },
+  );
+
+  graEl.addEventListener('contextmenu', function (e) {
+    e.preventDefault();
+  });
+
+  window.addEventListener('keydown', function (e) {
+    const skok = e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'Enter';
+    if (e.repeat) {
+      // trzymanie klawisza nie daje ciągłego wznoszenia
+      if (skok) e.preventDefault();
+      return;
+    }
+    if (skok) {
+      if (gra.stan === 'ready' || gra.stan === 'playing') {
+        e.preventDefault();
+        gra.dzwiek.aktivuj();
+        if (gra.stan === 'ready') gra.startLotu();
+        else gra.impuls();
+      } else if (gra.stan === 'gameover' && gra.getoverCzas > 0.6) {
+        e.preventDefault();
+        gra.nowaGra();
+      }
+    } else if (e.code === 'KeyP' || e.code === 'Escape') {
+      if (gra.stan === 'playing') {
+        e.preventDefault();
+        gra.pauza();
+      } else if (gra.stan === 'paused') {
+        e.preventDefault();
+        gra.wznow();
+      }
+    } else if (e.code === 'KeyM') {
+      gra.dzwiek.przelacz();
+      aktualizujDzwiek();
+    }
+  });
+
+  // Uśpienie karty / zminimalizowanie przeglądarki = pauza. Powrót nie może
+  // zrobić skoku pozycji: silnik dostaje reset i patrzy na czas od nowa.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && gra.stan === 'playing') gra.pauza();
+  });
+
+  // ---------------------------------------------------------------------------
+  // Przyciski
+  // ---------------------------------------------------------------------------
+  $('btn-start').addEventListener('click', function () {
+    gra.dzwiek.aktivuj();
+    gra.nowaGra();
+  });
+
+  $('btn-restart').addEventListener('click', function () {
+    gra.nowaGra();
+  });
+
+  $('btn-menu-pauza').addEventListener('click', function () {
+    gra.setStan('menu');
+  });
+
+  $('btn-menu-getover').addEventListener('click', function () {
+    gra.setStan('menu');
+  });
+
+  btnPauza.addEventListener('click', function (e) {
+    e.currentTarget.blur();
+    gra.pauza();
+  });
+
+  $('btn-wznow').addEventListener('click', function () {
+    gra.wznow();
+  });
+
+  btnDzwiek.addEventListener('click', function (e) {
+    e.currentTarget.blur();
+    gra.dzwiek.aktivuj();
+    gra.dzwiek.przelacz();
+    aktualizujDzwiek();
+  });
+
+  $('btn-dzwiek-menu').addEventListener('click', function () {
+    gra.dzwiek.aktivuj();
+    gra.dzwiek.przelacz();
+    aktualizujDzwiek();
+  });
+
+  for (const b of document.querySelectorAll('.trudnosc button')) {
+    b.addEventListener('click', function () {
+      const k = LOGIKA.walidujTrudnosc(b.dataset.trudnosc);
+      gra.storage.zapisz('trudnosc', k);
+      gra.trudnosc = new LOGIKA.DifficultyManager(k);
+      const przyciski = document.querySelectorAll('.trudnosc button');
+      for (const p of przyciski) p.classList.toggle('aktywny', p === b);
+    });
+  }
+
+  $('btn-instrukcja').addEventListener('click', function () {
+    pokaz('instrukcja');
+    startDemo();
+  });
+
+  $('btn-zamknij-instrukcja').addEventListener('click', function () {
+    stopDemo();
+    pokaz('menu');
+  });
+
+  $('btn-statystyki').addEventListener('click', otworzStatystyki);
+
+  $('btn-zamknij-stat').addEventListener('click', function () {
+    pokaz('menu');
+  });
+
+  $('btn-wyczysc').addEventListener('click', function () {
+    if (window.confirm('Wyzerować wszystkie statystyki Flappy Bird?')) {
+      gra.statystyki.wyzeruj();
+      gra.aktualizujHud(true);
+      otworzStatystyki();
+    }
+  });
+
+  $('btn-testy').addEventListener('click', function () {
+    runDiagnostyka();
+  });
+
+  $('btn-zamknij-testy').addEventListener('click', function () {
+    pokaz('statystyki');
+  });
+
+  // ---------------------------------------------------------------------------
+  // Rozmiar okna i orientacja
+  // ---------------------------------------------------------------------------
+  function onResize() {
+    renderer.wymiary();
+    gra.ptak.x = S.PTAK_X * renderer.swiatSzer;
+  }
+
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', onResize);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
+
+  // ---------------------------------------------------------------------------
+  // Pętla gry
+  // ---------------------------------------------------------------------------
+  let ostatniCzas = performance.now();
+
+  function petla(now) {
+    requestAnimationFrame(petla);
+    let dt = (now - ostatniCzas) / 1000;
+    ostatniCzas = now;
+    if (dt > 0.25) dt = 0.25; // po uśpieniu karty nie nadganiaMy zaległości lotem
+    if (dt < 0) dt = 0;
+    gra.aktualizuj(dt);
+    renderer.rysuj(gra);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Instrukcja: miniaturowa demonstracja sterowania (tylko gdy ekran widoczny)
+  // ---------------------------------------------------------------------------
+  const demoCanvas = $('demo');
+  const demoCtx = demoCanvas.getContext('2d');
+  let demoId = 0;
+
+  function startDemo() {
+    stopDemo();
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    demoCanvas.width = 300 * dpr;
+    demoCanvas.height = 150 * dpr;
+    const rys = function (now) {
+      demoId = requestAnimationFrame(rys);
+      demoCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const t = now / 1000;
+      const gr = demoCtx.createLinearGradient(0, 0, 0, 150);
+      gr.addColorStop(0, '#4aa3e8');
+      gr.addColorStop(1, '#d9f1ff');
+      demoCtx.fillStyle = gr;
+      demoCtx.fillRect(0, 0, 300, 150);
+      demoCtx.fillStyle = '#7cb342';
+      demoCtx.fillRect(0, 132, 300, 18);
+      demoCtx.fillStyle = '#8d6e63';
+      demoCtx.fillRect(0, 138, 300, 12);
+      // ptak kołysze się jak w READY, impuls co 1,2 s podnosi go skokiem
+      const cykl = t % 1.2;
+      const y = 72 - (cykl < 0.35 ? (0.35 - cykl) * 90 : 0) + Math.sin(t * 2.4) * 5;
+      const x = 70;
+      demoCtx.save();
+      demoCtx.translate(x, y);
+      demoCtx.rotate(Math.max(-0.4, Math.min(0.5, (cykl < 0.35 ? -1 : 0.6))));
+      demoCtx.fillStyle = '#ffc93c';
+      demoCtx.beginPath();
+      demoCtx.ellipse(0, 0, 14, 11, 0, 0, Math.PI * 2);
+      demoCtx.fill();
+      demoCtx.fillStyle = '#ffffff';
+      demoCtx.beginPath();
+      demoCtx.arc(6, -4, 4, 0, Math.PI * 2);
+      demoCtx.fill();
+      demoCtx.fillStyle = '#26221c';
+      demoCtx.beginPath();
+      demoCtx.arc(7.4, -4, 1.8, 0, Math.PI * 2);
+      demoCtx.fill();
+      demoCtx.fillStyle = '#ff8c42';
+      demoCtx.beginPath();
+      demoCtx.moveTo(12, -1);
+      demoCtx.lineTo(21, 1.4);
+      demoCtx.lineTo(12, 4);
+      demoCtx.closePath();
+      demoCtx.fill();
+      demoCtx.restore();
+      // puls „tapnij"
+      if (cykl < 0.5) {
+        const f = cykl / 0.5;
+        demoCtx.strokeStyle = 'rgba(255,255,255,' + (1 - f).toFixed(2) + ')';
+        demoCtx.lineWidth = 3;
+        demoCtx.beginPath();
+        demoCtx.arc(x, y + 26, 8 + f * 22, 0, Math.PI * 2);
+        demoCtx.stroke();
+      }
+      demoCtx.fillStyle = '#ffffff';
+      demoCtx.font = '800 13px system-ui, sans-serif';
+      demoCtx.textAlign = 'left';
+      demoCtx.fillText('tapnij = jeden skok', 130, 70);
+      demoCtx.fillStyle = 'rgba(255,255,255,0.75)';
+      demoCtx.font = '600 11px system-ui, sans-serif';
+      demoCtx.fillText('bez tapnięcia ptak spada…', 130, 88);
+    };
+    demoId = requestAnimationFrame(rys);
+  }
+
+  function stopDemo() {
+    if (demoId) cancelAnimationFrame(demoId);
+    demoId = 0;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Testy diagnostyczne — silnik sprawdzany w przeglądarce gracza.
+  // #testy w adresie albo guzik w Statystykach.
+  // ---------------------------------------------------------------------------
+  function diagnostyka() {
+    const L = LOGIKA;
+    const F = L.FIZYKA;
+    const Sx = L.SWIAT;
+    const wyniki = [];
+    const test = function (nazwa, fn) {
+      try {
+        const wynik = fn();
+        wyniki.push({ nazwa: nazwa, ok: wynik !== false, detal: typeof wynik === 'string' ? wynik : '' });
+      } catch (e) {
+        wyniki.push({ nazwa: nazwa, ok: false, detal: String((e && e.message) || e) });
+      }
+    };
+
+    test('Impuls nadaje dokładnie prędkość -450', function () {
+      const p = { vy: 200 };
+      L.impulsion(p);
+      return p.vy === F.IMPULS;
+    });
+
+    test('Prędkość wznoszenia jest ograniczona', function () {
+      const p = { vy: 0 };
+      for (let i = 0; i < 50; i++) {
+        L.impulsion(p);
+        if (p.vy < F.MAX_WZNOSZENIE) return false;
+      }
+      return true;
+    });
+
+    test('Prędkość opadania nie przekracza 600', function () {
+      const p = { y: 0, vy: 0 };
+      for (let i = 0; i < 600; i++) L.krokPtaka(p, F.KROK);
+      return p.vy <= F.MAX_OPADANIE + 1e-9;
+    });
+
+    test('Grawitacja: v += g·dt, y += v·dt', function () {
+      const p = { y: 100, vy: 0 };
+      L.krokPtaka(p, F.KROK);
+      const v = F.GRAWITACJA * F.KROK;
+      return Math.abs(p.vy - v) < 1e-9 && Math.abs(p.y - (100 + v * F.KROK)) < 1e-6;
+    });
+
+    test('Lot jest niezależny od FPS (30/60/128 klatek)', function () {
+      const lot = function (fps) {
+        const p = { y: 300, vy: 0 };
+        const silnik = new L.PhysicsEngine();
+        const dt = 1 / fps;
+        const frame = fps * 2;
+        for (let i = 0; i < frame; i++) {
+          const kroki = silnik.kroki(dt);
+          for (let k = 0; k < kroki; k++) L.krokPtaka(p, silnik.krok);
+        }
+        return p.y;
+      };
+      const a = lot(32);
+      const b = lot(64);
+      const c = lot(128);
+      if (Math.abs(a - b) > 1e-6 || Math.abs(a - c) > 1e-6) {
+        return 'rozjazd: ' + a.toFixed(4) + ' / ' + b.toFixed(4) + ' / ' + c.toFixed(4);
+      }
+      return true;
+    });
+
+    test('Bardzo długi frame nie teleportuje ptaka', function () {
+      const s = new L.PhysicsEngine();
+      const n = s.kroki(5); // po uśpieniu karty
+      return n === Math.floor(F.MAX_KLATKA / F.KROK);
+    });
+
+    test('Kolizja: koło w środku prostokąta', function () {
+      return L.koloProstokat({ x: 125, y: 200, r: 10 }, { x: 100, y: 100, szer: 50, wys: 200 }) === true;
+    });
+
+    test('Kolizja: koło nad rurą mine', function () {
+      return L.koloProstokat({ x: 125, y: 50, r: 10 }, { x: 100, y: 100, szer: 50, wys: 200 }) === false;
+    });
+
+    test('Kolizja: narożnik liczy się precyzyjnie', function () {
+      const prostokat = { x: 100, y: 100, szer: 50, wys: 200 };
+      const wnetrzu = L.koloProstokat({ x: 103, y: 97, r: 5 }, prostokat); // √18 ≈ 4,24 ≤ 5
+      const zewnatrz = L.koloProstokat({ x: 90, y: 90, r: 4 }, prostokat); // √200 ≈ 14,1 > 4
+      return wnetrzu === true && zewnatrz === false;
+    });
+
+    test('Sufit, ziemia i rury zabijają; szczelinę przelecisz', function () {
+      const rury = [{ x: 200, srodek: 300, szczelina: 160, gora: 220, dol: 380, oddane: false }];
+      const p = function (x, y) {
+        return { x: x, y: y };
+      };
+      return (
+        L.kolizjaPtaka(p(100, 5), rury) === 'sufit' &&
+        L.kolizjaPtaka(p(100, Sx.ZIEMIA_Y - 5), rury) === 'ziemia' &&
+        L.kolizjaPtaka(p(230, 100), rury) === 'rura' &&
+        L.kolizjaPtaka(p(230, 450), rury) === 'rura' &&
+        L.kolizjaPtaka(p(230, 300), rury) === null &&
+        L.kolizjaPtaka(p(100, 300), rury) === null
+      );
+    });
+
+    test('Punkt liczony raz i dopiero za linią środka rury', function () {
+      const sm = new L.ScoreManager();
+      const rury = [{ x: 200, srodek: 300, szczelina: 160, gora: 220, dol: 380, oddane: false }];
+      const przed = sm.sprawdz(rury, 230); // środek rury to 237 — jeszcze przed
+      const za = sm.sprawdz(rury, 240);
+      const ponownie = sm.sprawdz(rury, 400);
+      return przed.zysk === 0 && za.zysk === 1 && ponownie.zysk === 0 && sm.wynik === 1;
+    });
+
+    test('Generator: 300 szczelin w bezpiecznych granicach', function () {
+      let ok = true;
+      for (const rodzaj of ['latwy', 'normalny', 'trudny']) {
+        const dm = new L.DifficultyManager(rodzaj);
+        const gen = new L.ObstacleGenerator(L.mulberry32(12345));
+        gen.reset();
+        let poprzedni = null;
+        for (let i = 0; i < 100; i++) {
+          const params = dm.paramsFor(i);
+          const r = gen.spawn(400 + i * params.odstep, params);
+          const granice = gen.graniceSrodka(params.szczelina);
+          if (r.srodek < granice[0] - 1e-9 || r.srodek > granice[1] + 1e-9) ok = false;
+          if (poprzedni !== null && Math.abs(r.srodek - poprzedni) > params.maxSkok + 1e-9) ok = false;
+          if (r.gora < Sx.ODEJNIŚCIE_GORA - 1e-9) ok = false;
+          if (r.dol > Sx.ZIEMIA_Y - Sx.ODEJNIŚCIE_DOL + 1e-9) ok = false;
+          poprzedni = r.srodek;
+        }
+      }
+      return ok;
+    });
+
+    test('Generator: rury za ekranem znikają', function () {
+      const gen = new L.ObstacleGenerator(L.mulberry32(7));
+      gen.reset();
+      const params = new L.DifficultyManager('normalny').paramsFor(0);
+      gen.spawn(100, params);
+      gen.rury[0].x = -1000;
+      gen.update(0.016, params, 400, params.predkosc);
+      return gen.rury.length === 1;
+    });
+
+    test('Trudność rośnie monotonicznie i ma sufit', function () {
+      for (const rodzaj of ['latwy', 'normalny', 'trudny']) {
+        const dm = new L.DifficultyManager(rodzaj);
+        let poprz = null;
+        for (let i = 0; i <= 80; i++) {
+          const p = dm.paramsFor(i);
+          if (poprz) {
+            if (p.predkosc < poprz.predkosc - 1e-12) return false; // rury nie jadą wolniej
+            if (p.szczelina > poprz.szczelina + 1e-12) return false; // szczelina nie rośnie
+            if (p.odstep > poprz.odstep + 1e-12) return false; // rury nie rozjeżdżają się
+          }
+          poprz = p;
+        }
+        const p60 = dm.paramsFor(L.PROGRODZIE);
+        const p500 = dm.paramsFor(500);
+        if (p60.predkosc !== p500.predkosc || p60.szczelina !== p500.szczelina) return false;
+      }
+      return true;
+    });
+
+    test('Łatwy < Normalny < Trudny (parametry startowe)', function () {
+      const t = L.TRUDNOSCI;
+      return (
+        t.latwy.start < t.normalny.start &&
+        t.normalny.start < t.trudny.start &&
+        t.latwy.gapStart > t.normalny.gapStart &&
+        t.normalny.gapStart > t.trudny.gapStart &&
+        t.latwy.max < t.normalny.max &&
+        t.normalny.max < t.trudny.max &&
+        t.latwy.odstepStart > t.trudny.odstepStart
+      );
+    });
+
+    test('Statystyki: liczniki, rekord i średnia', function () {
+      let s = L.STATYSTYKI.puste();
+      s = L.STATYSTYKI.policz(s, 5);
+      s = L.STATYSTYKI.policz(s, 9);
+      s = L.STATYSTYKI.policz(s, 2);
+      return (
+        s.gry === 3 &&
+        s.punkty === 16 &&
+        s.najlepszy === 9 &&
+        s.rekordy === 2 &&
+        s.ostatni === 2 &&
+        Math.abs(L.STATYSTYKI.srednia(s) - 16 / 3) < 1e-12
+      );
+    });
+
+    test('Zapis/odczyt z pamięcią i uszkodzonym JSON', function () {
+      const mapa = new Map();
+      const store = {
+        getItem: function (k) {
+          return mapa.has(k) ? mapa.get(k) : null;
+        },
+        setItem: function (k, v) {
+          mapa.set(k, String(v));
+        },
+      };
+      L.storeZapisz(store, 'k', { a: 1 });
+      const odczyt = L.storePobierz(store, 'k', null);
+      mapa.set('k', '{nie json');
+      const domyslny = L.storePobierz(store, 'k', 'zapas');
+      return odczyt !== null && odczyt.a === 1 && domyslny === 'zapas';
+    });
+
+    test('Obrót ptaka w zawartym zakresie, znak zgodny z lotem', function () {
+      const gora = L.katPtaka(-600);
+      const dol = L.katPtaka(600);
+      return gora >= -0.51 && gora <= 0 && dol > 1.3 && dol <= 1.36 && L.katPtaka(0) === 0;
+    });
+
+    test('mulberry32 deterministyczny i w [0,1)', function () {
+      const a = L.mulberry32(42);
+      const b = L.mulberry32(42);
+      for (let i = 0; i < 100; i++) {
+        const x = a();
+        const y = b();
+        if (x !== y || x < 0 || x >= 1) return false;
+      }
+      return true;
+    });
+
+    test('Akumulator czasu: reset zeruje resztę kroku', function () {
+      const s = new L.PhysicsEngine();
+      s.kroki(0.04);
+      const przed = s.kumul;
+      s.reset();
+      return s.kumul === 0 && przed > 0;
+    });
+
+    test('Plansza i HUD istnieją; dokładnie jeden ekran lub żadny', function () {
+      const widoczne = ['menu', 'pauza', 'getover', 'statystyki', 'instrukcja', 'testy'].filter(
+        (e) => !document.getElementById('ekran-' + e).classList.contains('ukryte'),
+      );
+      return (
+        !!document.getElementById('plansza') &&
+        !!document.getElementById('hud-wynik') &&
+        widoczne.length <= 1
+      );
+    });
+
+    test('Przyciski mają rozmiar dotyku (≥40 px)', function () {
+      const start = document.getElementById('btn-start');
+      const ikona = document.getElementById('btn-dzwiek');
+      if (!start || !ikona) return false;
+      const minStartu = parseFloat(getComputedStyle(start).minHeight);
+      const wysokoIkony = parseFloat(getComputedStyle(ikona).height);
+      return minStartu >= 44 && wysokoIkony >= 40;
+    });
+
+    test('Maszyna stanów zna tylko swoje stany', function () {
+      return ['menu', 'ready', 'playing', 'paused', 'dying', 'gameover'].indexOf(gra.stan) >= 0;
+    });
+
+    return wyniki;
+  }
+
+  function runDiagnostyka() {
+    const wyniki = diagnostyka();
+    const lista = $('testy-lista');
+    lista.textContent = '';
+    let zaliczone = 0;
+    for (const w of wyniki) {
+      if (w.ok) zaliczone++;
+      const div = document.createElement('div');
+      div.className = w.ok ? 'ok' : 'zle';
+      div.textContent = (w.ok ? '✓ ' : '✗ ') + w.nazwa + (w.detal ? ' — ' + w.detal : '');
+      lista.appendChild(div);
+    }
+    $('testy-podsum').textContent = zaliczone + '/' + wyniki.length + ' testów zaliczonych';
+    pokaz('testy');
+    return wyniki;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Start
+  // ---------------------------------------------------------------------------
+  renderer.wymiary();
+  gra.ptak.x = S.PTAK_X * renderer.swiatSzer;
+  gra.setStan('menu');
+  aktualizujDzwiek();
+
+  if (window.location.hash === '#testy') {
+    runDiagnostyka();
+  }
+
+  requestAnimationFrame(petla);
+
+  // Uchwyty dla konsoli i ewentualnych testów zewnętrznych.
+  window.__flappy = { LOGIKA: LOGIKA, gra: gra, renderer: renderer, diagnostyka: diagnostyka };
+})();
+</script>
+</body>
+</html>

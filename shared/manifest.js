@@ -126,6 +126,10 @@ export const GAMES = [
   // prawej, pasek guzików na dole. Okno pionowe jak u sąsiadów — plansza i tak
   // bierze tyle szerokości, ile może, a solver generuje plansze w tle.
   { id: 'unblockme', title: 'Unblock Me', width: 620, height: 860 },
+  // Flappy Bird z osobnego pliku HTML: pionowe arcade z ptakiem, rurami i
+  // paskiem wyników na górze. Okno jest wąskie jak Graveyard, bo plansza i tak
+  // skaluje się do wysokości — szerokość bierze tyle, ile może dać prostokąt.
+  { id: 'flappybird', title: 'Flappy Bird', width: 520, height: 780 },
 ];
 
 /** @param {string} id */

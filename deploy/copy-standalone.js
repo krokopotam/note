@@ -15,6 +15,7 @@ const PLIKI = [
   'slitherlink.html',
   'mastermind.html',
   'unblock-me.html',
+  'flappy-bird.html',
 ];
 
 for (const nazwa of PLIKI) {

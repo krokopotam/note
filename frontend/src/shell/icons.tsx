@@ -345,6 +345,26 @@ export function UnblockMeIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function FlappyBirdIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      {plate()}
+      {/* Dwie rury ze szczeliną pośrodku i ptak w locie: korpus, oko, dziób
+          i skrzydło. Szpara jest wysoko jak w grze — ptak mieści się w niej
+          razem z impetem, a rury mają ciemniejsze obrysy jak na planszy. */}
+      <rect x="8" y="7" width="9" height="11" fill="#4ca24a" />
+      <rect x="6.5" y="16" width="12" height="4" rx="1.5" fill="#54ab51" />
+      <rect x="31" y="30" width="9" height="11" fill="#4ca24a" />
+      <rect x="29.5" y="28" width="12" height="4" rx="1.5" fill="#54ab51" />
+      <ellipse cx="23" cy="23" rx="6.5" ry="5.5" fill="#ffc93c" />
+      <ellipse cx="21" cy="24" rx="3.4" ry="2.2" fill="#eda427" />
+      <circle cx="25.5" cy="21.5" r="1.7" fill="#ffffff" />
+      <circle cx="26" cy="21.6" r="0.9" fill="#26221c" />
+      <path d="M29 22.4l4.4 1.3-4.4 1.6z" fill="#ff8c42" />
+    </svg>
+  );
+}
+
 export function PipeManiaIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>
