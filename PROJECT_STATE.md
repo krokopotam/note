@@ -1819,3 +1819,23 @@ wycięta z pliku do testów.
 Czego nie testowałem na żywo: nie grałem na prawdziwym Androidzie — dotyk, długie przytrzymanie
 i wibracje były w Chromium z `hasTouch`/`isMobile` (DPR 3, 390×844), a próby w oknie pulpitu
 robiłem w Chromium 900×860.
+
+**Wdrożone 2026-12-13** (`HOST_SSH=ubuntu@57.129.68.45 ./deploy/push.sh`): testy (backend 312,
+frontend 1264 = 1576), `tsc --noEmit`, `vite build`, `rsync`, a etap 1 instalacji staje na
+sprawdzaniu portu 8120 — o to i chodzi. Przed restartem kopia `VACUUM INTO`
+(`/home/ubuntu/backups/note-przed-mastermindem-2026-12-13T09-58.db`, `integrity_check: ok`),
+potem `systemctl restart note.wincyj.pl.service` → `active`.
+
+Po restarcie: `025_mastermind.sql` w `schema_migrations`, **8 ikon Masterminda dla 8 kont**
+(po jednej w folderze „Gry", bez duplikatów), `desktop_items` 220 → 228, `integrity_check: ok`,
+`/api/health` → `{"status":"ok"}`, `/api/notes` bez ciasteczka → 401, a
+`https://note.wincyj.pl/mastermind.html` → HTTP 200 i 110 295 B — bajt w bajt tyle co w
+repozytorium (`cmp`). `index.html` z serwera wskazuje te same assety co lokalny build
+(`assets/index-C2OzARVb.js`, `assets/index-C59ybWPX.css`).
+
+Próba na produkcji w Chromium 900×900 (konto `probamastermind` założone i usunięte po próbie):
+rejestracja → folder „Gry" z 19 ikonami → ikona Mastermind → okno z ramką `srcDoc` →
+diagnostyka w przeglądarce 17/17 → partia do ekranu `Wygrana!` → statystyki w `localStorage`
+(975 punktów, najlepszy czas 523 ms) → zero błędów konsoli (poza oczekiwanym 401 sprawdzenia
+sesji przed logowaniem). Dotyk, długie przytrzymanie i brak poziomego przewijania sprawdzane
+lokalnie w Chromium 390×844 z `hasTouch`/`isMobile` (DPR 3) — nie na prawdziwym Androidzie.

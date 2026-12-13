@@ -688,3 +688,40 @@ Trzy rzeczy naraz, bo były o siebie oparte:
   i był raportowany jako `request_error` zamiast `invalid_json`.
 - `frontend/src/apps/notepad/notepadStore.ts` — `save()` zerowało `dirty` także gdy tekst zmienił się
   w trakcie żądania, przez co ostatnie znaki nigdy nie były zapisywane.
+
+## 2026-12-13 — Mastermind: odgadnij tajny kod znacznikami (gra)
+
+Zgłoszenie: „zrób grę wg opisu [kompletna specyfikacja Masterminda], zainstaluj na
+note.wincyj.pl analogicznie jak inne gry". Port jak przy Slitherlinku: jeden plik HTML
+w korzeniu, okno pulpitu jako ramka z `srcDoc`, logika wycięta z pliku do testów.
+
+- **Silnik znaczników w dwóch etapach**: najpierw trafienia idealne z oznaczeniem
+  wykorzystanych pozycji, potem liczniki wystąpień kolorów z reszty — więc powtórzone kolory
+  nigdy nie są zaliczane podwójnie. Test krzyżowy porównuje wynik z sumą minimów wystąpień
+  na 400 losowych parach (5000 w próbie przeglądarkowej) i pilnuje symetrii
+  `ocen(a,b) == ocen(b,a)`: liczby znaczników nie zależą od tego, kto czyj kod zgaduje.
+- **Kolory w kodzie to indeksy**, więc przełączenie palety (klasyczna ↔ daltoników
+  Okabe–Ito) w trakcie gry nie psuje ani tajnego kodu, ani podpowiedzi, ani zapisanej partii.
+- **Cztery poziomy** (3·5·10 / 4·6·10 / 5·7·10 / 6·8·12 — pozycje·kolory·próby) **i trzy
+  tryby**: Klasyczny, Bez powtórzeń (generator tasuje już przetasowaną pulę, paleta szarzeje
+  zużyte kolory i blokuje duplikaty) oraz Wyzwanie (losowa długość, paleta i liczba prób,
+  bez podpowiedzi, punkty ×1,5). Podpowiedzi dają jedną prawdziwą informację o kodzie —
+  cztery typy strukturalne, więc testy sprawdzają prawdziwość bez parsowania zdań.
+- **Punktacja deterministyczna**, zapisana raz przy wygranej: baza za poziom + premia za
+  niewykorzystane próby + premia za szybkość − kara za podpowiedzi, podłoga zero.
+  Resetowanie tej samej gry nic nie daje.
+- **Statystyki osobno na każdy tryb** (gry, wygrane/przegrane, skuteczność, najlepszy czas
+  poziomu, średnia prób, podpowiedzi, najdłuższa seria), **partia wznawia się po odświeżeniu**
+  (wiersze, bieżący wiersz, czas, licznik podpowiedzi), a zegar normalizuje się przy zapisie —
+  zamknięta karta nie zawyża czasu gry o czas nieobecności.
+- **Wpięte jak inne gierki z osobnego pliku**: manifest + ikona + okno z ramką na `srcDoc`,
+  `deploy/copy-standalone.js` i migracja 025 na istniejące pulpity. Logika siedzi w bloku
+  `LOGIKA_START/KONIEC` i testy biorą ją z pliku gry (`mastermindLogika.test.ts`, ponad 30
+  asercji); diagnostyka w przeglądarce (`#testy` albo guzik w Ustawieniach) dokłada kontrole
+  interfejsu i pilnuje, by tajny kod nie wyszedł do DOM ani do API.
+- **Wdrożone 2026-12-13**: migracja 025 na ośmiu pulpitach (8 ikon, `integrity_check: ok`,
+  kopia bazy przed restartem), `/mastermind.html` serwowany bajt w bajt z repo; próba na
+  produkcji w Chromium 900×900 z kontem próbowym (założonym i usuniętym): rejestracja →
+  folder „Gry" → okno z ramką → diagnostyka 17/17 → partia do wygranej, zero błędów konsoli.
+- Testy: frontend 1229 → 1264 (okno aplikacji + logika z pliku gry), backend bez zmian (312);
+  razem **1576**.
