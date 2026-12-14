@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-14 — poprawka IcePanel: zagnieżdżone typy grupujące znikały z widoków
+
+Zgłoszenie człowieka (projekt „Yy” na produkcji): kontener „dd” włożony w kontener
+Kafka oraz węzeł wdrożenia włożony w „dd” były nie do zobaczenia po zagłębieniu.
+Przyczyna: hierarchia (`canBeChildOf`) dozwala typom grupującym zagnieżdżać się
+w sobie, ale `deriveView` filtrował dzieci fokusu jednym tierem właściwym dla
+poziomu widoku (C3→tylko tier 3) i globalnie wyrzucał `deployment_node`.
+Nowa zasada: wnętrze fokusu to jego bezpośrednie dzieci — co tam zagnieżdżysz,
+to u rodzica widzisz; węzeł wdrożenia wprost na systemie nadal należy do widoku
+wdrożenia. +5 testów regresji na dokładnym kształcie drzewa z produkcji;
+wdrożone i sprawdzone w przeglądarce na `note.wincyj.pl` (4/4, konto tymczasowe
+usunięte). Frontend 1549 → 1554.
+
 ## 2026-12-14 — TASK-008: NOTE IcePanel — modelowanie architektury C4 (jeden model, wiele widoków)
 
 Nowa aplikacja **NOTE IcePanel** (ikona góry lodowej) na pulpicie: profesjonalne
@@ -17,7 +30,7 @@ istniejących plikach są wyłącznie addytywne (manifest, schematy, rejestr, ik
   PREZENTACJĘ: fokus, poziom, pozycje elementów, przypięcia/ukrycia. Zmiana
   nazwy komponentu w C3 jest widoczna w każdym widoku; pozycja elementu jest
   lokalna dla widoku. `deriveView` wyciąga z modelu to, co ma być na diagramu:
-  dzieci fokusu pasujące do poziomu (C2→kontenery, C3→komponenty, C4→kod),
+  wszystkie bezpośrednie dzieci fokusa (patrz poprawka wyżej),
   bezpośrednich sąsiadów z poziomów zewnętrznych (C1/C2→aktorzy i systemy,
   C3→+kontenery, C4→+komponenty) oraz relacje, których OBIE końce są w widoku.
 - **Nawigacja C1→C2→C3→C4 i z powrotem:** klik/dwuklik w element tworzy lub

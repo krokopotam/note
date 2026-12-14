@@ -157,7 +157,7 @@ export function deriveView(
           }
         }
       } else if (childTier !== null) {
-        // Wnętrze fokusu to jego bezpośrednie dzieci — co w nie zagnieźdzdzisz,
+        // Wnętrze fokusu to jego bezpośrednie dzieci — co w nich zagnieżdżysz,
         // to u rodzica widzisz, nawet gdy typ nie pasuje do poziomu widoku
         // (kontener w kontenerze, węzeł w kontenerze — hierarchia na to zezwala,
         // więc widok nie może ich chować). Wyjątek: węzły wdrożenia siedzące
