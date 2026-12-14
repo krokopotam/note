@@ -131,6 +131,46 @@ describe('derive — poziomy C4', () => {
   });
 });
 
+describe('derive — zagnieżdżone typy grupujące (kafka/dd/węzeł z produkcji)', () => {
+  function nested(): IcePanelModel {
+    return {
+      format: 1,
+      elements: [
+        el('sys', 'software_system'),
+        el('kafka', 'container', { parent_id: 'sys' }),
+        el('dd', 'container', { parent_id: 'kafka' }),
+        el('wez', 'deployment_node', { parent_id: 'dd' }),
+        el('cmp', 'component', { parent_id: 'dd' }),
+        el('node_sys', 'deployment_node', { parent_id: 'sys' }),
+      ],
+      relations: [rel('dd', 'kafka'), rel('wez', 'dd')],
+    };
+  }
+
+  it('kontener w kontenerze widać u rodzica na C3 (dd w widoku Kafka)', () => {
+    expect(ids(nested(), 'kafka', 'c3')).toContain('dd');
+  });
+
+  it('węzeł w kontenerze widać u rodzica na C3 (Węzeł w widoku dd)', () => {
+    const shown = ids(nested(), 'dd', 'c3');
+    expect(shown).toContain('wez');
+    expect(shown).toContain('cmp');
+  });
+
+  it('relacja dd→Kafka widać w widoku Kafka — oba końce w widoku', () => {
+    const edges = deriveView(nested(), { focus_id: 'kafka', level: 'c3' }, viewData()).edges.map((e) => e.relation.id);
+    expect(edges).toContain('dd->kafka');
+  });
+
+  it('wnuki fokusa (wez w widoku Kafka) nie wchodzą — strzeże ich przodek fokusu', () => {
+    expect(ids(nested(), 'kafka', 'c3')).not.toContain('wez');
+  });
+
+  it('węzeł wprost na systemie zostaje poza C2 — należy do widoku wdrożenia', () => {
+    expect(ids(nested(), 'sys', 'c2')).not.toContain('node_sys');
+  });
+});
+
 describe('derive — relacje i przypięcia', () => {
   it('relacja widoczna tylko, gdy oba końce są w widoku', () => {
     const model = fixture();

@@ -7,9 +7,11 @@
  *
  * - krajobraz (fokus = null): wszystkie systemy i ludzie najwyższego poziomu
  *   plus ich sąsiedzi z niższych lub równorzędnych poziomów,
- * - widok z fokusem: fokus (jako granica, jeśli poziom pokazuje wnętrze),
- *   jego dzieci pasujące do poziomu widoku (C2→kontenery, C3→komponenty,
- *   C4→kod) oraz elementy zewnętrzne powiązane relacjami z fokusem lub jego
+ * - widok z fokusem: fokus (jako granica, jeśli poziom pokazuje wnętrze) i
+ *   WSZYSTKIE jego bezpośrednie dzieci — hierarchia dozwala zagnieżdżać typy
+ *   grupujące (kontener w kontenerze, węzeł w kontenerze), więc widok nie może
+ *   ich chować; węzły wdrożenia wprost na systemie zostają widokowi wdrożenia.
+ *   Dodatkowo elementy zewnętrzne powiązane relacjami z fokusem lub jego
  *   dziećmi — ale tylko z poziomów „zewnętrznych" (aktorzy i systemy w C2,
  *   … kontenery w C3), żeby C2 nie brodziło w cudzych komponentach,
  * - przypięte elementy dołączają się do widoku, ukryte z niego wypadają,
@@ -155,8 +157,14 @@ export function deriveView(
           }
         }
       } else if (childTier !== null) {
+        // Wnętrze fokusu to jego bezpośrednie dzieci — co w nie zagnieźdzdzisz,
+        // to u rodzica widzisz, nawet gdy typ nie pasuje do poziomu widoku
+        // (kontener w kontenerze, węzeł w kontenerze — hierarchia na to zezwala,
+        // więc widok nie może ich chować). Wyjątek: węzły wdrożenia siedzące
+        // bezpośrednio na systemie — te należą do widoku wdrożenia.
         for (const child of childrenOf(model, focus.id)) {
-          if (tierOf(child) === childTier && child.kind !== 'deployment_node') visible.add(child.id);
+          if (child.kind === 'deployment_node' && focusTier <= 1) continue;
+          visible.add(child.id);
         }
       }
 
