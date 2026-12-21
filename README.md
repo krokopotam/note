@@ -587,7 +587,10 @@ Zapis modelu wymaga formatu `1` i poprawnej struktury C4: unikalnych ID, istniej
 i końców relacji oraz dozwolonej hierarchii. Przywracanie wersji przyjmuje opcjonalne `base_rev`
 (obecny frontend wysyła je zawsze), a `/changes` przesuwa watermark tylko po odebranych wierszach
 strony. Duży model bez danych w zdarzeniu jest pobierany osobnym żądaniem. Lista kandydatów do
-zaproszenia (`/shareable`) jest dostępna wyłącznie dla właściciela projektu.
+zaproszenia (`/shareable`) jest dostępna wyłącznie dla właściciela projektu. Nawigacja może użyć
+opcjonalnego `find_or_create: true` w `POST /views`; zwykłe tworzenie widoku zachowuje dotychczasową
+semantykę. Widok `deployment` jest ograniczony do fokusu, a Viewer może przeglądać istniejące widoki
+bez prawa ich tworzenia.
 
 ## Gry
 

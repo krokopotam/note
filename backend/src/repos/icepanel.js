@@ -461,6 +461,28 @@ export function createView(db, userId, projectId, { name = '', description = '',
   return detail;
 }
 
+/**
+ * Navigation find-or-create. The check and insert run synchronously in the
+ * single Node process, so two navigation requests cannot both create a view.
+ * Explicit view creation keeps its old, non-idempotent behavior.
+ */
+export function findOrCreateView(db, userId, projectId, input, now = nowIso()) {
+  const project = requireProject(db, userId, projectId);
+  const focusId = input.focus_id ?? null;
+  const existing = db
+    .prepare(
+      `SELECT id FROM icepanel_views
+        WHERE project_id = ? AND level = ? AND focus_id IS ?
+        LIMIT 1`,
+    )
+    .get(projectId, input.level, focusId);
+  if (existing) return getView(db, userId, projectId, existing.id);
+  if (project.role === 'read') {
+    throw new HttpError(403, 'not_editable', 'nie można utworzyć widoku w trybie tylko do odczytu');
+  }
+  return createView(db, userId, projectId, input, now);
+}
+
 export function patchView(db, userId, projectId, viewId, patch, now = nowIso()) {
   requireProject(db, userId, projectId, { edit: true });
   const detail = getView(db, userId, projectId, viewId);

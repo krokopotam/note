@@ -199,6 +199,25 @@ describe('derive — relacje i przypięcia', () => {
   });
 });
 
+describe('derive — deployment scope', () => {
+  it('does not leak deployment nodes or containers from another focus', () => {
+    const model: IcePanelModel = {
+      format: 1,
+      elements: [
+        el('sys-a', 'software_system'),
+        el('node-a', 'deployment_node', { parent_id: 'sys-a' }),
+        el('con-a', 'container', { parent_id: 'sys-a' }),
+        el('sys-b', 'software_system'),
+        el('node-b', 'deployment_node', { parent_id: 'sys-b' }),
+        el('con-b', 'container', { parent_id: 'sys-b' }),
+      ],
+      relations: [],
+    };
+
+    expect(ids(model, 'sys-a', 'deployment')).toEqual(['con-a', 'node-a', 'sys-a']);
+  });
+});
+
 describe('derive — układ', () => {
   it('pozycje z layoutu widoku wygrywają nad automatycznym rozmieszczeniem', () => {
     const model = fixture();

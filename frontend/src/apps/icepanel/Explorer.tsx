@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ICEPANEL_ELEMENT_KINDS } from '@note/shared/manifest';
 import { useIcePanel } from './icepanelStore';
-import { canBeChildOf, childrenOf, KIND_LABELS, searchModel, tierOf } from './model';
+import { canBeChildOf, canHaveChildren, childrenOf, KIND_LABELS, searchModel, tierOf } from './model';
 import type { IcePanelElement, IcePanelModel } from '../../api/types';
 import styles from './Explorer.module.css';
 
@@ -70,7 +70,7 @@ function Row({ element, model, depth, selection, collapsedSet, onToggle, readOnl
         <span className={styles.dot} style={{ background: TIER_DOT[tierOf(element)] ?? '#5b6b85' }} />
         <span className={styles.name}>{element.name || element.id}</span>
         <span className={styles.kind}>{KIND_LABELS[element.kind] ?? element.kind}</span>
-        {!readOnly && (
+        {!readOnly && canHaveChildren(element) && (
           <button
             type="button"
             className={styles.rowAdd}
@@ -189,7 +189,9 @@ function AddMenu({
 }) {
   const parent = parentId === null ? null : model.elements.find((element) => element.id === parentId);
   const kinds = ICEPANEL_ELEMENT_KINDS.filter((kind) => {
-    if (parentId === null) return kind === 'person' || kind === 'software_system' || kind === 'deployment_node';
+    if (parentId === null) {
+      return kind === 'person' || kind === 'software_system' || kind === 'external_system' || kind === 'deployment_node';
+    }
     const dummy: IcePanelElement = {
       id: '__dummy__',
       kind,
@@ -204,7 +206,7 @@ function AddMenu({
       props: {},
       custom_fields: [],
     };
-    return parent ? canBeChildOf(model, dummy, parent) : false;
+    return parent ? canHaveChildren(parent) && canBeChildOf(model, dummy, parent) : false;
   });
 
   return (

@@ -164,6 +164,7 @@ export function rootOf(model: IcePanelModel, id: string): IcePanelElement | unde
  *   być wyższym poziomem od rodzica (węzeł mieści kontenery, pakiet klasy).
  */
 export function canBeChildOf(model: IcePanelModel, child: IcePanelElement, parent: IcePanelElement): boolean {
+  if (!canHaveChildren(parent)) return false;
   if (child.id === parent.id) return false;
   const childTier = tierOf(child);
   const parentTier = tierOf(parent);

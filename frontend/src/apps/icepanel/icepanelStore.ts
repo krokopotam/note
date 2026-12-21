@@ -115,6 +115,7 @@ function invalidateViewSave(projectId: number, viewId: number): void {
 interface IcePanelStore {
   status: 'idle' | 'loading' | 'ready' | 'error';
   error: string | null;
+  navigationError: string | null;
 
   projects: IcePanelProject[];
   listLoaded: boolean;
@@ -236,6 +237,7 @@ interface IcePanelStore {
 export const useIcePanel = create<IcePanelStore>((set, get) => ({
   status: 'idle',
   error: null,
+  navigationError: null,
 
   projects: [],
   listLoaded: false,
@@ -337,6 +339,7 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
     history.clear();
     set({
       projectId: id,
+      navigationError: null,
       project: doc.project,
       views: doc.views,
       members: doc.members,
@@ -384,6 +387,7 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
     }
     set({
       projectId: null,
+      navigationError: null,
       project: null,
       views: [],
       members: [],
@@ -485,6 +489,7 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
           ? [...get().navStack, current].slice(-30)
           : get().navStack,
       viewId: id,
+      navigationError: null,
       view: detail.view,
       viewData: detail.data,
       viewRev: detail.view.rev,
@@ -511,27 +516,44 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
    * dla zagłębiania, powrotu, okruszków i „nowego widoku".
    */
   async openViewFor(focusId: string | null, level: IcePanelLevel, name: string): Promise<void> {
-    const { projectId, views } = get();
+    const { projectId, views, project } = get();
     if (!projectId) return;
     const existing = views.find(
       (view) => (view.focus_id ?? null) === focusId && view.level === level,
     );
     if (existing) {
+      set({ navigationError: null });
       await get().openView(existing.id);
       return;
     }
-    const detail = await icepanelApi.createView(projectId, {
-      name: name.slice(0, ICEPANEL_NAME_MAX),
-      focus_id: focusId,
-      level,
-    });
-    set({ views: [...get().views, detail.view] });
-    await get().openView(detail.view.id);
+    if (project?.role === 'read') {
+      set({ navigationError: `Widok „${name}” nie istnieje. Wybierz istniejący widok z listy.` });
+      return;
+    }
+    try {
+      const detail = await icepanelApi.createView(
+        projectId,
+        {
+          name: name.slice(0, ICEPANEL_NAME_MAX),
+          focus_id: focusId,
+          level,
+        },
+        true,
+      );
+      set({ views: upsertView(get().views, detail.view), navigationError: null });
+      await get().openView(detail.view.id);
+    } catch (error) {
+      set({ navigationError: messageOf(error) });
+    }
   },
 
   async createView(name, options = {}) {
-    const { projectId } = get();
+    const { projectId, project } = get();
     if (!projectId) return;
+    if (project?.role === 'read') {
+      set({ navigationError: 'Tryb tylko do odczytu nie pozwala tworzyć widoków.' });
+      return;
+    }
     const detail = await icepanelApi.createView(projectId, {
       name: name.slice(0, ICEPANEL_NAME_MAX) || ICEPANEL_DEFAULT_VIEW_NAME,
       focus_id: options.focusId ?? null,
@@ -1277,6 +1299,7 @@ export function flushIcePanelSave(): void {
 const INITIAL_STATE: Partial<IcePanelStore> = {
   status: 'idle',
   error: null,
+  navigationError: null,
   projects: [],
   listLoaded: false,
   query: '',

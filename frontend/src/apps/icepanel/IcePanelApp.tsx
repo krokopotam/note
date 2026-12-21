@@ -27,6 +27,7 @@ export function IcePanelApp(_props: AppProps) {
   const saveStates = useIcePanel((state) => `${state.modelSaveState}|${state.viewSaveState}`);
   const modelConflict = useIcePanel((state) => state.modelConflict);
   const viewConflict = useIcePanel((state) => state.viewConflict);
+  const navigationError = useIcePanel((state) => state.navigationError);
   const canUndo = useIcePanel((state) => state.canUndo);
   const canRedo = useIcePanel((state) => state.canRedo);
   const tool = useIcePanel((state) => state.tool);
@@ -258,6 +259,12 @@ export function IcePanelApp(_props: AppProps) {
             </button>
           </header>
 
+          {navigationError && (
+            <div className={styles.banners} data-testid="navigation-error">
+              <div className={styles.bannerWarn}>{navigationError}</div>
+            </div>
+          )}
+
           {(modelConflict || viewConflict) && (
             <div className={styles.banners} data-testid="banners">
               {modelConflict && (
@@ -335,7 +342,7 @@ export function IcePanelApp(_props: AppProps) {
                     ✦
                   </button>
                 )}
-                {!readOnly && view && (
+                {view && (
                   <button
                     type="button"
                     className={styles.toolButton}
@@ -345,7 +352,7 @@ export function IcePanelApp(_props: AppProps) {
                     ⬉
                   </button>
                 )}
-                {!readOnly && navStack.length > 0 && (
+                {navStack.length > 0 && (
                   <button
                     type="button"
                     className={styles.toolButton}

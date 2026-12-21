@@ -983,7 +983,13 @@ function validIcePanelModelStructure(model) {
     byId.set(element.id, element);
   }
 
+  const canHaveChildren = (element) => {
+    const tier = ICEPANEL_KIND_TIERS[element.kind] ?? 0;
+    return (tier >= 1 && tier <= 3) || ICEPANEL_GROUPING_KINDS.includes(element.kind);
+  };
+
   const canBeChild = (child, parent) => {
+    if (!canHaveChildren(parent)) return false;
     if (child.id === parent.id) return false;
     const childTier = ICEPANEL_KIND_TIERS[child.kind] ?? 0;
     const parentTier = ICEPANEL_KIND_TIERS[parent.kind] ?? 0;
@@ -1100,6 +1106,7 @@ export const IcePanelViewCreateSchema = z.object({
   description: z.string().trim().max(ICEPANEL_DESCRIPTION_MAX).default(''),
   focus_id: z.string().trim().max(64).nullable().default(null),
   level: z.enum(ICEPANEL_LEVELS).default('c1'),
+  find_or_create: z.boolean().optional(),
 });
 
 export const IcePanelViewPatchSchema = z

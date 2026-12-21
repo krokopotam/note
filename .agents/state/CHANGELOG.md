@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-21 — TASK-008: IcePanel — poprawki behawioralne po review produktu
+- Osoba jest liściem hierarchii: system nie może być jej dzieckiem ani w frontendzie, ani w API.
+- `external_system` można dodać jako element główny; widok `deployment` nie miesza już fokusów.
+- Viewer może nawigować po istniejących widokach, a brak widoku pokazuje komunikat zamiast żądania 403.
+- Nawigacja używa opcjonalnego `find_or_create`, eliminując duplikaty przy równoległych kliknięciach;
+  zwykłe tworzenie widoku pozostaje bez zmian. Dodano nazwy ludzi na płótnie i testy regresji.
+- Files: `frontend/src/apps/icepanel/**`, `backend/src/repos/icepanel.js`,
+  `backend/src/http/routes/icepanel.js`, `backend/test/icepanel.api.test.js`, `shared/schemas.js`.
+- Testy: backend 390, frontend 1571; pełny suite, lint i build przechodzą.
+- Wdrożone 2026-12-21 na `note.wincyj.pl`; produkcyjna próba potwierdziła 400/200, idempotentny
+  find-or-create oraz 403/201 dla Viewera. Konta testowe usunięte.
+
 ## 2026-12-21 — TASK-008: IcePanel — review synchronizacji, zapisów i walidacji
 - Naprawiono pomijanie zdarzeń po stronie 200 w `/changes`, synchronizację dużych modeli, batche widoków i watermark przy brudnym stanie.
 - Zabezpieczono autosave tokenami per projekt/widok, kolejką zapisów i flushowaniem przed nawigacją; restore i konflikty używają `base_rev`.

@@ -82,8 +82,12 @@ export const icepanelApi = {
   createView: (
     projectId: number,
     input: { name?: string; description?: string; focus_id?: string | null; level?: string },
+    findOrCreate = false,
   ) =>
-    request<IcePanelViewDetail>(`/icepanel/projects/${projectId}/views`, { method: 'POST', body: input }),
+    request<IcePanelViewDetail>(`/icepanel/projects/${projectId}/views`, {
+      method: 'POST',
+      body: { ...input, ...(findOrCreate ? { find_or_create: true } : {}) },
+    }),
 
   view: (projectId: number, viewId: number) =>
     request<IcePanelViewDetail>(`/icepanel/projects/${projectId}/views/${viewId}`),

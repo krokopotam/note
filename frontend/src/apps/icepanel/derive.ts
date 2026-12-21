@@ -142,17 +142,21 @@ export function deriveView(
       const childTier = childTierForLevel(view.level, focusTier);
 
       if (view.level === 'deployment') {
-        // Wdrożenie: kontenery fokusu + węzły wdrożenia (jako containery infrastruktury)
-        // + kontenery siedzące w tych węzłach.
-        for (const element of model.elements) {
-          if (element.kind === 'deployment_node') visible.add(element.id);
+        // Deployment is scoped to the focus subtree. If the focus is hosted by
+        // a deployment node, that node and its containers are in scope too;
+        // other systems must never leak into this view.
+        const focusAndHosts = new Set([focus.id]);
+        for (const ancestor of ancestorsOf(model, focus.id)) {
+          if (ancestor.kind === 'deployment_node') focusAndHosts.add(ancestor.id);
         }
         for (const element of model.elements) {
-          if (element.parent_id === null || element.parent_id === focus.id) {
-            if (tierOf(element) === 2 && element.kind !== 'deployment_node') visible.add(element.id);
-          }
-          const parent = element.parent_id ? byId.get(element.parent_id) : undefined;
-          if (parent?.kind === 'deployment_node' && visible.has(parent.id) && tierOf(element) === 2) {
+          const ancestors = ancestorsOf(model, element.id).map((ancestor) => ancestor.id);
+          const inScope =
+            element.id === focus.id ||
+            ancestors.includes(focus.id) ||
+            ancestors.some((id) => focusAndHosts.has(id)) ||
+            focusAndHosts.has(element.id);
+          if (inScope && (element.kind === 'deployment_node' || tierOf(element) === 2)) {
             visible.add(element.id);
           }
         }

@@ -25,6 +25,7 @@ import {
   deleteProject,
   deleteView,
   duplicateProject,
+  findOrCreateView,
   getView,
   inviteCandidates,
   listChanges,
@@ -185,7 +186,10 @@ export function icepanelRouter(db) {
   router.post('/projects/:id/views', (req, res) => {
     const projectId = idOf(req.params.id, 'projekt');
     const input = parseOrThrow(IcePanelViewCreateSchema, req.body, 'validation_error');
-    res.status(201).json(createView(db, req.userId, projectId, input));
+    const view = req.body?.find_or_create === true
+      ? findOrCreateView(db, req.userId, projectId, input)
+      : createView(db, req.userId, projectId, input);
+    res.status(201).json(view);
   });
 
   router.get('/projects/:id/views/:viewId', (req, res) => {

@@ -270,6 +270,33 @@ describe('okno IcePanel', () => {
     expect(await screen.findByTestId('share-dialog')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'odwołaj' })).not.toBeInTheDocument();
     expect(api.shareable).not.toHaveBeenCalled();
+
+    const canvasNode = document.querySelector('[data-node-id="sys"]');
+    fireEvent.doubleClick(canvasNode as Element);
+    expect(await screen.findByTestId('navigation-error')).toHaveTextContent('nie istnieje');
+    expect(api.createView).not.toHaveBeenCalled();
+  });
+
+  it('allows adding an external system as a root element', async () => {
+    await openApp();
+    fireEvent.click(screen.getByTitle('Dodaj element główny'));
+    const menu = await screen.findByTestId('explorer-add-menu');
+    const external = within(menu).getByRole('menuitem', { name: 'System zewnętrzny' });
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue('Zewnętrzny system');
+
+    fireEvent.click(external);
+
+    await waitFor(() =>
+      expect(
+        useIcePanel.getState().model?.elements.some(
+          (element) =>
+            element.kind === 'external_system' &&
+            element.parent_id === null &&
+            element.name === 'Zewnętrzny system',
+        ),
+      ).toBe(true),
+    );
+    prompt.mockRestore();
   });
 
   it('renders the person name on the canvas', async () => {

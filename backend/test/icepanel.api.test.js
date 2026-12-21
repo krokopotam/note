@@ -473,6 +473,53 @@ describe('icepanel — review regressions', () => {
     expect(doc.body.model.rev).toBe(4);
   });
 
+  it('rejects a system nested under a person', async () => {
+    const { owner, projectId } = await open('review');
+    const invalid = {
+      format: 1,
+      elements: [
+        element('per', { kind: 'person' }),
+        element('sys', { kind: 'software_system', parent_id: 'per' }),
+      ],
+      relations: [],
+    };
+
+    const response = await owner.api
+      .put(`/api/icepanel/projects/${projectId}/model`)
+      .send({ data: invalid, base_rev: 1 });
+    expect(response.status).toBe(400);
+    const doc = await owner.api.get(`/api/icepanel/projects/${projectId}`);
+    expect(doc.body.model.data.elements).toEqual([]);
+  });
+
+  it('find_or_create is idempotent and read-only users cannot create missing views', async () => {
+    const { owner, projectId } = await open('review');
+    const input = { name: 'C2', focus_id: 'sys', level: 'c2', find_or_create: true };
+    const [first, second] = await Promise.all([
+      owner.api.post(`/api/icepanel/projects/${projectId}/views`).send(input),
+      owner.api.post(`/api/icepanel/projects/${projectId}/views`).send(input),
+    ]);
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect(second.body.view.id).toBe(first.body.view.id);
+    const views = await owner.api.get(`/api/icepanel/projects/${projectId}/views`);
+    expect(views.body.items.filter((view) => view.focus_id === 'sys' && view.level === 'c2')).toHaveLength(1);
+
+    const ola = await signInAnother({ app: owner.app }, { username: 'ola' });
+    await owner.api
+      .put(`/api/icepanel/projects/${projectId}/members`)
+      .send({ user_id: ola.user.id, permission: 'read' });
+    const existing = await ola.api
+      .post(`/api/icepanel/projects/${projectId}/views`)
+      .send(input);
+    expect(existing.status).toBe(201);
+    expect(existing.body.view.id).toBe(first.body.view.id);
+    const missing = await ola.api
+      .post(`/api/icepanel/projects/${projectId}/views`)
+      .send({ ...input, focus_id: 'other', level: 'c3' });
+    expect(missing.status).toBe(403);
+  });
+
   it('marks large model events for a client-side reload', async () => {
     const { owner, projectId } = await open('review');
     const largeModel = {

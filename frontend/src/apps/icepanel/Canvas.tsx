@@ -313,7 +313,6 @@ export function Canvas({ readOnly }: { readOnly: boolean }) {
   };
 
   const onNodeDoubleClick = (node: DerivedNode) => {
-    if (readOnly) return;
     if (canHaveChildren(node.element)) void useIcePanel.getState().drillInto(node.element.id);
   };
 

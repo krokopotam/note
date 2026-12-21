@@ -306,6 +306,16 @@ describe('model — review regressions', () => {
     expect(result.model).toBe(before);
   });
 
+  it('does not allow a system to become a child of a person', () => {
+    const before = ladder();
+    const person = elementById(before, 'per')!;
+    const system = elementById(before, 'sys')!;
+
+    expect(canHaveChildren(person)).toBe(false);
+    expect(canBeChildOf(before, system, person)).toBe(false);
+    expect(addElement(before, { kind: 'software_system', name: 'Niedozwolone', parentId: 'per' }).error).toBeTruthy();
+  });
+
   it('accepts a valid hierarchy regardless of element order in the array', () => {
     const reversed = ladder();
     reversed.elements.reverse();

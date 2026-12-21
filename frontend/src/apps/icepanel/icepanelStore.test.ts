@@ -274,7 +274,7 @@ describe('store — nawigacja C4 (find-or-create widoku)', () => {
       name: 'con — Komponenty (C3)',
       focus_id: 'con',
       level: 'c3',
-    });
+    }, true);
     expect(useIcePanel.getState().viewId).toBe(12);
   });
 
@@ -286,7 +286,7 @@ describe('store — nawigacja C4 (find-or-create widoku)', () => {
     api.view.mockResolvedValue(detail({ view: viewMeta({ id: 13, focus_id: 'sys', level: 'c2' }) }));
 
     await useIcePanel.getState().goUp();
-    expect(api.createView).toHaveBeenCalledWith(1, { name: 'sys — Kontenery (C2)', focus_id: 'sys', level: 'c2' });
+    expect(api.createView).toHaveBeenCalledWith(1, { name: 'sys — Kontenery (C2)', focus_id: 'sys', level: 'c2' }, true);
     expect(api.view).toHaveBeenLastCalledWith(1, 13);
   });
 
@@ -298,7 +298,7 @@ describe('store — nawigacja C4 (find-or-create widoku)', () => {
     api.view.mockResolvedValue(detail({ view: viewMeta({ id: 13, focus_id: 'sys', level: 'c1' }) }));
 
     await useIcePanel.getState().goUp();
-    expect(api.createView).toHaveBeenCalledWith(1, { name: 'sys — Kontekst (C1)', focus_id: 'sys', level: 'c1' });
+    expect(api.createView).toHaveBeenCalledWith(1, { name: 'sys — Kontekst (C1)', focus_id: 'sys', level: 'c1' }, true);
   });
 
   it('goBack wraca po stosie i nie zalega nim po powrocie', async () => {
@@ -330,7 +330,7 @@ describe('store — nawigacja C4 (find-or-create widoku)', () => {
       name: 'sys — Kontekst (C1)',
       focus_id: 'sys',
       level: 'c1',
-    });
+    }, true);
   });
 
   it('okruszek kontenera rodzi widok jego wnętrza (C3)', async () => {
@@ -346,7 +346,7 @@ describe('store — nawigacja C4 (find-or-create widoku)', () => {
       name: 'con — Komponenty (C3)',
       focus_id: 'con',
       level: 'c3',
-    });
+    }, true);
   });
 });
 
@@ -585,6 +585,30 @@ describe('store — review regressions', () => {
     expect(api.saveView).toHaveBeenCalledTimes(1);
     expect(api.saveView.mock.calls[0][3]).toBe(1);
     expect(useIcePanel.getState().viewId).toBe(11);
+  });
+
+  it('lets read-only users open existing views and explains missing ones', async () => {
+    api.project.mockResolvedValue(
+      doc({
+        project: project({ role: 'read' }),
+        views: [viewMeta({ id: 10, focus_id: 'sys', level: 'c2' })],
+      }),
+    );
+    api.view.mockImplementation(async (projectId, id) =>
+      detail({
+        view: viewMeta({ id, project_id: projectId, focus_id: 'sys', level: 'c2' }),
+        data: viewData({ focus_id: 'sys', level: 'c2' }),
+      }),
+    );
+    await useIcePanel.getState().openProject(1);
+
+    await useIcePanel.getState().openViewFor('sys', 'c3', 'Brak widoku');
+    expect(useIcePanel.getState().navigationError).toContain('nie istnieje');
+    expect(api.createView).not.toHaveBeenCalled();
+
+    await useIcePanel.getState().openViewFor('sys', 'c2', 'Istniejący widok');
+    expect(useIcePanel.getState().viewId).toBe(10);
+    expect(useIcePanel.getState().navigationError).toBeNull();
   });
 
   it('does not mutate or save a read-only project from store actions', async () => {
