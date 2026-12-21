@@ -34,6 +34,7 @@ import {
   NOTE_TITLE_MAX,
   CHAT_ATTACHMENTS_PER_MESSAGE,
   FILE_NAME_MAX,
+  FILE_DOWNLOAD_LINK_MAX_MINUTES,
   FILE_PERMISSIONS,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -287,6 +288,19 @@ export const FilePageSchema = z.object({ items: z.array(FileSchema) });
 /** Rename only — the bytes never change identity, only their label. */
 export const FilePatchSchema = z.object({
   name: z.string().trim().min(1).max(FILE_NAME_MAX),
+});
+
+/** A public link is valid for a bounded window, never for an indefinite time. */
+export const FileDownloadLinkCreateSchema = z.object({
+  expires_in_minutes: z.number().int().min(1).max(FILE_DOWNLOAD_LINK_MAX_MINUTES),
+});
+
+export const FileDownloadLinkSchema = z.object({
+  id: z.number().int(),
+  file_id: z.number().int(),
+  url: z.string(),
+  created_at: z.string(),
+  expires_at: z.string(),
 });
 
 /**

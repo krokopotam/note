@@ -469,6 +469,14 @@ Limit pliku to 100 MB (`MAX_UPLOAD_MB`). Upload idzie strumieniowo na dysk — c
 buforowane w pamięci procesu, więc kilka dużych wysłań naraz nie podnosi RAM-u. W nginx blok
 `/api/files/` ma osobno `client_max_body_size 105m` i `proxy_request_buffering off`.
 
+Właściciel i osoba z rolą `edit` mogą w menu pliku wybrać **Link do pobrania** i podać czas
+ważności (domyślnie 60 minut, maksymalnie 7 dni). Serwer zwraca adres
+`/api/files/public/<token>/download`, który działa bez konta NOTE. Token ma 256 bitów entropii;
+w bazie `file_download_links` jest wyłącznie jego hash SHA-256. Wygasły lub nieznany token
+zwraca 404, a usunięcie pliku unieważnia wszystkie jego linki. Pozostałe trasy `/api/files/`
+wymagają nadal sesji; rola `read` nie może tworzyć linków publicznych. Migracja
+`031_file_download_links.sql` dodaje tabelę linków i klucze kaskadowe.
+
 ## NOTE Architect
 
 Projektowanie architektury systemów IT: projekty z wieloma diagramami, w których rysuje się

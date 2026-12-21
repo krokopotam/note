@@ -8,6 +8,7 @@
  */
 import { Router } from 'express';
 import {
+  FileDownloadLinkCreateSchema,
   FilePatchSchema,
   FileResourceCreateSchema,
   FileResourcePatchSchema,
@@ -27,6 +28,8 @@ import {
   shareableUsers,
 } from '../../repos/resources.js';
 import { addFile, deleteFile, displayName, getFile, getFileForDownload, listFiles, renameFile } from '../../repos/files.js';
+import { createFileDownloadLink, findValidFileDownloadLink } from '../../repos/fileDownloadLinks.js';
+import { downloadLinkPath, hashDownloadLinkToken, newDownloadLinkToken } from '../../files/links.js';
 
 const idOf = (raw, label = 'id') => {
   const id = Number(raw);
@@ -176,6 +179,32 @@ export function filesRouter(db, { store, maxUploadBytes = MAX_UPLOAD_MB * 1024 *
     req.pipe(target.stream);
   });
 
+  /** Create a bearer link for somebody who does not need a NOTE account. */
+  router.post('/:id/download-links', (req, res) => {
+    const fileId = idOf(req.params.id, 'plik');
+    const { expires_in_minutes: minutes } = parseOrThrow(
+      FileDownloadLinkCreateSchema,
+      req.body,
+      'validation_error',
+    );
+    const createdAt = new Date();
+    const expiresAt = new Date(createdAt.getTime() + minutes * 60_000).toISOString();
+    const token = newDownloadLinkToken();
+    const result = createFileDownloadLink(db, req.userId, fileId, {
+      tokenHash: hashDownloadLinkToken(token),
+      createdAt: createdAt.toISOString(),
+      expiresAt,
+    });
+
+    if (result.error === 'permission') {
+      throw new HttpError(403, 'read_only', 'ten zasób jest tylko do odczytu');
+    }
+    if (result.error) throw notFound('plik');
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(201).json({ ...result.link, url: downloadLinkPath(token) });
+  });
+
   // Uwaga: ten router wisi na /api/files, więc pojedynczy plik to /api/files/:id.
   // Trasy statyczne (/resources, /users) są zadeklarowane wyżej i przez to wygrywają.
   router.get('/:id', (req, res) => {
@@ -232,4 +261,32 @@ export function attachmentHeader(name) {
     .replace(/[^\x20-\x7e]/g, '_')
     .replace(/["\\]/g, '_');
   return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+
+/**
+ * The only file route outside the session guard. It is mounted at
+ * /api/files/public before requireAuth; every other /api/files route stays private.
+ */
+export function publicFilesRouter(db, { store }) {
+  const router = Router();
+
+  router.get('/:token/download', (req, res) => {
+    const found = findValidFileDownloadLink(db, hashDownloadLinkToken(req.params.token));
+    if (!found) {
+      throw new HttpError(404, 'not_found', 'link nie istnieje lub wygasł');
+    }
+
+    const stream = store.read(found.resource_id, found.stored_name);
+    if (!stream) throw new HttpError(410, 'file_missing', 'pliku nie ma już na dysku');
+
+    res.setHeader('Content-Type', found.content_type);
+    res.setHeader('Content-Length', String(found.size));
+    res.setHeader('Content-Disposition', attachmentHeader(found.name));
+    // An expired link must not remain downloadable from a browser or proxy cache.
+    res.setHeader('Cache-Control', 'no-store');
+    stream.on('error', () => res.destroy());
+    stream.pipe(res);
+  });
+
+  return router;
 }

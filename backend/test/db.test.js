@@ -30,6 +30,7 @@ describe('database bootstrap', () => {
         'file_resources',
         'file_resource_members',
         'files',
+        'file_download_links',
         'message_attachments',
         'messages',
         'notes',
@@ -112,7 +113,8 @@ describe('database bootstrap', () => {
           name !== '011_games.sql' &&
           name !== '012_billiards.sql' &&
           name !== '013_pinball.sql' &&
-          name !== '014_arkanoid.sql',
+          name !== '014_arkanoid.sql' &&
+          name !== '031_file_download_links.sql',
       );
     files.forEach((name) => {
       db.exec(fs.readFileSync(new URL(name, MIGRATIONS), 'utf8'));
@@ -138,6 +140,7 @@ describe('database bootstrap', () => {
       '012_billiards.sql',
       '013_pinball.sql',
       '014_arkanoid.sql',
+      '031_file_download_links.sql',
     ]);
 
     const columns = db.prepare('PRAGMA table_info(files)').all().map((c) => c.name);
@@ -218,6 +221,7 @@ describe('database bootstrap', () => {
       { version: '028_gomoku.sql' },
       { version: '029_architect.sql' },
       { version: '030_icepanel.sql' },
+      { version: '031_file_download_links.sql' },
     ]);
     second.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -292,6 +296,7 @@ describe('upgrading a database that predates accounts', () => {
       '028_gomoku.sql',
       '029_architect.sql',
       '030_icepanel.sql',
+      '031_file_download_links.sql',
     ]);
 
     const owner = findByUsername(db, 'wincyj');

@@ -208,6 +208,10 @@ export const MAX_UPLOAD_MB = 100;
 export const FILE_NAME_MAX = 200;
 export const RESOURCE_NAME_MAX = 80;
 
+/** Public download links expire after a caller-chosen window (default: one hour). */
+export const FILE_DOWNLOAD_LINK_DEFAULT_MINUTES = 60;
+export const FILE_DOWNLOAD_LINK_MAX_MINUTES = 7 * 24 * 60;
+
 /** `read` = view and download, `edit` = also upload, rename and delete. */
 export const FILE_PERMISSIONS = ['read', 'edit'];
 

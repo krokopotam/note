@@ -8,6 +8,7 @@ import { request, uploadRaw } from '../../api/client';
  * is the one place besides `request()` that has to translate HTTP failures.
  */
 import type {
+  FileDownloadLink,
   FilePage,
   FileResource,
   ResourceDetail,
@@ -29,6 +30,11 @@ export const filesApi = {
   renameFile: (id: number, name: string) =>
     request<FilePage['items'][number]>(`/files/${id}`, { method: 'PATCH', body: { name } }),
   removeFile: (id: number) => request<void>(`/files/${id}`, { method: 'DELETE' }),
+  createDownloadLink: (id: number, expiresInMinutes: number) =>
+    request<FileDownloadLink>(`/files/${id}/download-links`, {
+      method: 'POST',
+      body: { expires_in_minutes: expiresInMinutes },
+    }),
 
   people: () => request<ShareableUsers>('/files/users'),
   setPermission: (resourceId: number, userId: number, permission: 'read' | 'edit' | null) =>

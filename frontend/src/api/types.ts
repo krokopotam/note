@@ -42,6 +42,7 @@ import type {
   UnreadSchema,
   DesktopItemSchema,
   DesktopItemsSchema,
+  FileDownloadLinkSchema,
   FilePageSchema,
   FileResourceSchema,
   FileSchema,
@@ -88,6 +89,7 @@ export type AuthUser = z.infer<typeof UserSchema>;
 export type FileResource = z.infer<typeof FileResourceSchema>;
 export type FileEntry = z.infer<typeof FileSchema>;
 export type FilePage = z.infer<typeof FilePageSchema>;
+export type FileDownloadLink = z.infer<typeof FileDownloadLinkSchema>;
 export type ResourceMember = z.infer<typeof ResourceMemberSchema>;
 export type ResourceDetail = z.infer<typeof ResourceDetailSchema>;
 export type ShareableUsers = z.infer<typeof ShareableUsersSchema>;

@@ -30,6 +30,7 @@ vi.mock('./filesApi', async (importOriginal) => {
       listFiles: vi.fn(),
       renameFile: vi.fn(),
       removeFile: vi.fn(),
+      createDownloadLink: vi.fn(),
       people: vi.fn(),
       setPermission: vi.fn(),
     },
@@ -82,6 +83,13 @@ beforeEach(() => {
   api.renameResource.mockImplementation(async (id, name) => resource(id, { name }));
   api.renameFile.mockImplementation(async (id, name) => file(id, { name }));
   api.removeFile.mockResolvedValue(undefined);
+  api.createDownloadLink.mockResolvedValue({
+    id: 1,
+    file_id: 10,
+    url: '/api/files/public/test-token/download',
+    created_at: '2026-03-04T10:20:00.000Z',
+    expires_at: '2026-03-04T11:20:00.000Z',
+  });
   api.removeResource.mockResolvedValue(undefined);
   api.createResource.mockImplementation(async (name) => resource(9, { name }));
   vi.mocked(uploadFile).mockImplementation(async (_resourceId, uploaded) =>
@@ -251,6 +259,23 @@ describe('sharing', () => {
     expect(screen.getByText(/tylko do odczytu/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Czynności pliku rachunek-10.pdf' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Czynności zasobu Wspólne' })).not.toBeInTheDocument();
+  });
+
+  it('creates a time-limited public link from the file menu', async () => {
+    renderFiles();
+    const row = await screen.findByTestId('file-10');
+
+    await pickRowAction(row, 'Czynności pliku rachunek-10.pdf', 'Link do pobrania');
+    const dialog = await screen.findByRole('dialog', { name: 'Link do pobrania' });
+    const lifetime = within(dialog).getByLabelText('Ważny przez (minuty)');
+    await userEvent.clear(lifetime);
+    await userEvent.type(lifetime, '30');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Utwórz link' }));
+
+    expect(api.createDownloadLink).toHaveBeenCalledWith(10, 30);
+    const url = await within(dialog).findByLabelText('Link do pobrania');
+    expect((url as HTMLInputElement).value).toContain('/api/files/public/test-token/download');
+    expect(within(dialog).getByText(/Ważny do:/)).toBeInTheDocument();
   });
 
   it('deletes a file when asked', async () => {

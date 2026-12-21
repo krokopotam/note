@@ -3,6 +3,7 @@ import { MAX_UPLOAD_MB } from '@note/shared/manifest';
 import { formatSize, formatStamp } from '../../shared/format';
 import { RowMenu } from '../../shared/RowMenu';
 import { downloadUrl } from './filesApi';
+import { DownloadLinkDialog } from './DownloadLinkDialog';
 import { useFiles } from './filesStore';
 import type { FileEntry, FileResource } from '../../api/types';
 import type { AppProps } from '../../shell/registry';
@@ -26,6 +27,7 @@ export function FilesApp(_props: AppProps) {
   const state = useFiles();
   const active = state.resources.find((resource) => resource.id === state.activeId) ?? null;
   const canEdit = active !== null && active.role !== 'read';
+  const [shareFile, setShareFile] = useState<FileEntry | null>(null);
 
   useEffect(() => {
     void useFiles.getState().load();
@@ -130,7 +132,12 @@ export function FilesApp(_props: AppProps) {
 
             <ul className={styles.list}>
               {state.files.map((file) => (
-                <FileRow key={file.id} file={file} canEdit={canEdit} />
+                <FileRow
+                  key={file.id}
+                  file={file}
+                  canEdit={canEdit}
+                  onShare={setShareFile}
+                />
               ))}
               {state.files.length === 0 && !state.filesError && (
                 <li className={styles.empty}>
@@ -143,6 +150,7 @@ export function FilesApp(_props: AppProps) {
 
         {state.error && <p className={styles.error}>{state.error}</p>}
       </section>
+      {shareFile && <DownloadLinkDialog file={shareFile} onClose={() => setShareFile(null)} />}
     </div>
   );
 }
@@ -298,7 +306,15 @@ function Sharing({ resource }: { resource: FileResource }) {
   );
 }
 
-function FileRow({ file, canEdit }: { file: FileEntry; canEdit: boolean }) {
+function FileRow({
+  file,
+  canEdit,
+  onShare,
+}: {
+  file: FileEntry;
+  canEdit: boolean;
+  onShare: (file: FileEntry) => void;
+}) {
   const rename = useFiles((state) => state.renameFile);
   const remove = useFiles((state) => state.removeFile);
   const [editing, setEditing] = useState(false);
@@ -345,6 +361,7 @@ function FileRow({ file, canEdit }: { file: FileEntry; canEdit: boolean }) {
           label={`Czynności pliku ${file.name}`}
           items={[
             { label: 'Zmień nazwę', onSelect: () => setEditing(true) },
+            { label: 'Link do pobrania', onSelect: () => onShare(file) },
             { label: 'Usuń', onSelect: () => void remove(file.id), danger: true },
           ]}
         />

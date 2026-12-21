@@ -13,7 +13,7 @@ import { createFileStore } from './files/store.js';
 import { accountRouter, authRouter } from './http/routes/auth.js';
 import { architectRouter } from './http/routes/architect.js';
 import { chatRouter } from './http/routes/chat.js';
-import { filesRouter } from './http/routes/files.js';
+import { filesRouter, publicFilesRouter } from './http/routes/files.js';
 import { icepanelRouter } from './http/routes/icepanel.js';
 import { notesRouter } from './http/routes/notes.js';
 import { stickiesRouter } from './http/routes/stickies.js';
@@ -70,8 +70,8 @@ const isIcePanelSave = (req) =>
  * Build the HTTP application without starting a listener, so tests can drive the
  * exact object that runs in production (no duplicated wiring to keep in sync).
  *
- * Order matters: health and the auth endpoints are open, everything else behind
- * /api belongs to an account and requires the session cookie.
+ * Order matters: health, auth endpoints and expiring public file links are open;
+ * /api belongs to an account and requires the session cookie otherwise.
  *
  * @param {{db: import('better-sqlite3').Database, staticDir?: string|null, apps?: typeof APPS,
  *   throttle?: Function, seed?: Function, filesDir?: string, maxUploadBytes?: number,
@@ -121,6 +121,10 @@ export function createApp({
   });
 
   app.use('/api/auth', authRouter(db, { apps, throttle, seed }));
+
+  // A valid random token is the only way past the session guard for this route.
+  // It lives under /api/files so the existing nginx streaming location also applies.
+  app.use('/api/files/public', publicFilesRouter(db, { store: fileStore }));
 
   // Everything below belongs to somebody.
   app.use('/api', requireAuth(db));

@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 2026-12-21 — czasowo ograniczone linki do plików
+
+W menu każdego pliku (dla właściciela i roli `edit`) pojawił się **Link do pobrania**. Użytkownik
+podaje czas ważności w minutach (domyślnie 60, maksymalnie 7 dni) i kopiuje adres, który działa
+bez konta NOTE. Publiczny endpoint `/api/files/public/<token>/download` jest jedyną trasą plików
+przed bramką sesji; zwykłe pobieranie nadal zwraca 401 anonimowo. Token ma 256 bitów entropii,
+w `file_download_links` jest tylko hash SHA-256, a po wygaśnięciu lub usunięciu pliku endpoint
+zwraca 404. Dodano migrację 031, testy API/uprawnień/wygaśnięcia i panel frontendu z kopiowaniem.
+
+**Wdrożone 2026-12-21** na `note.wincyj.pl`: kopia bazy przed restartem, migracja 031 i
+`integrity_check: ok`; produkcyjna próba dała 401 dla zwykłego anonimowego adresu, 200 dla linku
+publicznego i 404 po wygaśnięciu. Tymczasowe konto usunięte. Testy: backend 383, frontend 1555;
+`npm run lint` i build produkcyjny przechodzą.
+
 ## 2026-12-14 — poprawka IcePanel: zagnieżdżone typy grupujące znikały z widoków
 
 Zgłoszenie człowieka (projekt „Yy” na produkcji): kontener „dd” włożony w kontener
