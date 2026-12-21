@@ -255,6 +255,28 @@ export function patchElement(
     ...model,
     elements: model.elements.map((item) => (item.id === id ? { ...item, ...patch, id: item.id } : item)),
   };
+
+  const nextElement = next.elements.find((item) => item.id === id);
+  if (
+    patch.kind !== undefined &&
+    nextElement?.parent_id === null &&
+    tierOf(nextElement) > 1 &&
+    nextElement.kind !== 'deployment_node'
+  ) {
+    return { model, error: 'tylko system lub węzeł wdrożenia może stać bez rodzica' };
+  }
+
+  if (patch.kind !== undefined || patch.parent_id !== undefined) {
+    const affected = structuralModelIssues(next).find((issue) => issue.elementId === id);
+    if (affected) return { model, error: affected.message };
+  }
+
+  // Do not reject unrelated edits to an older, already-invalid document. Only
+  // a newly introduced structural issue blocks the patch.
+  const before = new Set(structuralModelIssues(model).map(structuralIssueKey));
+  const introduced = structuralModelIssues(next).find((issue) => !before.has(structuralIssueKey(issue)));
+  if (introduced) return { model, error: introduced.message };
+
   return { model: next, error: null };
 }
 
@@ -469,6 +491,59 @@ export interface Issue {
   elementId?: string;
   relationId?: string;
   message: string;
+}
+
+/** Structural errors shared by patching and JSON import; warnings are separate. */
+export function structuralModelIssues(model: IcePanelModel): Issue[] {
+  const issues: Issue[] = [];
+  const byId = new Map<string, IcePanelElement>();
+  const seen = new Set<string>();
+
+  for (const element of model.elements) {
+    if (seen.has(element.id)) {
+      issues.push({ kind: 'duplicate_id', elementId: element.id, message: `duplikat id „${element.id}”` });
+    }
+    seen.add(element.id);
+    byId.set(element.id, element);
+  }
+
+  for (const element of model.elements) {
+    if (element.parent_id === null) continue;
+    const parent = byId.get(element.parent_id);
+    if (!parent) {
+      issues.push({
+        kind: 'missing_parent',
+        elementId: element.id,
+        message: `„${element.name || element.id}” wskazuje na nieistniejącego rodzica`,
+      });
+    } else if (!canBeChildOf(model, element, parent)) {
+      issues.push({
+        kind: 'hierarchy',
+        elementId: element.id,
+        message: `„${element.name || element.id}” (${KIND_LABELS[element.kind]}) nie pasuje do „${parent.name || parent.id}” (${KIND_LABELS[parent.kind]})`,
+      });
+    }
+  }
+
+  const relationIds = new Set<string>();
+  for (const relation of model.relations) {
+    if (relationIds.has(relation.id)) {
+      issues.push({ kind: 'duplicate_id', relationId: relation.id, message: `duplikat id relacji „${relation.id}”` });
+    }
+    relationIds.add(relation.id);
+    if (!byId.has(relation.from) || !byId.has(relation.to)) {
+      issues.push({
+        kind: 'missing_target',
+        relationId: relation.id,
+        message: 'relacja wskazuje na nieistniejący element',
+      });
+    }
+  }
+  return issues;
+}
+
+function structuralIssueKey(issue: Issue): string {
+  return `${issue.kind}:${issue.elementId ?? ''}:${issue.relationId ?? ''}`;
 }
 
 /**

@@ -25,7 +25,8 @@ export function IcePanelApp(_props: AppProps) {
   const view = useIcePanel((state) => state.view);
   const model = useIcePanel((state) => state.model);
   const saveStates = useIcePanel((state) => `${state.modelSaveState}|${state.viewSaveState}`);
-  const conflict = useIcePanel((state) => state.modelConflict || state.viewConflict);
+  const modelConflict = useIcePanel((state) => state.modelConflict);
+  const viewConflict = useIcePanel((state) => state.viewConflict);
   const canUndo = useIcePanel((state) => state.canUndo);
   const canRedo = useIcePanel((state) => state.canRedo);
   const tool = useIcePanel((state) => state.tool);
@@ -64,6 +65,7 @@ export function IcePanelApp(_props: AppProps) {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       const readOnlyNow = state.project?.role === 'read';
+      if (readOnlyNow && mod && (key === 'z' || key === 'y' || key === 's')) return;
 
       if (mod && key === 'z' && !event.shiftKey) {
         event.preventDefault();
@@ -131,7 +133,7 @@ export function IcePanelApp(_props: AppProps) {
             <button
               type="button"
               className={styles.back}
-              onClick={() => useIcePanel.getState().closeProject()}
+              onClick={() => void useIcePanel.getState().closeProject()}
               title="Wróć do projektów"
             >
               ‹ Projekty
@@ -195,7 +197,7 @@ export function IcePanelApp(_props: AppProps) {
             <button
               type="button"
               className={styles.iconButton}
-              disabled={!canUndo}
+              disabled={Boolean(readOnly) || !canUndo}
               onClick={() => useIcePanel.getState().undo()}
               title="Cofnij (Ctrl+Z)"
             >
@@ -204,7 +206,7 @@ export function IcePanelApp(_props: AppProps) {
             <button
               type="button"
               className={styles.iconButton}
-              disabled={!canRedo}
+              disabled={Boolean(readOnly) || !canRedo}
               onClick={() => useIcePanel.getState().redo()}
               title="Ponów (Ctrl+Y)"
             >
@@ -213,6 +215,7 @@ export function IcePanelApp(_props: AppProps) {
             <button
               type="button"
               className={styles.iconButton}
+              disabled={Boolean(readOnly)}
               onClick={() => {
                 void useIcePanel.getState().saveModelNow();
                 void useIcePanel.getState().saveViewNow();
@@ -255,23 +258,34 @@ export function IcePanelApp(_props: AppProps) {
             </button>
           </header>
 
-          {conflict && (
+          {(modelConflict || viewConflict) && (
             <div className={styles.banners} data-testid="banners">
-              <div className={styles.bannerWarn}>
-                Ktoś zapisał nowszą wersję.{' '}
-                <button type="button" onClick={() => void useIcePanel.getState().resolveModelConflict('overwrite')}>
-                  Nadpisz modelem
-                </button>{' '}
-                <button type="button" onClick={() => void useIcePanel.getState().resolveModelConflict('theirs')}>
-                  Wczytaj ich model
-                </button>{' '}
-                <button type="button" onClick={() => void useIcePanel.getState().resolveViewConflict('overwrite')}>
-                  Nadpisz widokiem
-                </button>{' '}
-                <button type="button" onClick={() => void useIcePanel.getState().resolveViewConflict('theirs')}>
-                  Wczytaj ich widok
-                </button>
-              </div>
+              {modelConflict && (
+                <div className={styles.bannerWarn}>
+                  Ktoś zapisał nowszą wersję modelu.{' '}
+                  {!readOnly && (
+                    <button type="button" onClick={() => void useIcePanel.getState().resolveModelConflict('overwrite')}>
+                      Nadpisz modelem
+                    </button>
+                  )}{' '}
+                  <button type="button" onClick={() => void useIcePanel.getState().resolveModelConflict('theirs')}>
+                    Wczytaj ich model
+                  </button>
+                </div>
+              )}
+              {viewConflict && (
+                <div className={styles.bannerWarn}>
+                  Ktoś zapisał nowszą wersję widoku.{' '}
+                  {!readOnly && (
+                    <button type="button" onClick={() => void useIcePanel.getState().resolveViewConflict('overwrite')}>
+                      Nadpisz widokiem
+                    </button>
+                  )}{' '}
+                  <button type="button" onClick={() => void useIcePanel.getState().resolveViewConflict('theirs')}>
+                    Wczytaj ich widok
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

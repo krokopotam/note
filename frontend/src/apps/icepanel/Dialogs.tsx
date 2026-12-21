@@ -64,9 +64,11 @@ export function ShareDialog() {
               <td>{member.username}</td>
               <td>
                 {member.permission === 'edit' ? 'Editor' : 'Viewer'}{' '}
-                <button type="button" onClick={() => void useIcePanel.getState().revoke(member.user_id)}>
-                  odwołaj
-                </button>
+                {project.role === 'owner' && (
+                  <button type="button" onClick={() => void useIcePanel.getState().revoke(member.user_id)}>
+                    odwołaj
+                  </button>
+                )}
               </td>
             </tr>
           ))}
@@ -112,6 +114,7 @@ export function ExportDialog() {
   const [importError, setImportError] = useState<string | null>(null);
 
   if (!model || !project) return null;
+  const readOnly = project.role === 'read';
 
   const close = () => useIcePanel.getState().setExportOpen(false);
   const markdown = buildMarkdown(model, project.name, project.description);
@@ -134,6 +137,7 @@ export function ExportDialog() {
   };
 
   const onImportFile = async (file: File) => {
+    if (readOnly) return;
     setImportError(null);
     const raw = await file.text();
     const parsed = parseProjectImport(raw);
@@ -166,21 +170,25 @@ export function ExportDialog() {
         >
           Pobierz model (JSON)
         </button>
-        <button type="button" onClick={() => fileRef.current?.click()}>
-          Wczytaj model (JSON)…
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json,.json"
-          hidden
-          data-testid="import-file"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) void onImportFile(file);
-            event.target.value = '';
-          }}
-        />
+        {!readOnly && (
+          <>
+            <button type="button" onClick={() => fileRef.current?.click()}>
+              Wczytaj model (JSON)…
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              data-testid="import-file"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void onImportFile(file);
+                event.target.value = '';
+              }}
+            />
+          </>
+        )}
       </div>
       {importError !== null && <p className={styles.error}>{importError}</p>}
       <details className={styles.preview}>
@@ -196,6 +204,8 @@ export function ExportDialog() {
 export function RevisionsDialog() {
   const revisions = useIcePanel((state) => state.revisions);
   const target = useIcePanel((state) => state.revisionsTarget);
+  const project = useIcePanel((state) => state.project);
+  const readOnly = project?.role === 'read';
 
   return (
     <Overlay
@@ -222,9 +232,11 @@ export function RevisionsDialog() {
                 <td>{Math.max(1, Math.round(revision.size / 1024))} kB</td>
                 <td>{revision.saved_by_name ?? '—'}</td>
                 <td>
-                  <button type="button" onClick={() => void useIcePanel.getState().restoreRevision(revision.id)}>
-                    Przywróć
-                  </button>
+                  {!readOnly && (
+                    <button type="button" onClick={() => void useIcePanel.getState().restoreRevision(revision.id)}>
+                      Przywróć
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

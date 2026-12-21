@@ -89,6 +89,29 @@ let viewSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 const history = new History<IcePanelModel, IcePanelViewData>(80);
 
+// Saves are tracked per target. A navigation invalidates the old token and
+// drops its queue entry, while an older request can still finish in the background.
+let saveEpoch = 0;
+const modelSaveTokens = new Map<number, number>();
+const viewSaveTokens = new Map<string, number>();
+const modelSaveInFlight = new Map<number, Promise<void>>();
+const viewSaveInFlight = new Map<string, Promise<void>>();
+const viewSaveKey = (projectId: number, viewId: number) => `${projectId}:${viewId}`;
+const nextSaveToken = () => ++saveEpoch;
+const modelToken = (projectId: number) => modelSaveTokens.get(projectId) ?? 0;
+const viewToken = (projectId: number, viewId: number) => viewSaveTokens.get(viewSaveKey(projectId, viewId)) ?? 0;
+
+function invalidateModelSave(projectId: number): void {
+  modelSaveTokens.set(projectId, nextSaveToken());
+  modelSaveInFlight.delete(projectId);
+}
+
+function invalidateViewSave(projectId: number, viewId: number): void {
+  const key = viewSaveKey(projectId, viewId);
+  viewSaveTokens.set(key, nextSaveToken());
+  viewSaveInFlight.delete(key);
+}
+
 interface IcePanelStore {
   status: 'idle' | 'loading' | 'ready' | 'error';
   error: string | null;
@@ -151,7 +174,7 @@ interface IcePanelStore {
   setFilter: (filter: string) => void;
 
   openProject: (id: number) => Promise<void>;
-  closeProject: () => void;
+  closeProject: (options?: { discard?: boolean }) => Promise<void>;
   createProject: (name: string, description: string, templateId?: string) => Promise<void>;
   removeProject: (id: number) => Promise<void>;
   duplicateProject: (id: number) => Promise<void>;
@@ -295,7 +318,22 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
   },
 
   async openProject(id) {
+    const previousProjectId = get().projectId;
+    if (previousProjectId !== null) {
+      flushModelTimer();
+      flushViewTimer();
+      const modelReady = await settleModelSave();
+      const viewReady = await settleViewSave();
+      if (!modelReady || !viewReady || get().projectId !== previousProjectId) return;
+    }
     const doc = await icepanelApi.project(id);
+    const currentProjectId = get().projectId;
+    const previousViewId = get().viewId;
+    if (currentProjectId !== null) invalidateModelSave(currentProjectId);
+    invalidateModelSave(id);
+    if (currentProjectId !== null && previousViewId !== null) {
+      invalidateViewSave(currentProjectId, previousViewId);
+    }
     history.clear();
     set({
       projectId: id,
@@ -329,9 +367,21 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
     if (target) await get().openView(target.id);
   },
 
-  closeProject() {
+  async closeProject(options = {}) {
+    const { projectId, viewId } = get();
+    if (projectId !== null && !options.discard) {
+      flushModelTimer();
+      flushViewTimer();
+      const modelReady = await settleModelSave();
+      const viewReady = await settleViewSave();
+      if (!modelReady || !viewReady || get().projectId !== projectId) return;
+    }
     flushModelTimer();
     flushViewTimer();
+    if (projectId !== null) {
+      invalidateModelSave(projectId);
+      if (viewId !== null) invalidateViewSave(projectId, viewId);
+    }
     set({
       projectId: null,
       project: null,
@@ -389,7 +439,7 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
 
   async removeProject(id) {
     await icepanelApi.removeProject(id);
-    if (get().projectId === id) get().closeProject();
+    if (get().projectId === id) await get().closeProject({ discard: true });
     else await get().refreshProjects();
   },
 
@@ -417,9 +467,16 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
   // --- widoki i nawigacja ---------------------------------------------------------
 
   async openView(id, options = {}) {
-    const { projectId } = get();
+    const { projectId, viewId: previousViewId } = get();
     if (!projectId) return;
+    if (previousViewId !== null) {
+      flushViewTimer();
+      const viewReady = await settleViewSave();
+      if (!viewReady || get().viewId !== previousViewId) return;
+    }
     const detail = await icepanelApi.view(projectId, id);
+    if (previousViewId !== null) invalidateViewSave(projectId, previousViewId);
+    invalidateViewSave(projectId, id);
     const current = get().viewId;
     const pushNav = options.pushNav !== false;
     set({
@@ -497,6 +554,7 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
   async removeView(id) {
     const { projectId } = get();
     if (!projectId) return;
+    if (get().viewId === id) invalidateViewSave(projectId, id);
     await icepanelApi.removeView(projectId, id);
     const views = get().views.filter((item) => item.id !== id);
     set({ views });
@@ -564,7 +622,7 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
 
   commitModel(next, options = {}) {
     const current = get().model;
-    if (!current) return;
+    if (!current || get().project?.role === 'read') return;
     if (options.history !== false) {
       const viewSnapshot = get().viewData;
       history.record('model', clone(current), viewSnapshot ? clone(viewSnapshot) : ({} as IcePanelViewData));
@@ -576,7 +634,7 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
 
   commitView(next, options = {}) {
     const current = get().viewData;
-    if (!current) return;
+    if (!current || get().project?.role === 'read') return;
     if (options.history !== false) {
       const modelSnapshot = get().model;
       history.record('view', modelSnapshot ? clone(modelSnapshot) : ({} as IcePanelModel), clone(current));
@@ -588,7 +646,7 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
 
   undo() {
     const { model, viewData } = get();
-    if (!model || !viewData) return;
+    if (!model || !viewData || get().project?.role === 'read') return;
     const entry = history.undo(model, viewData);
     if (entry === null) return;
     if (entry.doc === 'model') {
@@ -602,7 +660,7 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
 
   redo() {
     const { model, viewData } = get();
-    if (!model || !viewData) return;
+    if (!model || !viewData || get().project?.role === 'read') return;
     const entry = history.redo(model, viewData);
     if (entry === null) return;
     if (entry.doc === 'model') {
@@ -617,22 +675,53 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
   async saveModelNow() {
     flushModelTimer();
     const { projectId, model, modelRev } = get();
-    if (!projectId || !model) return;
-    if (get().modelSaveState === 'saving') return;
+    if (!projectId || !model || get().project?.role === 'read') return;
+    const inFlight = modelSaveInFlight.get(projectId);
+    if (inFlight) return inFlight;
+
+    const token = nextSaveToken();
+    modelSaveTokens.set(projectId, token);
     set({ modelSaveState: 'saving', modelSaveError: null });
+    let succeeded = false;
+    const request = (async () => {
+      try {
+        const result = await icepanelApi.saveModel(projectId, model, modelRev);
+        succeeded = true;
+        if (
+          get().projectId === projectId &&
+          modelToken(projectId) === token &&
+          (get().modelSaveState === 'saving' || get().modelSaveState === 'dirty')
+        ) {
+          const hasNewerEdits = get().model !== model;
+          set({
+            modelRev: result.rev,
+            modelSaveState: hasNewerEdits ? 'dirty' : 'saved',
+            modelConflict: false,
+            project: get().project ? { ...get().project!, updated_at: result.updated_at } : null,
+          });
+        }
+      } catch (error) {
+        if (get().projectId === projectId && modelToken(projectId) === token) {
+          if (error instanceof ApiError && error.status === 409 && error.code === 'conflict') {
+            set({ modelSaveState: 'conflict', modelConflict: true });
+          } else {
+            set({ modelSaveState: 'error', modelSaveError: messageOf(error) });
+          }
+        }
+      }
+    })();
+    modelSaveInFlight.set(projectId, request);
     try {
-      const result = await icepanelApi.saveModel(projectId, model, modelRev);
-      set({
-        modelRev: result.rev,
-        modelSaveState: 'saved',
-        modelConflict: false,
-        project: get().project ? { ...get().project!, updated_at: result.updated_at } : null,
-      });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409 && error.code === 'conflict') {
-        set({ modelSaveState: 'conflict', modelConflict: true });
-      } else {
-        set({ modelSaveState: 'error', modelSaveError: messageOf(error) });
+      await request;
+    } finally {
+      if (modelSaveInFlight.get(projectId) === request) modelSaveInFlight.delete(projectId);
+      if (
+        succeeded &&
+        get().projectId === projectId &&
+        modelToken(projectId) === token &&
+        get().modelSaveState === 'dirty'
+      ) {
+        void get().saveModelNow();
       }
     }
   },
@@ -640,46 +729,88 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
   async saveViewNow() {
     flushViewTimer();
     const { projectId, viewId, viewData, viewRev } = get();
-    if (!projectId || !viewId || !viewData) return;
-    if (get().viewSaveState === 'saving') return;
+    if (!projectId || !viewId || !viewData || get().project?.role === 'read') return;
+    const key = viewSaveKey(projectId, viewId);
+    const inFlight = viewSaveInFlight.get(key);
+    if (inFlight) return inFlight;
+
+    const token = nextSaveToken();
+    viewSaveTokens.set(key, token);
     set({ viewSaveState: 'saving', viewSaveError: null });
+    let succeeded = false;
+    const request = (async () => {
+      try {
+        const result = await icepanelApi.saveView(projectId, viewId, viewData, viewRev);
+        succeeded = true;
+        if (
+          get().projectId === projectId &&
+          get().viewId === viewId &&
+          viewToken(projectId, viewId) === token &&
+          (get().viewSaveState === 'saving' || get().viewSaveState === 'dirty')
+        ) {
+          const hasNewerEdits = get().viewData !== viewData;
+          set({
+            viewRev: result.rev,
+            viewSaveState: hasNewerEdits ? 'dirty' : 'saved',
+            viewConflict: false,
+            view: get().view ? { ...get().view!, rev: result.rev, updated_at: result.updated_at } : null,
+          });
+        }
+      } catch (error) {
+        if (
+          get().projectId === projectId &&
+          get().viewId === viewId &&
+          viewToken(projectId, viewId) === token
+        ) {
+          if (error instanceof ApiError && error.status === 409 && error.code === 'conflict') {
+            set({ viewSaveState: 'conflict', viewConflict: true });
+          } else {
+            set({ viewSaveState: 'error', viewSaveError: messageOf(error) });
+          }
+        }
+      }
+    })();
+    viewSaveInFlight.set(key, request);
     try {
-      const result = await icepanelApi.saveView(projectId, viewId, viewData, viewRev);
-      set({
-        viewRev: result.rev,
-        viewSaveState: 'saved',
-        viewConflict: false,
-        view: get().view ? { ...get().view!, rev: result.rev, updated_at: result.updated_at } : null,
-      });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409 && error.code === 'conflict') {
-        set({ viewSaveState: 'conflict', viewConflict: true });
-      } else {
-        set({ viewSaveState: 'error', viewSaveError: messageOf(error) });
+      await request;
+    } finally {
+      if (viewSaveInFlight.get(key) === request) viewSaveInFlight.delete(key);
+      if (
+        succeeded &&
+        get().projectId === projectId &&
+        get().viewId === viewId &&
+        viewToken(projectId, viewId) === token &&
+        get().viewSaveState === 'dirty'
+      ) {
+        void get().saveViewNow();
       }
     }
   },
 
   async resolveModelConflict(choice) {
     const { projectId, model } = get();
-    if (!projectId || !model) return;
+    if (!projectId || !model || (get().project?.role === 'read' && choice === 'overwrite')) return;
+    flushModelTimer();
+    invalidateModelSave(projectId);
+    const token = modelToken(projectId);
     const doc = await icepanelApi.project(projectId);
+    if (get().projectId !== projectId || modelToken(projectId) !== token) return;
     if (choice === 'theirs') {
       set({ model: doc.model.data, modelRev: doc.model.rev, modelSaveState: 'saved', modelConflict: false });
       return;
     }
-    try {
-      const result = await icepanelApi.saveModel(projectId, model, doc.model.rev);
-      set({ modelRev: result.rev, modelSaveState: 'saved', modelConflict: false });
-    } catch (error) {
-      set({ modelSaveState: 'error', modelSaveError: messageOf(error) });
-    }
+    set({ modelRev: doc.model.rev, modelSaveState: 'dirty', modelConflict: false });
+    await get().saveModelNow();
   },
 
   async resolveViewConflict(choice) {
     const { projectId, viewId, viewData } = get();
-    if (!projectId || !viewId || !viewData) return;
+    if (!projectId || !viewId || !viewData || (get().project?.role === 'read' && choice === 'overwrite')) return;
+    flushViewTimer();
+    invalidateViewSave(projectId, viewId);
+    const token = viewToken(projectId, viewId);
     const detail = await icepanelApi.view(projectId, viewId);
+    if (get().projectId !== projectId || get().viewId !== viewId || viewToken(projectId, viewId) !== token) return;
     if (choice === 'theirs') {
       set({
         view: detail.view,
@@ -690,12 +821,8 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
       });
       return;
     }
-    try {
-      const result = await icepanelApi.saveView(projectId, viewId, viewData, detail.view.rev);
-      set({ viewRev: result.rev, viewSaveState: 'saved', viewConflict: false });
-    } catch (error) {
-      set({ viewSaveState: 'error', viewSaveError: messageOf(error) });
-    }
+    set({ viewRev: detail.view.rev, viewSaveState: 'dirty', viewConflict: false });
+    await get().saveViewNow();
   },
 
   async poll() {
@@ -704,57 +831,122 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
     if (modelSaveState === 'conflict' || viewSaveState === 'conflict') return;
     try {
       const changes = await icepanelApi.changes(projectId, watermark);
+      if (get().projectId !== projectId) return;
       const patch: Partial<IcePanelStore> = { watermark: changes.watermark, project: changes.project };
+      const previousWatermark = watermark;
+      let keepWatermark = false;
+      let viewsAccumulator = get().views;
+      let modelRevAccumulator = get().modelRev;
+      let reloadModel = false;
+      const modelClean = modelSaveState !== 'dirty' && modelSaveState !== 'saving';
+      const viewClean = viewSaveState !== 'dirty' && viewSaveState !== 'saving';
+      const keepViewEvent = () => {
+        keepWatermark = true;
+        if (get().viewSaveState === 'dirty') {
+          patch.viewSaveState = 'conflict';
+          patch.viewConflict = true;
+        }
+      };
 
       if (changes.reset) {
         const doc = await icepanelApi.project(projectId);
+        viewsAccumulator = doc.views;
         Object.assign(patch, {
           views: doc.views,
           members: doc.members,
           watermark: doc.watermark,
         });
-        if (modelSaveState !== 'dirty' && modelSaveState !== 'saving' && doc.model.data) {
+        if (modelClean && doc.model.data) {
           patch.model = doc.model.data;
           patch.modelRev = doc.model.rev;
+          modelRevAccumulator = doc.model.rev;
+        } else if (!modelClean && doc.model.rev > get().modelRev) {
+          keepWatermark = true;
+          if (modelSaveState === 'dirty') {
+            patch.modelSaveState = 'conflict';
+            patch.modelConflict = true;
+          }
         }
-        if (viewId !== null && viewSaveState !== 'dirty' && viewSaveState !== 'saving') {
+        if (viewId !== null && viewClean) {
           const detail = await icepanelApi.view(projectId, viewId);
-          patch.view = detail.view;
-          patch.viewData = detail.data;
-          patch.viewRev = detail.view.rev;
+          if (
+            get().viewId === viewId &&
+            get().viewSaveState !== 'dirty' &&
+            get().viewSaveState !== 'saving'
+          ) {
+            patch.view = detail.view;
+            patch.viewData = detail.data;
+            patch.viewRev = detail.view.rev;
+          } else if (get().viewId === viewId) {
+            keepViewEvent();
+          }
+        } else if (viewId !== null && get().viewId === viewId) {
+          keepViewEvent();
         }
       }
 
       for (const event of changes.events) {
-        if (event.kind === 'model' && event.model) {
-          // Cudzy model nakłada się tylko na czystą kopię roboczą — niedokończonej
-          // zmiany człowieka poll nie może zabrać.
-          if (modelSaveState !== 'dirty' && modelSaveState !== 'saving') {
-            const normalized = normalizeModel(event.model);
-            if (normalized) {
-              patch.model = normalized;
-              patch.modelRev = event.model_rev ?? get().modelRev + 1;
+        if (event.kind === 'model') {
+          // Cudzy model nakłada się tylko na czystą kopię roboczą. Duży model
+          // jest pobierany po pętli, żeby nie nadpisać nowszej wersji z eventu.
+          if (!modelClean) {
+            const newerRemote = event.model_rev === null || event.model_rev > get().modelRev;
+            if (newerRemote) {
+              keepWatermark = true;
+              if (modelSaveState === 'dirty') {
+                patch.modelSaveState = 'conflict';
+                patch.modelConflict = true;
+              }
             }
+            continue;
+          }
+          if (event.model) {
+            const normalized = normalizeModel(event.model);
+            const eventRev = event.model_rev ?? modelRevAccumulator + 1;
+            if (normalized && eventRev >= modelRevAccumulator) {
+              patch.model = normalized;
+              patch.modelRev = eventRev;
+              modelRevAccumulator = eventRev;
+            }
+          } else {
+            reloadModel = true;
           }
         } else if (event.kind === 'view' && event.view) {
-          patch.views = upsertView(get().views, event.view);
+          viewsAccumulator = upsertView(viewsAccumulator, event.view);
+          patch.views = viewsAccumulator;
           const changedId = event.view_id;
-          if (changedId !== null && changedId === viewId && viewSaveState !== 'dirty' && viewSaveState !== 'saving') {
-            if (event.data) {
+          if (changedId !== null && changedId === viewId) {
+            const canApply =
+              get().viewId === changedId &&
+              get().viewSaveState !== 'dirty' &&
+              get().viewSaveState !== 'saving';
+            if (!canApply) {
+              keepViewEvent();
+            } else if (event.data) {
               patch.view = event.view;
               patch.viewData = event.data;
               patch.viewRev = event.view.rev;
             } else {
               const detail = await icepanelApi.view(projectId, changedId);
-              patch.view = detail.view;
-              patch.viewData = detail.data;
-              patch.viewRev = detail.view.rev;
+              if (
+                get().viewId === changedId &&
+                get().viewSaveState !== 'dirty' &&
+                get().viewSaveState !== 'saving'
+              ) {
+                patch.view = detail.view;
+                patch.viewData = detail.data;
+                patch.viewRev = detail.view.rev;
+              } else if (get().viewId === changedId) {
+                keepViewEvent();
+              }
             }
           }
         } else if (event.kind === 'view_removed' && event.view_id) {
-          patch.views = get().views.filter((item) => item.id !== event.view_id);
+          viewsAccumulator = viewsAccumulator.filter((item) => item.id !== event.view_id);
+          patch.views = viewsAccumulator;
           if (event.view_id === viewId) {
             const page = await icepanelApi.views(projectId);
+            viewsAccumulator = page.items;
             patch.views = page.items;
             if (page.items.length > 0) {
               setTimeout(() => void get().openView(page.items[0].id), 0);
@@ -773,7 +965,28 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
         }
       }
 
-      set(patch);
+      if (
+        reloadModel &&
+        modelClean &&
+        get().projectId === projectId &&
+        get().modelSaveState !== 'dirty' &&
+        get().modelSaveState !== 'saving'
+      ) {
+        const doc = await icepanelApi.project(projectId);
+        const currentRev = patch.modelRev ?? get().modelRev;
+        if (
+          get().projectId === projectId &&
+          get().modelSaveState !== 'dirty' &&
+          get().modelSaveState !== 'saving' &&
+          doc.model.rev >= currentRev
+        ) {
+          patch.model = doc.model.data;
+          patch.modelRev = doc.model.rev;
+        }
+      }
+
+      if (keepWatermark) patch.watermark = previousWatermark;
+      if (get().projectId === projectId) set(patch);
     } catch {
       // Błąd pollingu nie może wywalać okna: spróbujemy następnym razem.
     }
@@ -865,9 +1078,13 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
   // --- udostępnianie ---------------------------------------------------------------------------
 
   async openShare() {
-    const { projectId } = get();
-    if (!projectId) return;
+    const { projectId, project } = get();
+    if (!projectId || !project) return;
     set({ shareOpen: true });
+    if (project.role !== 'owner') {
+      set({ people: [] });
+      return;
+    }
     try {
       const page = await icepanelApi.shareable(projectId);
       set({ people: page.items });
@@ -880,15 +1097,15 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
   },
 
   async invite(userId, permission) {
-    const { projectId } = get();
-    if (!projectId) return;
+    const { projectId, project } = get();
+    if (!projectId || project?.role !== 'owner') return;
     const result = await icepanelApi.setMember(projectId, userId, permission);
     set({ members: result.members, project: result.project });
   },
 
   async revoke(userId) {
-    const { projectId } = get();
-    if (!projectId) return;
+    const { projectId, project } = get();
+    if (!projectId || project?.role !== 'owner') return;
     const result = await icepanelApi.setMember(projectId, userId, null);
     set({ members: result.members, project: result.project });
   },
@@ -933,29 +1150,74 @@ export const useIcePanel = create<IcePanelStore>((set, get) => ({
 
   async restoreRevision(revisionId) {
     const { projectId, revisionsTarget, viewId } = get();
-    if (!projectId) return;
-    if (revisionsTarget === 'model') {
-      const result = await icepanelApi.restoreModelRevision(projectId, revisionId);
-      const doc = await icepanelApi.project(projectId);
-      set({
-        model: doc.model.data,
-        modelRev: result.rev,
-        modelSaveState: 'saved',
-        revisionsOpen: false,
-      });
-    } else if (viewId !== null) {
-      const result = await icepanelApi.restoreViewRevision(projectId, viewId, revisionId);
-      const detail = await icepanelApi.view(projectId, viewId);
-      set({
-        view: detail.view,
-        viewData: detail.data,
-        viewRev: result.rev,
-        viewSaveState: 'saved',
-        revisionsOpen: false,
-      });
+    if (!projectId || get().project?.role === 'read') return;
+    try {
+      if (revisionsTarget === 'model') {
+        flushModelTimer();
+        invalidateModelSave(projectId);
+        const token = modelToken(projectId);
+        await icepanelApi.restoreModelRevision(projectId, revisionId, get().modelRev);
+        const doc = await icepanelApi.project(projectId);
+        if (get().projectId !== projectId || modelToken(projectId) !== token) return;
+        set({
+          model: doc.model.data,
+          modelRev: doc.model.rev,
+          modelSaveState: 'saved',
+          revisionsOpen: false,
+        });
+      } else if (viewId !== null) {
+        flushViewTimer();
+        invalidateViewSave(projectId, viewId);
+        const token = viewToken(projectId, viewId);
+        await icepanelApi.restoreViewRevision(projectId, viewId, revisionId, get().viewRev);
+        const detail = await icepanelApi.view(projectId, viewId);
+        if (get().projectId !== projectId || get().viewId !== viewId || viewToken(projectId, viewId) !== token) return;
+        set({
+          view: detail.view,
+          viewData: detail.data,
+          viewRev: detail.view.rev,
+          viewSaveState: 'saved',
+          revisionsOpen: false,
+        });
+      }
+    } catch (error) {
+      if (revisionsTarget === 'model' && get().projectId === projectId) {
+        if (error instanceof ApiError && error.status === 409 && error.code === 'conflict') {
+          set({ modelSaveState: 'conflict', modelConflict: true });
+        } else {
+          set({ modelSaveState: 'error', modelSaveError: messageOf(error) });
+        }
+      } else if (revisionsTarget === 'view' && get().projectId === projectId && get().viewId === viewId) {
+        if (error instanceof ApiError && error.status === 409 && error.code === 'conflict') {
+          set({ viewSaveState: 'conflict', viewConflict: true });
+        } else {
+          set({ viewSaveState: 'error', viewSaveError: messageOf(error) });
+        }
+      }
     }
   },
 }));
+
+/** Wait until the current document has no pending write, or report that the user must resolve it. */
+async function settleModelSave(): Promise<boolean> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const state = useIcePanel.getState();
+    if (state.modelSaveState === 'error' || state.modelSaveState === 'conflict') return false;
+    if (state.modelSaveState !== 'dirty' && state.modelSaveState !== 'saving') return true;
+    await state.saveModelNow();
+  }
+  return false;
+}
+
+async function settleViewSave(): Promise<boolean> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const state = useIcePanel.getState();
+    if (state.viewSaveState === 'error' || state.viewSaveState === 'conflict') return false;
+    if (state.viewSaveState !== 'dirty' && state.viewSaveState !== 'saving') return true;
+    await state.saveViewNow();
+  }
+  return false;
+}
 
 // --- autosave ------------------------------------------------------------------------------------
 
@@ -1060,6 +1322,10 @@ const INITIAL_STATE: Partial<IcePanelStore> = {
 export function resetIcePanel(): void {
   flushModelTimer();
   flushViewTimer();
+  modelSaveTokens.clear();
+  viewSaveTokens.clear();
+  modelSaveInFlight.clear();
+  viewSaveInFlight.clear();
   history.clear();
   useIcePanel.setState(INITIAL_STATE as IcePanelStore);
 }

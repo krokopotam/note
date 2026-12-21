@@ -398,3 +398,111 @@ describe('icepanel — log zmian i synchronizacja', () => {
     expect(deleteByEditor.status).toBe(403);
   });
 });
+
+describe('icepanel — review regressions', () => {
+  it('paginates changes without skipping events after the first 200 rows', async () => {
+    const { owner, projectId } = await open('review');
+    const insert = owner.db.prepare(
+      `INSERT INTO icepanel_events (project_id, kind, payload, actor_id, created_at)
+       VALUES (?, 'project', ?, ?, ?)`,
+    );
+    for (let i = 0; i < 205; i += 1) {
+      insert.run(projectId, JSON.stringify({ project: null }), owner.user.id, '2026-01-05T12:00:00.000Z');
+    }
+
+    const first = await owner.api.get(`/api/icepanel/projects/${projectId}/changes?since=0`);
+    expect(first.status).toBe(200);
+    expect(first.body.events).toHaveLength(200);
+    const cursor = first.body.events.at(-1).seq;
+    expect(first.body.watermark).toBe(cursor);
+
+    const second = await owner.api.get(`/api/icepanel/projects/${projectId}/changes?since=${cursor}`);
+    expect(second.body.events).toHaveLength(5);
+    expect(second.body.events[0].seq).toBe(cursor + 1);
+    expect(second.body.watermark).toBe(second.body.events.at(-1).seq);
+  });
+
+  it('rejects duplicate ids, broken hierarchy and dangling relations without saving', async () => {
+    const { owner, projectId } = await open('review');
+    const invalid = {
+      format: 1,
+      elements: [
+        element('dup', { kind: 'container' }),
+        element('dup', { kind: 'component', parent_id: 'missing' }),
+      ],
+      relations: [relation('r', 'dup', 'missing')],
+    };
+
+    const response = await owner.api
+      .put(`/api/icepanel/projects/${projectId}/model`)
+      .send({ data: invalid, base_rev: 1 });
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('validation_error');
+
+    const doc = await owner.api.get(`/api/icepanel/projects/${projectId}`);
+    expect(doc.body.model.rev).toBe(1);
+    expect(doc.body.model.data.elements).toEqual([]);
+
+    const future = await owner.api
+      .put(`/api/icepanel/projects/${projectId}/model`)
+      .send({ data: { ...emptyModel(), format: 2 }, base_rev: 1 });
+    expect(future.status).toBe(400);
+  });
+
+  it('requires the current base_rev when restoring a revision', async () => {
+    const { owner, projectId } = await open('review');
+    const oldModel = { format: 1, elements: [element('sys', { name: 'Stary' })], relations: [] };
+    const newModel = { format: 1, elements: [element('sys', { name: 'Nowy' })], relations: [] };
+    await owner.api.put(`/api/icepanel/projects/${projectId}/model`).send({ data: oldModel, base_rev: 1 });
+    await owner.api.put(`/api/icepanel/projects/${projectId}/model`).send({ data: newModel, base_rev: 2 });
+    const revisions = await owner.api.get(`/api/icepanel/projects/${projectId}/model/revisions`);
+    const revision = revisions.body.items.find((item) => item.rev === 2);
+
+    const stale = await owner.api
+      .post(`/api/icepanel/projects/${projectId}/model/revisions/${revision.id}/restore`)
+      .send({ base_rev: 2 });
+    expect(stale.status).toBe(409);
+    expect(stale.body.error.code).toBe('conflict');
+
+    const restored = await owner.api
+      .post(`/api/icepanel/projects/${projectId}/model/revisions/${revision.id}/restore`)
+      .send({ base_rev: 3 });
+    expect(restored.status).toBe(200);
+    const doc = await owner.api.get(`/api/icepanel/projects/${projectId}`);
+    expect(doc.body.model.data.elements[0].name).toBe('Stary');
+    expect(doc.body.model.rev).toBe(4);
+  });
+
+  it('marks large model events for a client-side reload', async () => {
+    const { owner, projectId } = await open('review');
+    const largeModel = {
+      format: 1,
+      elements: Array.from({ length: 70 }, (_, index) =>
+        element(`sys-${index}`, { description: 'x'.repeat(4000) }),
+      ),
+      relations: [],
+    };
+    const saved = await owner.api
+      .put(`/api/icepanel/projects/${projectId}/model`)
+      .send({ data: largeModel, base_rev: 1 });
+    expect(saved.status).toBe(200);
+
+    const changes = await owner.api.get(`/api/icepanel/projects/${projectId}/changes?since=0`);
+    const event = changes.body.events.find((item) => item.kind === 'model');
+    expect(event.model).toBeNull();
+    expect(event.model_rev).toBe(2);
+  });
+
+  it('allows only the owner to enumerate invitation candidates', async () => {
+    const { owner, projectId } = await open('review');
+    const ola = await signInAnother({ app: owner.app }, { username: 'ola' });
+    await owner.api
+      .put(`/api/icepanel/projects/${projectId}/members`)
+      .send({ user_id: ola.user.id, permission: 'read' });
+
+    expect((await ola.api.get(`/api/icepanel/projects/${projectId}/shareable`)).status).toBe(403);
+    const ownerResponse = await owner.api.get(`/api/icepanel/projects/${projectId}/shareable`);
+    expect(ownerResponse.status).toBe(200);
+    expect(ownerResponse.body.items).toEqual(expect.arrayContaining([{ id: ola.user.id, username: 'ola' }]));
+  });
+});

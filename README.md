@@ -583,6 +583,12 @@ kolumnach), wersje (`icepanel_revisions`) i log zmian (`icepanel_events`). Migra
 `030_icepanel.sql` dokłada ikonę „IcePanel” na istniejące pulpity — ten sam zabieg co przy
 Workspace (019) i Architekcie (029).
 
+Zapis modelu wymaga formatu `1` i poprawnej struktury C4: unikalnych ID, istniejących rodziców
+i końców relacji oraz dozwolonej hierarchii. Przywracanie wersji przyjmuje opcjonalne `base_rev`
+(obecny frontend wysyła je zawsze), a `/changes` przesuwa watermark tylko po odebranych wierszach
+strony. Duży model bez danych w zdarzeniu jest pobierany osobnym żądaniem. Lista kandydatów do
+zaproszenia (`/shareable`) jest dostępna wyłącznie dla właściciela projektu.
+
 ## Gry
 
 Dwadzieścia jedna gierka mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,

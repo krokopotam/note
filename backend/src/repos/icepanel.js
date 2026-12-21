@@ -587,16 +587,29 @@ export function listRevisions(db, userId, projectId, target, targetId = 0) {
  * Przywrócenie wersji: kopia starej treści staje się nową wersją (edycja +).
  * Dla modelu i dla widoku ten sam kod — różni je wyłącznie `target`.
  */
-export function restoreRevision(db, userId, projectId, revisionId, now = nowIso()) {
+export function restoreRevision(db, userId, projectId, revisionId, now = nowIso(), baseRev = null) {
   requireProject(db, userId, projectId, { edit: true });
   const revision = db
     .prepare('SELECT id, target, target_id, rev, data FROM icepanel_revisions WHERE id = ? AND project_id = ?')
     .get(revisionId, projectId);
   if (!revision) throw new HttpError(404, 'not_found', 'wersja nie istnieje');
 
+  const assertBaseRev = (currentRev) => {
+    // Older API clients may omit base_rev. The current frontend always sends
+    // it, which makes restore obey the same optimistic-locking rule as save.
+    if (baseRev !== null && baseRev !== undefined && currentRev !== baseRev) {
+      throw new HttpError(
+        409,
+        'conflict',
+        `dokument zmienił się w międzyczasie (wersja ${currentRev} zamiast ${baseRev})`,
+      );
+    }
+  };
+
   if (revision.target === 'model') {
     const current = db.prepare('SELECT rev, data FROM icepanel_model WHERE project_id = ?').get(projectId);
     if (!current) throw new HttpError(404, 'not_found', 'model nie istnieje');
+    assertBaseRev(current.rev);
     db.transaction(() => {
       db.prepare(
         `INSERT INTO icepanel_revisions (project_id, target, target_id, rev, data, saved_by, created_at)
@@ -626,6 +639,7 @@ export function restoreRevision(db, userId, projectId, revisionId, now = nowIso(
     .prepare('SELECT rev, data FROM icepanel_views WHERE id = ? AND project_id = ?')
     .get(revision.target_id, projectId);
   if (!viewRow) throw new HttpError(404, 'not_found', 'widok nie istnieje');
+  assertBaseRev(viewRow.rev);
   db.transaction(() => {
     db.prepare(
       `INSERT INTO icepanel_revisions (project_id, target, target_id, rev, data, saved_by, created_at)
@@ -807,6 +821,11 @@ export function listChanges(db, userId, projectId, { since }) {
     )
     .all({ project: projectId, since });
 
+  // The cursor must advance only through rows actually returned. Using the
+  // current MAX(seq) here skips everything after the 200-row page (and any
+  // event inserted while the query was in flight).
+  const nextWatermark = rows.length > 0 ? rows[rows.length - 1].seq : watermark;
+
   return {
     events: rows.map((event) => {
       const payload = parsePayload(event.payload) ?? {};
@@ -824,7 +843,7 @@ export function listChanges(db, userId, projectId, { since }) {
         created_at: event.created_at,
       };
     }),
-    watermark,
+    watermark: nextWatermark,
     reset: false,
     project,
   };

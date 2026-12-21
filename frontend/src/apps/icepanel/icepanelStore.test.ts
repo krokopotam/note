@@ -387,9 +387,32 @@ describe('store — synchronizacja', () => {
     await useIcePanel.getState().poll();
 
     expect(useIcePanel.getState().model?.elements[0].name).toBe('Moja praca');
+    expect(useIcePanel.getState().modelSaveState).toBe('conflict');
+    expect(useIcePanel.getState().watermark).toBe(0);
   });
 
-  it('reset logu przeładowuje projekt od nowa', async () => {
+  it('keeps the cursor for an event during save and retries it afterwards', async () => {
+    api.project.mockResolvedValue(doc());
+    api.view.mockResolvedValue(detail());
+    await useIcePanel.getState().openProject(1);
+    const remote = modelWith([element('sys', { name: 'Cudzy' })]);
+    api.changes.mockResolvedValue({
+      events: [{ seq: 5, kind: 'model', view_id: null, model: remote, model_rev: 4, view: null, data: null, project: null, member: null, actor_name: 'ola', created_at: 'x' }],
+      watermark: 5,
+      reset: false,
+      project: project(),
+    });
+    useIcePanel.setState({ modelSaveState: 'saving' });
+
+    await useIcePanel.getState().poll();
+    expect(useIcePanel.getState().watermark).toBe(0);
+
+    useIcePanel.setState({ model: remote, modelRev: 4, modelSaveState: 'saved' });
+    await useIcePanel.getState().poll();
+    expect(useIcePanel.getState().watermark).toBe(5);
+  });
+
+  it('reset logu przeładowuje projekt od nowa',  async () => {
     api.project.mockResolvedValue(doc());
     api.view.mockResolvedValue(detail());
     await useIcePanel.getState().openProject(1);
@@ -438,5 +461,143 @@ describe('store — udostępnianie i wersje', () => {
     await useIcePanel.getState().restoreRevision(3);
     expect(useIcePanel.getState().model?.elements[0].name).toBe('Przywrócony');
     expect(useIcePanel.getState().revisionsOpen).toBe(false);
+    expect(api.restoreModelRevision).toHaveBeenCalledWith(1, 3, 1);
+  });
+});
+
+describe('store — review regressions', () => {
+  it('fetches a large model when the change event has no inline data', async () => {
+    api.project.mockResolvedValue(doc());
+    api.view.mockResolvedValue(detail());
+    await useIcePanel.getState().openProject(1);
+    const remote = modelWith([element('sys', { name: 'Duży model' })]);
+    api.changes.mockResolvedValue({
+      events: [{ seq: 5, kind: 'model', view_id: null, model: null, model_rev: 4, view: null, data: null, project: null, member: null, actor_name: 'ola', created_at: 'x' }],
+      watermark: 5,
+      reset: false,
+      project: project(),
+    });
+    api.project.mockResolvedValue(doc({ model: { data: remote, rev: 4 }, watermark: 5 }));
+
+    await useIcePanel.getState().poll();
+
+    expect(useIcePanel.getState().model?.elements[0].name).toBe('Duży model');
+    expect(useIcePanel.getState().modelRev).toBe(4);
+    expect(api.project).toHaveBeenLastCalledWith(1);
+  });
+
+  it('keeps every view update from a single changes batch', async () => {
+    api.project.mockResolvedValue(doc());
+    api.view.mockResolvedValue(detail());
+    await useIcePanel.getState().openProject(1);
+    api.changes.mockResolvedValue({
+      events: [
+        { seq: 5, kind: 'view', view_id: 10, model: null, model_rev: null, view: viewMeta({ id: 10, name: 'Pierwszy', rev: 2 }), data: viewData(), project: null, member: null, actor_name: 'ola', created_at: 'x' },
+        { seq: 6, kind: 'view', view_id: 11, model: null, model_rev: null, view: viewMeta({ id: 11, name: 'Drugi', rev: 2 }), data: viewData(), project: null, member: null, actor_name: 'ola', created_at: 'x' },
+      ],
+      watermark: 6,
+      reset: false,
+      project: project(),
+    });
+
+    await useIcePanel.getState().poll();
+
+    expect(useIcePanel.getState().views.map((view) => view.name)).toEqual(
+      expect.arrayContaining(['Pierwszy', 'Drugi']),
+    );
+  });
+
+  it('ignores a save response after discarding the previously open project', async () => {
+    let resolveFirst!: (value: { rev: number; updated_at: string }) => void;
+    api.saveModel.mockReturnValue(new Promise((resolve) => {
+      resolveFirst = resolve;
+    }));
+    api.project.mockImplementation(async (id) =>
+      id === 1
+        ? doc()
+        : doc({
+            project: project({ id: 2 }),
+            views: [viewMeta({ id: 20, project_id: 2 })],
+            model: { data: modelWith([element('b')]), rev: 7 },
+          }),
+    );
+    api.view.mockImplementation(async (projectId, id) =>
+      detail({ view: viewMeta({ id, project_id: projectId }), data: viewData() }),
+    );
+    await useIcePanel.getState().openProject(1);
+
+    const saving = useIcePanel.getState().saveModelNow();
+    await useIcePanel.getState().closeProject({ discard: true });
+    await useIcePanel.getState().openProject(2);
+    resolveFirst({ rev: 99, updated_at: '2026-01-05T12:00:00.000Z' });
+    await saving;
+
+    const state = useIcePanel.getState();
+    expect(state.projectId).toBe(2);
+    expect(state.project?.id).toBe(2);
+    expect(state.modelRev).toBe(7);
+    expect(state.modelSaveState).toBe('saved');
+  });
+
+  it('queues newer edits with the refreshed revision after an in-flight save', async () => {
+    let resolveFirst!: (value: { rev: number; updated_at: string }) => void;
+    api.saveModel
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ rev: 3, updated_at: '2026-01-05T12:01:00.000Z' });
+    api.project.mockResolvedValue(doc());
+    api.view.mockResolvedValue(detail());
+    await useIcePanel.getState().openProject(1);
+
+    const saving = useIcePanel.getState().saveModelNow();
+    useIcePanel.getState().addElementToModel({ kind: 'software_system', name: 'Nowsza edycja' });
+    resolveFirst({ rev: 2, updated_at: '2026-01-05T12:00:00.000Z' });
+    await saving;
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(api.saveModel).toHaveBeenCalledTimes(2);
+    expect(api.saveModel.mock.calls[1][2]).toBe(2);
+    expect(useIcePanel.getState().modelRev).toBe(3);
+    expect(useIcePanel.getState().modelSaveState).toBe('saved');
+    expect(useIcePanel.getState().model?.elements[0].name).toBe('Nowsza edycja');
+  });
+
+  it('flushes the current view before opening another view', async () => {
+    let resolveSave!: (value: { rev: number; updated_at: string }) => void;
+    api.saveView.mockReturnValue(new Promise((resolve) => {
+      resolveSave = resolve;
+    }));
+    api.project.mockResolvedValue(doc());
+    api.view.mockImplementation(async (projectId, id) =>
+      detail({ view: viewMeta({ id, project_id: projectId }), data: viewData() }),
+    );
+    await useIcePanel.getState().openProject(1);
+    useIcePanel.getState().commitView({ ...viewData(), layout: { a: { x: 10, y: 20 } } });
+
+    const opening = useIcePanel.getState().openView(11);
+    resolveSave({ rev: 2, updated_at: '2026-01-05T12:00:00.000Z' });
+    await opening;
+
+    expect(api.saveView).toHaveBeenCalledTimes(1);
+    expect(api.saveView.mock.calls[0][3]).toBe(1);
+    expect(useIcePanel.getState().viewId).toBe(11);
+  });
+
+  it('does not mutate or save a read-only project from store actions', async () => {
+    api.project.mockResolvedValue(doc({ project: project({ role: 'read' }) }));
+    api.view.mockResolvedValue(detail());
+    await useIcePanel.getState().openProject(1);
+    const before = useIcePanel.getState().model;
+
+    useIcePanel.getState().addElementToModel({ kind: 'software_system', name: 'Niedozwolone' });
+    await useIcePanel.getState().saveModelNow();
+    useIcePanel.getState().undo();
+
+    expect(useIcePanel.getState().model).toBe(before);
+    expect(api.saveModel).not.toHaveBeenCalled();
   });
 });

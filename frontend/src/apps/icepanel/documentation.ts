@@ -5,8 +5,21 @@
  * technologii i zależności generowana z modelu w chwili eksportu. Niczego
  * nie zapisuje: model pozostaje jedynym źródłem prawdy.
  */
+import {
+  ICEPANEL_DIRECTIONS,
+  ICEPANEL_ELEMENT_KINDS,
+  ICEPANEL_INTERACTIONS,
+  ICEPANEL_RELATION_TYPES,
+} from '@note/shared/manifest';
 import type { IcePanelModel } from '../../api/types';
-import { KIND_LABELS, RELATION_TYPE_LABELS, tierOf, validateModel } from './model';
+import {
+  KIND_LABELS,
+  RELATION_TYPE_LABELS,
+  normalizeModel,
+  structuralModelIssues,
+  tierOf,
+  validateModel,
+} from './model';
 
 /** Tytuł sekcji zależny od poziomu elementu. */
 function sectionFor(kind: string): string {
@@ -262,8 +275,41 @@ export function parseProjectImport(raw: string): { model: IcePanelModel; project
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (parsed?.app !== 'note-icepanel' || !parsed.model || typeof parsed.model !== 'object') return null;
+    const rawModel = parsed.model as Record<string, unknown>;
+    if (!Array.isArray(rawModel.elements) || !Array.isArray(rawModel.relations)) return null;
+    if (rawModel.format !== undefined && rawModel.format !== 1) return null;
+    const validElements = rawModel.elements.every((item) => {
+      if (!item || typeof item !== 'object') return false;
+      const element = item as Record<string, unknown>;
+      return (
+        typeof element.id === 'string' &&
+        element.id.length > 0 &&
+        typeof element.kind === 'string' &&
+        (ICEPANEL_ELEMENT_KINDS as string[]).includes(element.kind) &&
+        (element.parent_id === undefined || element.parent_id === null || typeof element.parent_id === 'string')
+      );
+    });
+    const validRelations = rawModel.relations.every((item) => {
+      if (!item || typeof item !== 'object') return false;
+      const relation = item as Record<string, unknown>;
+      return (
+        typeof relation.id === 'string' &&
+        relation.id.length > 0 &&
+        typeof relation.from === 'string' &&
+        typeof relation.to === 'string' &&
+        (relation.type === undefined ||
+          (typeof relation.type === 'string' && (ICEPANEL_RELATION_TYPES as string[]).includes(relation.type))) &&
+        (relation.interaction === undefined ||
+          (typeof relation.interaction === 'string' && (ICEPANEL_INTERACTIONS as string[]).includes(relation.interaction))) &&
+        (relation.direction === undefined ||
+          (typeof relation.direction === 'string' && (ICEPANEL_DIRECTIONS as string[]).includes(relation.direction)))
+      );
+    });
+    if (!validElements || !validRelations) return null;
+    const normalized = normalizeModel(rawModel);
+    if (!normalized || structuralModelIssues(normalized).length > 0) return null;
     return {
-      model: parsed.model as IcePanelModel,
+      model: normalized,
       projectName: typeof parsed.project === 'string' ? parsed.project : 'Zaimportowany model',
     };
   } catch {

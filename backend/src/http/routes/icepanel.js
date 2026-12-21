@@ -56,6 +56,15 @@ function sinceOf(raw) {
   return since;
 }
 
+function restoreBaseRev(req) {
+  const value = req.body?.base_rev;
+  if (value === undefined) return null;
+  if (!Number.isInteger(value) || value < 0) {
+    throw new HttpError(400, 'validation_error', 'base_rev musi być liczbą całkowitą');
+  }
+  return value;
+}
+
 function sortOf(raw) {
   const allowed = ['updated_desc', 'updated_asc', 'created_desc', 'created_asc', 'name_asc', 'name_desc'];
   const sort = String(raw ?? 'updated_desc');
@@ -126,7 +135,7 @@ export function icepanelRouter(db) {
   /** Konta, które można zaprosić — wszystkie poza pytającym. */
   router.get('/projects/:id/shareable', (req, res) => {
     const id = idOf(req.params.id, 'projekt');
-    requireProject(db, req.userId, id);
+    requireProject(db, req.userId, id, { owner: true });
     res.json({ items: inviteCandidates(db, req.userId) });
   });
 
@@ -162,7 +171,7 @@ export function icepanelRouter(db) {
   router.post('/projects/:id/model/revisions/:revisionId/restore', (req, res) => {
     const projectId = idOf(req.params.id, 'projekt');
     const revisionId = idOf(req.params.revisionId, 'wersja');
-    res.json(restoreRevision(db, req.userId, projectId, revisionId));
+    res.json(restoreRevision(db, req.userId, projectId, revisionId, undefined, restoreBaseRev(req)));
   });
 
   // --- widoki -----------------------------------------------------------------------
@@ -221,7 +230,7 @@ export function icepanelRouter(db) {
     const projectId = idOf(req.params.id, 'projekt');
     const viewId = idOf(req.params.viewId, 'widok');
     const revisionId = idOf(req.params.revisionId, 'wersja');
-    res.json(restoreRevision(db, req.userId, projectId, revisionId));
+    res.json(restoreRevision(db, req.userId, projectId, revisionId, undefined, restoreBaseRev(req)));
   });
 
   // --- synchronizacja ------------------------------------------------------------------

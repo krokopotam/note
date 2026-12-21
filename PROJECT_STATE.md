@@ -29,7 +29,7 @@ Dependency Explorerem, szablonami, dokumentacją i udostępnianiem).
 | Pliki (zasoby, drag & drop, pobieranie, zmiana nazw, udostępnianie read/edit, czasowo ograniczone linki publiczne, widoczny przycisk Link) | gotowy, **wdrożony 2026-12-21** |
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
 | Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
-| NOTE IcePanel (model C4: jeden model, wiele widoków, nawigacja C1–C4, eksplorator, walidacja, dependencje, szablony, dokumentacja, udostępnianie) | gotowy, **wdrożony 2026-12-14**, sprawdzony na produkcji (31 sprawdzeń, konta testowe usunięte) |
+| NOTE IcePanel (model C4: jeden model, wiele widoków, nawigacja C1–C4, eksplorator, walidacja, dependencje, szablony, dokumentacja, udostępnianie) | gotowy, **wdrożony 2026-12-14**, poprawki review wdrożone 2026-12-21 |
 | Klik w nazwę rozmowy dokumentu w Czatach otwiera Workspace na tym dokumencie (`Conversation.workspace_id`) | gotowy, **wdrożony 2026-12-07**, sprawdzony na produkcji (konta tymczasowe usunięte) |
 | Workspace na telefonie: `Dokument` / `Czat` jako osobne zakładki + licznik przy wiadomości | gotowy, **wdrożony 2026-12-04**, sprawdzony w Chromium 390×844 na produkcji |
 | Adres w akapicie zostaje linkiem — każdą drogą schowka, wpisany palcami i taki, który leży w bazie literami (klik → nowa karta, chyba że kursor stoi w akapicie) | gotowy, **wdrożony 2026-12-07** (dziesiąty raz tego dnia), sprawdzony w Chromium na produkcji |
@@ -60,7 +60,7 @@ na pasku górnym (TASK-007), kontenery zagnieżdżone, warstwy, inspektor pól p
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1939 przechodzi (backend 383, frontend 1556). `npm run lint` → czysto.
+Testy: `npm test` → 1955 przechodzi (backend 388, frontend 1567). `npm run lint` → czysto.
 
 Migracja `021_boulder_dash.sql` (ikona „Boulder Dash" na istniejące pulpity) przećwiczona w
 `db.test.js` (pętla `DOKŁADANE_GRY`), a przed restartem na serwerze zrobiona kopia `VACUUM INTO`
@@ -101,6 +101,12 @@ usunięte po próbie.
 Zasada warsztatowa ustalona z człowiekiem (2026-12-14): **po każdym domkniętym zadaniu agent sam
 robi `./deploy/push.sh` + restart serwisu + `git push`** — bez pytania. Dotyczy też następnych
 sesji.
+
+Poprawki review NOTE IcePanel (2026-12-21): `push.sh` przez publiczny adres, kopia
+`/home/ubuntu/backups/note-przed-icepanel-review-2026-12-21T22-25-34-574Z.db` (`integrity_check: ok`),
+restart serwisu i ponowna kontrola bazy (`integrity_check: ok`). Produkcyjna próba: niepoprawny model →
+400, stary `base_rev` przy restore → 409, poprawny restore → 200, Viewer `/shareable` → 403. Konta
+testowe usunięte; w bazie pozostał jeden pierwotny projekt IcePanel.
 
 Wdrożenie czasowo ograniczonych linków plików na `https://note.wincyj.pl` (2026-12-21): `push.sh`
 przez publiczny adres, przed restartem kopia

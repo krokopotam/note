@@ -69,10 +69,10 @@ export const icepanelApi = {
   modelRevisions: (projectId: number) =>
     request<{ items: IcePanelRevision[] }>(`/icepanel/projects/${projectId}/model/revisions`),
 
-  restoreModelRevision: (projectId: number, revisionId: number) =>
+  restoreModelRevision: (projectId: number, revisionId: number, baseRev?: number) =>
     request<IcePanelSaveResult>(
       `/icepanel/projects/${projectId}/model/revisions/${revisionId}/restore`,
-      { method: 'POST' },
+      { method: 'POST', body: baseRev === undefined ? undefined : { base_rev: baseRev } },
     ),
 
   // --- widoki -------------------------------------------------------------------
@@ -110,10 +110,10 @@ export const icepanelApi = {
   viewRevisions: (projectId: number, viewId: number) =>
     request<{ items: IcePanelRevision[] }>(`/icepanel/projects/${projectId}/views/${viewId}/revisions`),
 
-  restoreViewRevision: (projectId: number, viewId: number, revisionId: number) =>
+  restoreViewRevision: (projectId: number, viewId: number, revisionId: number, baseRev?: number) =>
     request<IcePanelSaveResult>(
       `/icepanel/projects/${projectId}/views/${viewId}/revisions/${revisionId}/restore`,
-      { method: 'POST' },
+      { method: 'POST', body: baseRev === undefined ? undefined : { base_rev: baseRev } },
     ),
 
   // --- synchronizacja --------------------------------------------------------------

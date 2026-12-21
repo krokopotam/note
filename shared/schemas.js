@@ -16,6 +16,8 @@ import {
   ICEPANEL_DIRECTIONS,
   ICEPANEL_ELEMENT_KINDS,
   ICEPANEL_ELEMENTS_MAX,
+  ICEPANEL_GROUPING_KINDS,
+  ICEPANEL_KIND_TIERS,
   ICEPANEL_INTERACTIONS,
   ICEPANEL_LEVELS,
   ICEPANEL_NAME_MAX,
@@ -969,12 +971,55 @@ export const IcePanelRelationSchema = z.object({
   custom_fields: z.array(IcePanelCustomFieldSchema).max(50).default([]),
 });
 
+/**
+ * Structural C4 checks shared by every API write. Descriptive warnings (for
+ * example an empty description) stay in the frontend validator; duplicate ids,
+ * broken parent links and dangling relations are not valid documents.
+ */
+function validIcePanelModelStructure(model) {
+  const byId = new Map();
+  for (const element of model.elements) {
+    if (byId.has(element.id)) return false;
+    byId.set(element.id, element);
+  }
+
+  const canBeChild = (child, parent) => {
+    if (child.id === parent.id) return false;
+    const childTier = ICEPANEL_KIND_TIERS[child.kind] ?? 0;
+    const parentTier = ICEPANEL_KIND_TIERS[parent.kind] ?? 0;
+    const seen = new Set([child.id]);
+    let cursor = parent;
+    while (cursor) {
+      if (seen.has(cursor.id)) return false;
+      seen.add(cursor.id);
+      cursor = cursor.parent_id ? byId.get(cursor.parent_id) : undefined;
+    }
+    if (ICEPANEL_GROUPING_KINDS.includes(parent.kind)) return childTier >= parentTier;
+    return childTier === parentTier + 1;
+  };
+
+  for (const element of model.elements) {
+    if (element.parent_id === null) continue;
+    const parent = byId.get(element.parent_id);
+    if (!parent || !canBeChild(element, parent)) return false;
+  }
+
+  const relationIds = new Set();
+  for (const relation of model.relations) {
+    if (relationIds.has(relation.id) || !byId.has(relation.from) || !byId.has(relation.to)) return false;
+    relationIds.add(relation.id);
+  }
+  return true;
+}
+
 /** Cały model architektury w jednym dokumencie; `format` wersjonuje kształt danych. */
-export const IcePanelModelSchema = z.object({
-  format: z.number().int().min(1).default(1),
-  elements: z.array(IcePanelElementSchema).max(ICEPANEL_ELEMENTS_MAX).default([]),
-  relations: z.array(IcePanelRelationSchema).max(ICEPANEL_RELATIONS_MAX).default([]),
-});
+export const IcePanelModelSchema = z
+  .object({
+    format: z.literal(1).default(1),
+    elements: z.array(IcePanelElementSchema).max(ICEPANEL_ELEMENTS_MAX).default([]),
+    relations: z.array(IcePanelRelationSchema).max(ICEPANEL_RELATIONS_MAX).default([]),
+  })
+  .refine(validIcePanelModelStructure, { message: 'model narusza reguły hierarchii C4' });
 
 /**
  * Widok diagramu: fokus (element, w którego architekturę patrzy widok; null =
@@ -982,7 +1027,7 @@ export const IcePanelModelSchema = z.object({
  * definicje obiektów!), przypięte i ukryte elementy oraz ustawienia płótna.
  */
 export const IcePanelViewDataSchema = z.object({
-  format: z.number().int().min(1).default(1),
+  format: z.literal(1).default(1),
   focus_id: z.string().trim().max(64).nullable().default(null),
   level: z.enum(ICEPANEL_LEVELS).default('c1'),
   pinned: z.array(z.string().trim().max(64)).max(500).default([]),

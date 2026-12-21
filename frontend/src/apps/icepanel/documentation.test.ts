@@ -123,3 +123,38 @@ describe('polecenia (przyszły LLM)', () => {
     expect(text).toContain('używa');
   });
 });
+
+describe('import — review regressions', () => {
+  it('rejects malformed and structurally invalid models', () => {
+    const malformed = JSON.stringify({
+      app: 'note-icepanel',
+      model: { format: 1, elements: 'not-an-array', relations: [] },
+    });
+    expect(parseProjectImport(malformed)).toBeNull();
+    expect(
+      parseProjectImport(
+        JSON.stringify({
+          app: 'note-icepanel',
+          model: { format: 1, elements: [{ id: 'x', kind: 'smok' }], relations: [] },
+        }),
+      ),
+    ).toBeNull();
+
+    expect(
+      parseProjectImport(
+        JSON.stringify({
+          app: 'note-icepanel',
+          model: {
+            format: 1,
+            elements: [{ id: 'x', kind: 'software_system' }],
+            relations: [{ id: 'r', from: 'x', to: 'x', type: 'uses', interaction: 'bogus' }],
+          },
+        }),
+      ),
+    ).toBeNull();
+
+    const invalid = model();
+    invalid.elements.push({ ...invalid.elements[0] });
+    expect(parseProjectImport(projectExport(invalid, 'Duplicate'))).toBeNull();
+  });
+});

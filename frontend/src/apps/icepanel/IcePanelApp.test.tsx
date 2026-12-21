@@ -3,7 +3,7 @@
  * projektu, pasek z okruszkami, eksplorator, inspektor. API jest makiem —
  * chodzi o to, co dzieje się na ekranie.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { icepanelApi } from './icepanelApi';
 import { IcePanelApp } from './IcePanelApp';
@@ -245,7 +245,12 @@ describe('okno IcePanel', () => {
 
   it('Viewer nie widzi eksploratora i nie edytuje', async () => {
     api.projects.mockResolvedValue({ items: [project({ role: 'read' })] });
-    api.project.mockResolvedValue(doc({ project: project({ role: 'read' }) }));
+    api.project.mockResolvedValue(
+      doc({
+        project: project({ role: 'read' }),
+        members: [{ user_id: 2, username: 'ola', permission: 'read' }],
+      }),
+    );
     api.view.mockResolvedValue(detail());
     api.changes.mockResolvedValue({ events: [], watermark: 0, reset: false, project: project({ role: 'read' }) });
 
@@ -256,5 +261,28 @@ describe('okno IcePanel', () => {
 
     expect(screen.queryByTestId('explorer-panel')).not.toBeInTheDocument();
     expect(screen.getByTestId('properties-panel')).toBeInTheDocument();
+
+    await useIcePanel.getState().openExport();
+    expect(await screen.findByTestId('export-dialog')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Wczytaj model (JSON)…' })).not.toBeInTheDocument();
+
+    await useIcePanel.getState().openShare();
+    expect(await screen.findByTestId('share-dialog')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'odwołaj' })).not.toBeInTheDocument();
+    expect(api.shareable).not.toHaveBeenCalled();
+  });
+
+  it('renders the person name on the canvas', async () => {
+    await openApp();
+    act(() => {
+      useIcePanel.setState({
+        view: viewMeta({ focus_id: null, level: 'landscape' }),
+        viewData: { ...viewData(), focus_id: null, level: 'landscape' },
+      });
+    });
+
+    await waitFor(() => expect(document.querySelector('[data-node-id="per"]')).not.toBeNull());
+    const node = document.querySelector('[data-node-id="per"]');
+    expect(node).toHaveTextContent('Klient');
   });
 });

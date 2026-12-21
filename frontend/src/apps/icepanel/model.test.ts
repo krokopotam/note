@@ -24,6 +24,7 @@ import {
   removeElement,
   removeRelation,
   searchModel,
+  structuralModelIssues,
   tierOf,
   upTarget,
   validateModel,
@@ -293,5 +294,22 @@ describe('model — normalizacja', () => {
     expect(normalizeModel(null)).toBeNull();
     expect(normalizeModel({ format: 99 })).toBeNull();
     expect(emptyModel()).toEqual({ format: 1, elements: [], relations: [] });
+  });
+});
+
+describe('model — review regressions', () => {
+  it('rejects a kind change that breaks the hierarchy instead of saving it locally', () => {
+    const before = ladder();
+    const result = patchElement(before, 'sys', { kind: 'component' });
+
+    expect(result.error).toBeTruthy();
+    expect(result.model).toBe(before);
+  });
+
+  it('accepts a valid hierarchy regardless of element order in the array', () => {
+    const reversed = ladder();
+    reversed.elements.reverse();
+
+    expect(structuralModelIssues(reversed)).toEqual([]);
   });
 });

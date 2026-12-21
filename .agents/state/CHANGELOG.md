@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-21 — TASK-008: IcePanel — review synchronizacji, zapisów i walidacji
+- Naprawiono pomijanie zdarzeń po stronie 200 w `/changes`, synchronizację dużych modeli, batche widoków i watermark przy brudnym stanie.
+- Zabezpieczono autosave tokenami per projekt/widok, kolejką zapisów i flushowaniem przed nawigacją; restore i konflikty używają `base_rev`.
+- Dodano strukturalną walidację C4 w schemacie API, walidację importu JSON, konsekwentny tryb `read` oraz nazwy ludzi na płótnie; `/shareable` zostaje dla właściciela.
+- Files: `backend/src/repos/icepanel.js`, `backend/src/http/routes/icepanel.js`, `backend/test/icepanel.api.test.js`, `shared/schemas.js`, `frontend/src/apps/icepanel/**`.
+- Testy: backend 388, frontend 1567; pełny suite, lint i build przechodzą.
+- Wdrożone 2026-12-21 na `note.wincyj.pl`; produkcyjna próba potwierdziła 400/409/200/403 dla odpowiednich scenariuszy, konta testowe usunięte.
+
 ## 2026-12-21 — naprawa uploadu plików i widoczny przycisk Link
 
 Zgłoszony błąd `request body is not valid JSON` po dodaniu pliku miał przyczynę w niezgodności metod:

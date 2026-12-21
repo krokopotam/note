@@ -521,7 +521,12 @@ function NodeGlyph({
       style={{ cursor: readOnly ? 'default' : drillable ? 'pointer' : 'grab' }}
     >
       {element.kind === 'person' ? (
-        <PersonGlyph selected={selected} style={style} />
+        <>
+          <PersonGlyph selected={selected} style={style} />
+          <text x="75" y="112" textAnchor="middle" className={styles.nodeName} fill={style.text}>
+            {truncate(element.name || element.id, 18)}
+          </text>
+        </>
       ) : (
         <>
           <rect
