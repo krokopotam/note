@@ -357,14 +357,23 @@ function FileRow({
         </form>
       )}
       {canEdit && !editing && (
-        <RowMenu
-          label={`Czynności pliku ${file.name}`}
-          items={[
-            { label: 'Zmień nazwę', onSelect: () => setEditing(true) },
-            { label: 'Link do pobrania', onSelect: () => onShare(file) },
-            { label: 'Usuń', onSelect: () => void remove(file.id), danger: true },
-          ]}
-        />
+        <>
+          <button
+            type="button"
+            className={styles.fileLinkButton}
+            aria-label={`Udostępnij link do ${file.name}`}
+            onClick={() => onShare(file)}
+          >
+            Link
+          </button>
+          <RowMenu
+            label={`Czynności pliku ${file.name}`}
+            items={[
+              { label: 'Zmień nazwę', onSelect: () => setEditing(true) },
+              { label: 'Usuń', onSelect: () => void remove(file.id), danger: true },
+            ]}
+          />
+        </>
       )}
     </li>
   );

@@ -280,6 +280,13 @@
   width: 220px;
 }
 
+.fileLinkButton {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 /* --- udostępnianie --------------------------------------------------------- */
 
 .sharing {

@@ -64,5 +64,6 @@ export function uploadFile(
     `/files/resources/${resourceId}/files/${encodeURIComponent(file.name)}`,
     file,
     onProgress,
+    'PUT',
   );
 }

@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-21 — naprawa uploadu plików i widoczny przycisk Link
+
+Zgłoszony błąd `request body is not valid JSON` po dodaniu pliku miał przyczynę w niezgodności metod:
+`uploadRaw` domyślnie wysyłał POST (potrzebny czatom i obrazom), a endpoint plików przyjmuje PUT.
+Parser JSON próbował odczytać surowe bajty pliku. `uploadRaw` ma teraz opcjonalny method, a
+`filesApi.uploadFile` wyraźnie wysyła PUT; pozostałe aplikacje zachowują POST. Dodano test regresji
+tej konkretnej ścieżki oraz widoczny przycisk **Link** przy pliku, żeby udostępnianie nie było
+ukryte tylko w menu ⋮.
+
+**Wdrożone 2026-12-21** na `note.wincyj.pl`: produkcyjny upload PUT, utworzenie linku i anonimowe
+pobranie zwróciły 200; konto testowe usunięte. Testy: backend 383, frontend 1556; lint i build
+przechodzą.
+
 ## 2026-12-21 — czasowo ograniczone linki do plików
 
 W menu każdego pliku (dla właściciela i roli `edit`) pojawił się **Link do pobrania**. Użytkownik

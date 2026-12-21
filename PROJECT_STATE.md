@@ -26,7 +26,7 @@ Dependency Explorerem, szablonami, dokumentacją i udostępnianiem).
 | Kalkulator | gotowy (logika jako czyste funkcje + klawiatura) |
 | Notatnik (zakładki, autosave, szukanie, sortowanie) | gotowy |
 | Karteczki (CRUD, kolory, przypinanie, szukanie, sortowanie) | gotowy |
-| Pliki (zasoby, drag & drop, pobieranie, zmiana nazw, udostępnianie read/edit, czasowo ograniczone linki publiczne) | gotowy, **wdrożony 2026-12-21** |
+| Pliki (zasoby, drag & drop, pobieranie, zmiana nazw, udostępnianie read/edit, czasowo ograniczone linki publiczne, widoczny przycisk Link) | gotowy, **wdrożony 2026-12-21** |
 | Czaty (1:1 i grupy, wiadomości, okno edycji 5 min, nieprzeczytane, znak na ikonie) | gotowy, działa |
 | Workspace (dokument + udostępnianie + log zmian + czat dokumentu) | gotowy, **wdrożony 2026-12-04**, sprawdzony na publicznym HTTPS |
 | NOTE IcePanel (model C4: jeden model, wiele widoków, nawigacja C1–C4, eksplorator, walidacja, dependencje, szablony, dokumentacja, udostępnianie) | gotowy, **wdrożony 2026-12-14**, sprawdzony na produkcji (31 sprawdzeń, konta testowe usunięte) |
@@ -60,7 +60,7 @@ na pasku górnym (TASK-007), kontenery zagnieżdżone, warstwy, inspektor pól p
 | Build produkcyjny (`frontend/dist`, 454 kB / 151 kB gzip; three.js osobnym chunkiem, Workspace dokłada ~35 kB / 11 kB gzip) | przechodzi |
 | Wdrożenie `https://note.wincyj.pl` | **działa**, certyfikat do 2027-02-07 |
 
-Testy: `npm test` → 1938 przechodzi (backend 383, frontend 1555). `npm run lint` → czysto.
+Testy: `npm test` → 1939 przechodzi (backend 383, frontend 1556). `npm run lint` → czysto.
 
 Migracja `021_boulder_dash.sql` (ikona „Boulder Dash" na istniejące pulpity) przećwiczona w
 `db.test.js` (pętla `DOKŁADANE_GRY`), a przed restartem na serwerze zrobiona kopia `VACUUM INTO`
@@ -109,6 +109,12 @@ Migracja `031_file_download_links.sql` została nałożona, serwis aktywny, baza
 `integrity_check: ok`. Próba na produkcji z tymczasowym kontem: zwykły anonimowy `/api/files/:id`
 → 401, nowy publiczny link → 200 i identyczne bajty, po wymuszeniu wygaśnięcia → 404. Konto testowe
 usunięto; `file_download_links` wróciło do zera.
+
+Naprawa uploadu plików (2026-12-21): frontend wysyłał surowy body jako POST, podczas gdy endpoint
+plików przyjmuje PUT; parser JSON próbował wtedy odczytać bajty pliku i zwracał błąd JSON. `uploadRaw`
+dostał opcjonalny method (`POST` domyślnie dla czató/obrazów), a `filesApi` wysyła PUT. Dodano test
+regresji tej metody oraz widoczny przycisk **Link** przy każdym pliku. Wdrożone na produkcji; próba
+PUT → utworzenie linku → anonimowe pobranie 200 przeszła, konto testowe usunięte.
 
 Wdrożenie NOTE Architect na `https://note.wincyj.pl` (2026-12-13): `push.sh` przez publiczny adres
 (`wg0` stał), kopia bazy `note-przed-architektem-*.db` przed restartem, vhost nginx odświeżony

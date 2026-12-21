@@ -89,7 +89,7 @@ export async function errorFrom(response: Response): Promise<ApiError> {
 }
 
 /**
- * Send one file as the raw body of a POST, with progress.
+ * Send one file as the raw body of a POST (default) or PUT, with progress.
  *
  * `fetch` reports no upload progress, so this is the second place that has to turn
  * an HTTP failure into an ApiError — and the reason the bytes go out as they are:
@@ -97,11 +97,17 @@ export async function errorFrom(response: Response): Promise<ApiError> {
  *
  * @param path app-relative, e.g. `/chat/conversations/3/attachments?name=kot.png`
  * @param onProgress fraction 0..1
+ * @param method HTTP method required by the endpoint
  */
-export function uploadRaw<T>(path: string, file: File, onProgress?: (fraction: number) => void): Promise<T> {
+export function uploadRaw<T>(
+  path: string,
+  file: File,
+  onProgress?: (fraction: number) => void,
+  method: 'POST' | 'PUT' = 'POST',
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `/api${path}`);
+    xhr.open(method, `/api${path}`);
 
     xhr.upload.onprogress = (event) => {
       if (onProgress && event.lengthComputable) onProgress(event.loaded / event.total);

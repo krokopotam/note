@@ -261,11 +261,13 @@ describe('sharing', () => {
     expect(screen.queryByRole('button', { name: 'Czynności zasobu Wspólne' })).not.toBeInTheDocument();
   });
 
-  it('creates a time-limited public link from the file menu', async () => {
+  it('creates a time-limited public link from the visible file action', async () => {
     renderFiles();
     const row = await screen.findByTestId('file-10');
 
-    await pickRowAction(row, 'Czynności pliku rachunek-10.pdf', 'Link do pobrania');
+    await userEvent.click(
+      within(row).getByRole('button', { name: 'Udostępnij link do rachunek-10.pdf' }),
+    );
     const dialog = await screen.findByRole('dialog', { name: 'Link do pobrania' });
     const lifetime = within(dialog).getByLabelText('Ważny przez (minuty)');
     await userEvent.clear(lifetime);
