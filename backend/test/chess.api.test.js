@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { ensureChessAdmin } from '../src/domain/chessAdmin.js';
 import { verifyPassword } from '../src/domain/passwords.js';
 import { makeSignedApp, makeTestApp } from './helpers.js';
 
@@ -35,13 +36,37 @@ describe('Szachalizator authentication and settings', () => {
     const anonymous = request(app);
     expect((await anonymous.get('/api/chess/players')).status).toBe(401);
     const row = db.prepare(
-      `SELECT u.username, u.password_hash FROM admin_settings a JOIN users u ON u.id = a.user_id WHERE a.id = 1`,
+      `SELECT u.id AS user_id, u.username, u.password_hash FROM admin_settings a JOIN users u ON u.id = a.user_id WHERE a.id = 1`,
     ).get();
     expect(row.username).toBe('admin');
     expect(row.password_hash).toMatch(/^scrypt\$/);
     expect(row.password_hash).not.toContain('admin');
     expect(verifyPassword('admin', row.password_hash)).toBe(true);
     expect(db.prepare('SELECT COUNT(*) AS n FROM admin_settings').get().n).toBe(1);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM desktop_items WHERE user_id = ? AND app_id = 'calculator'").get(row.user_id).n).toBeGreaterThan(0);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM desktop_items WHERE user_id = ? AND app_id = 'szachalizator'").get(row.user_id).n).toBe(1);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM desktop_items WHERE user_id = ?').get(row.user_id).n).toBeGreaterThan(10);
+  });
+
+  it('repairs an admin desktop that contains only Szachalizator', () => {
+    const { db } = makeTestApp();
+    const userId = ensureChessAdmin(db);
+    db.prepare('DELETE FROM desktop_items WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM favorites WHERE user_id = ?').run(userId);
+    db.prepare(
+      `INSERT INTO desktop_items (user_id, kind, name, app_id, parent_id, x, y, created_at)
+       VALUES (?, 'app', 'Szachalizator', 'szachalizator', NULL, 0, 0, 'x')`,
+    ).run(userId);
+    for (const slot of ['dock', 'launcher']) {
+      db.prepare('INSERT INTO favorites (user_id, slot, app_id, position) VALUES (?, ?, ?, 0)')
+        .run(userId, slot, 'szachalizator');
+    }
+
+    ensureChessAdmin(db);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM desktop_items WHERE user_id = ? AND app_id = 'calculator'").get(userId).n).toBe(1);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM desktop_items WHERE user_id = ? AND app_id = 'szachalizator'").get(userId).n).toBe(1);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM desktop_items WHERE user_id = ?').get(userId).n).toBeGreaterThan(10);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM favorites WHERE user_id = ? AND app_id = 'calculator'").get(userId).n).toBe(2);
   });
 
   it('allows the default admin to log in directly through createApp', async () => {

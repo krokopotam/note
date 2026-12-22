@@ -1,5 +1,8 @@
+import { APPS, GAMES_FOLDER, isGame } from '@note/shared';
 import { HttpError } from './errors.js';
 import { hashPassword, isLocked, verifyPassword } from './passwords.js';
+import { createItem } from '../repos/desktop.js';
+import { seedUser } from '../repos/seed.js';
 import { createUser, findByUsername, getUser, getUserWithSecret, setPassword } from '../repos/users.js';
 
 const nowIso = () => new Date().toISOString();
@@ -27,6 +30,62 @@ function ensureChessIcon(db, userId) {
   }
 }
 
+function ensureFullDesktop(db, userId) {
+  const stamp = nowIso();
+  const items = db.prepare('SELECT * FROM desktop_items WHERE user_id = ?').all(userId);
+  const hasApp = (appId) => items.some((item) => item.app_id === appId);
+  const work = APPS.filter((app) => !isGame(app.id));
+  const games = APPS.filter((app) => isGame(app.id));
+
+  if (!items.some((item) => item.kind === 'folder' && item.name === 'Schron')) {
+    items.push(createItem(db, userId, { kind: 'folder', name: 'Schron', x: 3, y: 0, now: stamp }));
+  }
+  let gamesFolder = items.find((item) => item.kind === 'folder' && item.name === GAMES_FOLDER);
+  if (games.length > 0 && !gamesFolder) {
+    gamesFolder = createItem(db, userId, { kind: 'folder', name: GAMES_FOLDER, x: 3, y: 1, now: stamp });
+    items.push(gamesFolder);
+  }
+
+  let nextRootY = db.prepare(
+    `SELECT COALESCE(MAX(y), -1) + 1 AS y FROM desktop_items
+     WHERE user_id = ? AND parent_id IS NULL`,
+  ).get(userId).y;
+  for (const app of work) {
+    if (hasApp(app.id)) continue;
+    items.push(createItem(db, userId, {
+      kind: 'app', name: app.title, app_id: app.id, x: 0, y: nextRootY++, now: stamp,
+    }));
+  }
+  for (const game of games) {
+    if (hasApp(game.id)) continue;
+    const slot = db.prepare(
+      `SELECT COALESCE(MAX(y * 4 + x), -1) + 1 AS slot FROM desktop_items
+       WHERE user_id = ? AND parent_id = ?`,
+    ).get(userId, gamesFolder.id).slot;
+    items.push(createItem(db, userId, {
+      kind: 'app', name: game.title, app_id: game.id, parent_id: gamesFolder.id,
+      x: slot % 4, y: Math.floor(slot / 4), now: stamp,
+    }));
+  }
+
+  for (const slot of ['dock', 'launcher']) {
+    const favorites = db.prepare('SELECT app_id, position FROM favorites WHERE user_id = ? AND slot = ?').all(userId, slot);
+    const present = new Set(favorites.map((row) => row.app_id));
+    let position = favorites.reduce((max, row) => Math.max(max, row.position + 1), 0);
+    for (const app of work) {
+      if (!hasApp(app.id) || present.has(app.id)) continue;
+      db.prepare('INSERT INTO favorites (user_id, slot, app_id, position) VALUES (?, ?, ?, ?)')
+        .run(userId, slot, app.id, position++);
+      present.add(app.id);
+    }
+  }
+}
+
+function repairBrokenAdminDesktop(db, userId) {
+  const items = db.prepare('SELECT app_id FROM desktop_items WHERE user_id = ?').all(userId);
+  if (items.length === 1 && items[0].app_id === 'szachalizator') ensureFullDesktop(db, userId);
+}
+
 /**
  * The portal has one administrator, backed by a normal note account so the
  * existing login throttle, scrypt hashes and HttpOnly session cookie are reused.
@@ -35,11 +94,15 @@ function ensureChessIcon(db, userId) {
 export function ensureChessAdmin(db) {
   return db.transaction(() => {
     const configured = db.prepare('SELECT user_id FROM admin_settings WHERE id = 1').get();
-    if (configured) return configured.user_id;
+    if (configured) {
+      repairBrokenAdminDesktop(db, configured.user_id);
+      return configured.user_id;
+    }
 
     let account = findByUsername(db, 'admin');
     if (!account) {
       account = createUser(db, { username: 'admin', passwordHash: hashPassword('admin') });
+      seedUser(db, account.id, APPS);
     } else if (isLocked(account.password_hash)) {
       setPassword(db, account.id, hashPassword('admin'));
       account = findByUsername(db, 'admin');
@@ -52,6 +115,7 @@ export function ensureChessAdmin(db) {
        ON CONFLICT(id) DO NOTHING`,
     ).run(account.id, stamp, stamp);
     ensureChessIcon(db, account.id);
+    repairBrokenAdminDesktop(db, account.id);
     return db.prepare('SELECT user_id FROM admin_settings WHERE id = 1').get().user_id;
   })();
 }
