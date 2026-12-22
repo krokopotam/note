@@ -108,12 +108,13 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 .copy-row code { flex: 1; min-width: 0; font-size: 11px; word-break: break-all; }
 .game-panel { min-width: 0; }
 .panel-section { padding: 14px; margin-bottom: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-.moves-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; max-height: 390px; overflow: auto; padding-right: 4px; }
-.move-item { display: contents; }
-.move-number { color: var(--muted); font-size: 12px; padding-top: 5px; }
-.move-button { padding: 4px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--text); text-align: left; font-family: ui-monospace, monospace; }
+.moves-list { display: flex; flex-direction: column; gap: 4px; max-height: 390px; overflow: auto; padding-right: 4px; }
+.move-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr); gap: 4px; align-items: center; }
+.move-number { color: var(--muted); font-size: 12px; text-align: right; padding: 4px 0; }
+.move-placeholder { min-height: 28px; }
+.move-button { min-width: 0; padding: 4px 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text); text-align: left; white-space: nowrap; font-family: ui-monospace, monospace; }
 .move-button:hover { background: var(--panel-2); }
-.move-button.active { color: #111; background: var(--accent); }
+.move-button.active { color: var(--text); background: transparent; border-color: var(--accent); }
 .details { display: grid; grid-template-columns: 90px 1fr; gap: 5px 10px; margin: 0 0 14px; }
 .details dt { color: var(--muted); }
 .details dd { margin: 0; overflow-wrap: anywhere; }
@@ -130,7 +131,7 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
   .actions { justify-content: flex-start; }
   .form-grid { grid-template-columns: 1fr; }
   .list-card { align-items: flex-start; flex-direction: column; }
-  .moves-list { grid-template-columns: 1fr; max-height: 300px; }
+  .moves-list { max-height: 300px; }
   .brand { min-width: 0; }
   .topbar > .button { margin-left: auto; }
 }

@@ -499,13 +499,19 @@ function renderMoves() {
     list.append(element('p', 'muted', 'Brak ruchów — wyświetlona jest pozycja startowa.'));
     return;
   }
-  state.parsed.moves.forEach((move, index) => {
-    const item = element('div', 'move-item');
-    if (index % 2 === 0) item.append(element('span', 'move-number', `${Math.floor(index / 2) + 1}.`));
-    const moveButton = button(move.san, () => goToPly(index + 1), `move-button${state.ply === index + 1 ? ' active' : ''}`);
-    item.append(moveButton);
-    list.append(item);
-  });
+  for (let index = 0; index < state.parsed.moves.length; index += 2) {
+    const row = element('div', 'move-row');
+    row.append(element('span', 'move-number', `${Math.floor(index / 2) + 1}.`));
+    for (const moveIndex of [index, index + 1]) {
+      if (moveIndex >= state.parsed.moves.length) {
+        row.append(element('span', 'move-placeholder'));
+        continue;
+      }
+      const move = state.parsed.moves[moveIndex];
+      row.append(button(move.san, () => goToPly(moveIndex + 1), `move-button${state.ply === moveIndex + 1 ? ' active' : ''}`));
+    }
+    list.append(row);
+  }
 }
 
 function renderGame() {
