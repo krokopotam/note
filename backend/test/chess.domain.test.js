@@ -78,7 +78,7 @@ describe('local analysis tunnel client', () => {
     const result = await client.analyzeGame({ id: 7, pgn: '1. e4 *', start_fen: null, entry_type: 'partia' });
     expect(result.status).toBe(200);
     expect(result.data.job_id).toBe('job-1');
-    expect(captured.url).toBe('http://10.8.0.100:8080/api/games/analyze');
+    expect(captured.url).toBe('http://10.8.0.100:8080/jobs/analyze');
     expect(captured.options.headers.Authorization).toBe('Bearer tajne');
     expect(JSON.parse(captured.options.body).game_id).toBe(7);
   });

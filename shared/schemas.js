@@ -1321,6 +1321,39 @@ export const LichessGamesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 
+const AnalysisThresholdsSchema = z.object({
+  wdl_drop_threshold: z.number().min(0).max(1).optional(),
+  inaccuracy_threshold: z.number().min(0).max(1).optional(),
+  maia_obvious_threshold: z.number().min(0).max(1).optional(),
+  trap_maia_max_prob: z.number().min(0).max(1).optional(),
+  multipv_spread_tolerance: z.number().min(0).max(1).optional(),
+}).strict();
+
+const AnalysisLimitsSchema = z.object({
+  stockfish: z.number().int().min(1).max(10_000_000).optional(),
+  lc0: z.number().int().min(1).max(10_000_000).optional(),
+}).strict();
+
+export const ChessAnalysisStartSchema = z.object({
+  preset: z.enum(['quick', 'deep']).default('quick'),
+  white_elo: z.number().int().min(100).max(3500).nullable().optional(),
+  black_elo: z.number().int().min(100).max(3500).nullable().optional(),
+  thresholds: AnalysisThresholdsSchema.optional(),
+  limits: AnalysisLimitsSchema.optional(),
+});
+
+export const MistakeListQuerySchema = z.object({
+  player_id: z.coerce.number().int().positive().optional(),
+  game_id: z.coerce.number().int().positive().optional(),
+  error_class: z.enum(['out_of_control', 'risky_trap', 'unclear_mistake']).optional(),
+  tag: z.string().trim().max(100).optional(),
+  phase: z.enum(['opening', 'middlegame', 'endgame']).optional(),
+  min_wdl_drop: z.coerce.number().min(0).max(1).optional(),
+  sort: z.enum(['wdl_drop_desc', 'wdl_drop_asc', 'ply_asc', 'ply_desc', 'created_desc']).default('wdl_drop_desc'),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
 // --- tłumacz ----------------------------------------------------------------
 
 /**

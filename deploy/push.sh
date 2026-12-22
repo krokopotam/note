@@ -28,6 +28,17 @@ rsync -az --delete --info=stats1 \
   --exclude '*.db' \
   --exclude '*.db-shm' \
   --exclude '*.db-wal' \
+  --exclude 'chess-analysis/engines/' \
+  --exclude 'chess-analysis/models/' \
+  --exclude 'chess-analysis/.venv/' \
+  --exclude 'chess-analysis/.build-venv/' \
+  --exclude 'chess-analysis/.lc0-src/' \
+  --exclude 'chess-analysis/data/' \
+  --exclude 'chess-analysis/config.env' \
+  --exclude 'chess-analysis/config.host.env' \
+  --exclude 'chess-analysis/__pycache__/' \
+  --exclude '*.pyc' \
+  --exclude '*.log' \
   "$ROOT/" "$HOST_SSH:$DEST/"
 
 echo "== etap 1 instalacji na serwerze"

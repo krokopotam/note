@@ -22,6 +22,11 @@ const state = {
   orientation: 'white',
   fileGames: [],
   lichessGame: null,
+  analysisResult: null,
+  analysisJobId: null,
+  analysisStatus: '',
+  analysisPoll: null,
+  analysisMistakes: new Map(),
 };
 
 function element(tag, className, text) {
@@ -508,10 +513,177 @@ function renderMoves() {
         continue;
       }
       const move = state.parsed.moves[moveIndex];
-      row.append(button(move.san, () => goToPly(moveIndex + 1), `move-button${state.ply === moveIndex + 1 ? ' active' : ''}`));
+      const mistake = state.analysisMistakes.get(moveIndex + 1);
+      const classes = `move-button${state.ply === moveIndex + 1 ? ' active' : ''}${mistake ? ` mistake-${mistake.error_class}` : ''}${mistake?.candidate === 'inaccuracy' ? ' mistake-inaccuracy' : ''}`;
+      const moveButton = button(move.san, () => goToPly(moveIndex + 1), classes);
+      if (mistake) moveButton.title = `${mistake.error_class}: ${mistake.primary_tag}`;
+      row.append(moveButton);
     }
     list.append(row);
   }
+}
+
+function showAnalysisDetails(plyNumber) {
+  const container = $('analysis-details-content');
+  clear(container);
+  const result = state.analysisResult;
+  if (!result) {
+    $('analysis-details').hidden = true;
+    return;
+  }
+  const ply = result.plies?.find((item) => item.ply === plyNumber);
+  if (!ply) {
+    $('analysis-details').hidden = true;
+    return;
+  }
+  $('analysis-details').hidden = false;
+  const list = element('dl', 'analysis-detail-grid');
+  const rows = [
+    ['Półruch', ply.san || 'pozycja'],
+    ['WDL przed', ply.expected_before == null ? '—' : `${(ply.expected_before * 100).toFixed(1)}%`],
+    ['WDL po', ply.expected_after == null ? '—' : `${(ply.expected_after * 100).toFixed(1)}%`],
+    ['Spadek', ply.wdl_drop == null ? '—' : `${(ply.wdl_drop * 100).toFixed(1)} pp`],
+    ['Klasa', ply.error_class || ply.candidate || '—'],
+  ];
+  for (const [label, value] of rows) list.append(element('dt', '', label), element('dd', '', String(value)));
+  container.append(list);
+
+  const metrics = ply.refutation_metrics || {};
+  const metricsList = element('dl', 'analysis-detail-grid');
+  for (const [label, value] of [
+    ['Maia refutation', metrics.maia_refutation_prob == null ? '—' : `${(metrics.maia_refutation_prob * 100).toFixed(1)}%`],
+    ['Wygrywające odpowiedzi', metrics.winning_replies_count ?? '—'],
+  ]) metricsList.append(element('dt', '', label), element('dd', '', String(value)));
+  container.append(metricsList);
+
+  const stockfish = ply.stockfish_after || {};
+  container.append(element('h3', '', 'Top Stockfish'));
+  for (const [index, variant] of (stockfish.multipv || []).slice(0, 3).entries()) {
+    const san = (variant.pv_san || variant.pv_uci || []).join(' ');
+    const score = variant.mate != null ? `mat ${variant.mate}` : variant.score_cp == null ? '—' : `${variant.score_cp} cp`;
+    container.append(element('p', '', `${index + 1}. ${san || '—'} · ${score} · WDL ${JSON.stringify(variant.wdl || null)}`));
+  }
+  for (const [title, data] of [['Policy Lc0', ply.lc0_after], ['Ruchy Mai', ply.maia_after]]) {
+    container.append(element('h3', '', title));
+    const entries = Object.entries(data?.policy || {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (!entries.length) container.append(element('p', 'muted', 'Brak danych policy.'));
+    for (const [uci, probability] of entries) {
+      container.append(element('p', '', `${uci} · ${(probability * 100).toFixed(2)}%`));
+    }
+  }
+  const mistake = state.analysisMistakes.get(plyNumber);
+  if (mistake?.tags?.length) {
+    container.append(element('h3', '', 'Tagi i uzasadnienie'));
+    const tags = element('div', 'analysis-tags');
+    for (const tag of mistake.tags) {
+      const item = element('div', 'analysis-tag');
+      item.append(element('strong', '', tag.tag), element('span', '', tag.evidence || ''));
+      tags.append(item);
+    }
+    container.append(tags);
+  }
+  const bestLine = stockfish.multipv?.[0]?.pv_san || stockfish.multipv?.[0]?.pv_uci || [];
+  if (bestLine.length) container.append(element('p', '', `Linia refutacji: ${bestLine.join(' ')}`));
+}
+
+function renderWdlChart(result) {
+  const container = $('analysis-wdl-chart');
+  clear(container);
+  const points = (result.plies || []).filter((ply) => ply.expected_before != null);
+  container.hidden = points.length === 0;
+  if (!points.length) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 640 180');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Wykres oczekiwanego wyniku WDL');
+  const coordinates = points.map((ply, index) => {
+    const whiteExpected = ply.mover === 'black' ? 1 - ply.expected_before : ply.expected_before;
+    return {
+      x: 35 + (index * 570) / Math.max(1, points.length - 1),
+      y: 15 + (1 - whiteExpected) * 140,
+      ply,
+    };
+  });
+  const line = document.createElementNS(ns, 'polyline');
+  line.setAttribute('points', coordinates.map((point) => `${point.x},${point.y}`).join(' '));
+  line.setAttribute('fill', 'none');
+  line.setAttribute('stroke', '#7fb3ff');
+  line.setAttribute('stroke-width', '2');
+  svg.append(line);
+  for (const point of coordinates) {
+    const circle = document.createElementNS(ns, 'circle');
+    circle.setAttribute('cx', point.x);
+    circle.setAttribute('cy', point.y);
+    circle.setAttribute('r', '5');
+    circle.setAttribute('fill', '#7fb3ff');
+    circle.setAttribute('class', 'wdl-point');
+    circle.addEventListener('click', () => goToPly(point.ply.ply));
+    svg.append(circle);
+  }
+  container.append(svg);
+}
+
+function renderAnalysis(result) {
+  state.analysisResult = result;
+  state.analysisMistakes = new Map();
+  for (const mistake of result.mistakes || []) {
+    state.analysisMistakes.set(mistake.ply, { ...mistake, candidate: 'mistake' });
+  }
+  for (const ply of result.plies || []) {
+    if (ply.candidate === 'inaccuracy' && !state.analysisMistakes.has(ply.ply)) {
+      state.analysisMistakes.set(ply.ply, { ...ply, error_class: 'inaccuracy', candidate: 'inaccuracy', primary_tag: 'inaccuracy' });
+    }
+  }
+  renderMoves();
+  renderWdlChart(result);
+  const hasCurrent = result.plies?.some((ply) => ply.ply === state.ply);
+  const target = hasCurrent
+    ? state.ply
+    : result.mistakes?.[0]?.ply ?? result.plies?.[0]?.ply ?? state.ply;
+  if (target !== state.ply) {
+    state.ply = target;
+    state.board?.position(currentFen(), false);
+    renderGame();
+  }
+  showAnalysisDetails(state.ply);
+}
+
+function updateAnalysisProgress(local) {
+  state.analysisStatus = local.status;
+  const total = local.total_plies || state.analysisResult?.plies?.length || 0;
+  const current = local.current_ply || 0;
+  $('analysis-status').textContent = local.status || 'Nieprzeanalizowana';
+  $('analysis-job-status').textContent = local.error || (total ? `${current} / ${total}` : local.status || '');
+  $('analysis-progress').value = local.status === 'completed' ? 100 : total ? Math.min(100, (current / total) * 100) : 0;
+  const active = ['queued', 'running', 'loading', 'analyzing', 'cancelling'].includes(local.status);
+  $('cancel-analysis-button').hidden = !active;
+  $('analyze-button').disabled = active;
+  if (local.result) renderAnalysis(local.result);
+}
+
+async function pollAnalysis() {
+  if (!state.game || !state.analysisJobId) return;
+  try {
+    const local = await api(`/games/${state.game.id}/analysis`);
+    updateAnalysisProgress(local);
+    if (['queued', 'running', 'loading', 'analyzing', 'cancelling'].includes(local.status)) {
+      state.analysisPoll = setTimeout(pollAnalysis, 1000);
+    }
+  } catch (error) {
+    notify(error.message, 'error');
+  }
+}
+
+async function cancelAnalysis() {
+  if (!state.game || !state.analysisJobId) return;
+  try {
+    const local = await api(`/games/${state.game.id}/analysis/cancel`, { method: 'POST', body: {} });
+    updateAnalysisProgress(local);
+    if (['queued', 'running', 'loading', 'analyzing', 'cancelling'].includes(local.status)) {
+      state.analysisPoll = setTimeout(pollAnalysis, 1000);
+    }
+  } catch (error) { notify(error.message, 'error'); }
 }
 
 function renderGame() {
@@ -519,11 +691,15 @@ function renderGame() {
   if (!game) return;
   $('game-title').textContent = `${game.white} – ${game.black}`;
   $('game-subtitle').textContent = [game.result, game.date, game.event, game.entry_type, game.source].filter(Boolean).join(' · ');
-  $('analysis-status').textContent = game.analysis_status || 'Nieprzeanalizowana';
+  const analysisStatus = state.analysisResult
+    ? state.analysisStatus || 'Przeanalizowana'
+    : game.analysis_status || 'Nieprzeanalizowana';
+  $('analysis-status').textContent = analysisStatus;
+  $('analyze-button').disabled = ['queued', 'running', 'loading', 'analyzing', 'cancelling'].includes(state.analysisStatus);
   $('game-note').value = game.note || '';
   const details = $('game-details');
   clear(details);
-  for (const [label, value] of [['Wynik', game.result], ['Data', game.date], ['Event', game.event], ['Typ', game.entry_type], ['Źródło', game.source], ['Status', game.analysis_status]]) {
+  for (const [label, value] of [['Wynik', game.result], ['Data', game.date], ['Event', game.event], ['Typ', game.entry_type], ['Źródło', game.source], ['Status', analysisStatus]]) {
     details.append(element('dt', '', label), element('dd', '', value || '—'));
   }
   $('current-fen').textContent = currentFen();
@@ -553,18 +729,40 @@ function showBoard() {
   updateCoordinates();
 }
 
-async function openGame(id) {
+async function openGame(id, requestedPly = null) {
   try {
+    clearTimeout(state.analysisPoll);
+    state.analysisJobId = null;
+    state.analysisResult = null;
+    state.analysisStatus = '';
+    state.analysisMistakes.clear();
     const data = await api(`/chess/games/${id}`);
     state.game = data.game;
+    state.player = state.players.find((player) => player.id === data.game.player_id) || state.player;
     if (state.game.pgn) state.parsed = parsePgn(state.game.pgn);
     else if (state.game.start_fen) state.parsed = parsePositionInput('', state.game.start_fen);
     else throw new Error('Ten wpis nie ma PGN ani FEN.');
     preparePosition();
-    state.ply = state.game.start_at_end ? state.parsed.moves.length : 0;
+    const requested = Number.isInteger(requestedPly) ? requestedPly : null;
+    state.ply = requested ?? (state.game.start_at_end ? state.parsed.moves.length : 0);
     showOnly('game');
     showBoard();
     renderGame();
+    const url = new URL(location.href);
+    url.searchParams.set('game', String(id));
+    if (requested != null) url.searchParams.set('ply', String(requested));
+    else url.searchParams.delete('ply');
+    history.replaceState(null, '', url);
+    try {
+      const local = await api(`/games/${id}/analysis`);
+      state.analysisJobId = local.job_id;
+      updateAnalysisProgress(local);
+      if (['queued', 'running', 'loading', 'analyzing', 'cancelling'].includes(local.status)) {
+        state.analysisPoll = setTimeout(pollAnalysis, 1000);
+      }
+    } catch (error) {
+      if (error.status !== 404) notify(error.message, 'error');
+    }
   } catch (error) { notify(error.message, 'error'); }
 }
 
@@ -573,6 +771,7 @@ function goToPly(ply) {
   state.ply = Math.max(0, Math.min(state.parsed.moves.length, ply));
   state.board?.position(currentFen(), false);
   renderGame();
+  if (state.analysisResult) showAnalysisDetails(state.ply);
 }
 
 async function copyText(text, label) {
@@ -598,19 +797,31 @@ async function analyzeGame() {
   if (!state.game) return;
   const control = $('analyze-button');
   control.disabled = true;
+  clearTimeout(state.analysisPoll);
+  state.analysisResult = null;
+  state.analysisStatus = '';
+  state.analysisMistakes.clear();
+  renderMoves();
+  $('analysis-wdl-chart').hidden = true;
+  $('analysis-details').hidden = true;
+  const valueOrNull = (id) => $(id).value === '' ? null : Number($(id).value);
   try {
-    const data = await api(`/chess/games/${state.game.id}/analyze`, { method: 'POST', body: {} });
-    if (data?.game) {
-      state.game = data.game;
-      renderGame();
-      await loadGames();
-    }
-    const message = data?.analysis?.message || (data?.game?.external_job_id
-      ? `Zadanie analizy przyjęte (${data.game.external_job_id}).`
-      : 'Serwer analizy przyjął zadanie.');
-    notify(message, 'success');
+    const data = await api(`/games/${state.game.id}/analyze`, {
+      method: 'POST',
+      body: {
+        preset: $('analysis-preset').value,
+        white_elo: valueOrNull('analysis-white-elo'),
+        black_elo: valueOrNull('analysis-black-elo'),
+      },
+    });
+    state.analysisJobId = data.job_id;
+    updateAnalysisProgress({ status: data.status, current_ply: 0, total_plies: state.parsed?.moves.length || 0 });
+    notify(`Zadanie analizy przyjęte (${data.job_id}).`, 'success');
+    await pollAnalysis();
   } catch (error) { notify(error.message, 'error'); }
-  finally { control.disabled = false; }
+  finally {
+    control.disabled = ['queued', 'running', 'loading', 'analyzing', 'cancelling'].includes(state.analysisStatus);
+  }
 }
 
 async function saveSettings(event) {
@@ -647,16 +858,51 @@ async function uploadGmDatabase(event) {
   } catch (error) { notify(error.message, 'error'); }
 }
 
+async function loadMistakes() {
+  const params = new URLSearchParams();
+  const fields = {
+    'filter-error-class': 'error_class',
+    'filter-tag': 'tag',
+    'filter-phase': 'phase',
+    'filter-min-drop': 'min_wdl_drop',
+    'filter-sort': 'sort',
+  };
+  for (const [id, key] of Object.entries(fields)) {
+    const value = $(id).value.trim();
+    if (value) params.set(key, value);
+  }
+  const data = await api(`/mistakes?${params.toString()}`);
+  const list = $('mistakes-list');
+  clear(list);
+  if (!data.items.length) {
+    list.append(element('div', 'empty', 'Brak błędów dla wybranych filtrów.'));
+    return;
+  }
+  for (const item of data.items) {
+    const card = element('article', 'list-card');
+    const main = element('div', 'card-main');
+    main.append(button(`${item.white} – ${item.black} · półruch ${item.ply} (${item.san || '—'})`, () => openGame(item.game_id, item.ply), 'card-title-button'));
+    main.append(element('p', '', `${item.error_class} · ${item.primary_tag} · spadek ${item.wdl_drop == null ? '—' : `${(item.wdl_drop * 100).toFixed(1)} pp`} · ${item.game_phase || '—'} · ${item.player_name}`));
+    card.append(main);
+    list.append(card);
+  }
+}
+
 function bindEvents() {
   document.querySelectorAll('[data-nav]').forEach((item) => item.addEventListener('click', async () => {
     if (!state.user) return;
     if (item.dataset.nav === 'players') {
       showOnly('players');
       try { await loadPlayers(); } catch (error) { notify(error.message, 'error'); }
+    } else if (item.dataset.nav === 'mistakes') {
+      showOnly('mistakes');
+      try { await loadMistakes(); } catch (error) { notify(error.message, 'error'); }
     } else showOnly(item.dataset.nav);
     if (item.dataset.nav === 'settings') $('settings-login').value = state.user.username || '';
   }));
   $('logout-button').addEventListener('click', async () => {
+    clearTimeout(state.analysisPoll);
+    state.analysisJobId = null;
     try { await api('/auth/logout', { method: 'POST' }); } catch { /* already logged out */ }
     state.user = null;
     showLogin();
@@ -724,6 +970,11 @@ function bindEvents() {
   $('analyze-button').addEventListener('click', analyzeGame);
   $('settings-form').addEventListener('submit', saveSettings);
   $('gm-form').addEventListener('submit', uploadGmDatabase);
+  $('mistakes-filters').addEventListener('submit', (event) => {
+    event.preventDefault();
+    loadMistakes().catch((error) => notify(error.message, 'error'));
+  });
+  $('cancel-analysis-button').addEventListener('click', cancelAnalysis);
   document.addEventListener('keydown', (event) => {
     if (state.view !== 'game' || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName) || document.querySelector('dialog[open]')) return;
     if (event.key.toLowerCase() === 'f') {
@@ -744,6 +995,11 @@ async function init() {
     showApp();
     handleLichessCallback();
     await loadPlayers();
+    const params = new URLSearchParams(location.search);
+    const gameId = Number(params.get('game'));
+    if (gameId) {
+      await openGame(gameId, params.has('ply') ? Number(params.get('ply')) : null);
+    }
     await loadLichessConnection();
   } catch (error) {
     showLogin(error.status === 403 ? error.message : '');

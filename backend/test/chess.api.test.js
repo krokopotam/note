@@ -167,42 +167,76 @@ describe('Szachalizator players and games CRUD', () => {
     expect((await api.get(`/api/chess/players/${player.id}/games`)).status).toBe(404);
   });
 
-  it('sends analysis through the tunnel client and persists the returned job', async () => {
+  it('starts a job and polls its progress through the analysis router', async () => {
     const calls = [];
     const chessAnalysis = {
-      analyzeGame: async (game) => {
-        calls.push(game);
-        return { status: 202, data: { job_id: 'job-1' } };
+      startAnalysis: async (payload) => {
+        calls.push(payload);
+        return { status: 202, data: { job_id: 'job-1', status: 'queued' } };
       },
+      getJob: async () => ({
+        status: 200,
+        data: { status: 'running', current_ply: 1, total_plies: 3, stage: 'analyzing' },
+      }),
     };
     const { api, db } = await makeChessApp({ chessAnalysis });
     const player = await addPlayer(api);
     const game = await addGame(api, player.id);
-    const response = await api.post(`/api/chess/games/${game.id}/analyze`).send({});
+    const response = await api.post(`/api/games/${game.id}/analyze`).send({ preset: 'quick' });
     expect(response.status).toBe(202);
+    expect(response.body.job_id).toBe('job-1');
     expect(calls).toHaveLength(1);
     expect(calls[0].pgn).toBe(PGN);
-    expect(response.body.game.external_job_id).toBe('job-1');
-    expect(response.body.game.analysis_status).toBe('W kolejce analizy');
-    expect(response.body.analysis.job_id).toBe('job-1');
-    expect(db.prepare('SELECT external_job_id FROM games WHERE id = ?').get(game.id).external_job_id).toBe('job-1');
+    expect(calls[0].entry_type).toBe('game');
+    expect(calls[0].preset).toBe('quick');
+    expect(db.prepare('SELECT job_id, status FROM game_analyses WHERE game_id = ?').get(game.id)).toMatchObject({ job_id: 'job-1', status: 'queued' });
+    expect(db.prepare('SELECT analysis_status, external_job_id FROM games WHERE id = ?').get(game.id)).toMatchObject({ analysis_status: 'W kolejce', external_job_id: 'job-1' });
+    const duplicate = await api.post(`/api/games/${game.id}/analyze`).send({ preset: 'deep' });
+    expect(duplicate.status).toBe(202);
+    expect(duplicate.body.job_id).toBe('job-1');
+    expect(calls).toHaveLength(1);
+    const progress = await api.get(`/api/games/${game.id}/analysis`);
+    expect(progress.body.status).toBe('running');
+    expect(progress.body.current_ply).toBe(1);
   });
 
-  it('stores a completed analysis summary and maps the engine status to Polish', async () => {
-    const chessAnalysis = {
-      analyzeGame: async () => ({
-        status: 200,
-        data: { status: 'completed', analysis_summary: 'Najlepszy ruch: Nf3' },
-      }),
+  it('atomically stores a completed result and its mistake catalog rows', async () => {
+    const completedResult = {
+      meta: {},
+      plies: [],
+      mistakes: [{
+        ply: 1,
+        san: 'e4',
+        error_class: 'out_of_control',
+        wdl_drop: 0.2,
+        tags: [{ tag: 'bledna_wymiana', weight: 3, evidence: 'test' }],
+        primary_tag: 'bledna_wymiana',
+        refutation_metrics: { maia_refutation_prob: 0.5, winning_replies_count: 1 },
+        fingerprint: {
+          pawn_structure_hash_raw: 'abc',
+          material_signature: { white: {} },
+          game_phase: 'opening',
+          feature_vector: {},
+        },
+      }],
     };
-    const { api } = await makeChessApp({ chessAnalysis });
+    const chessAnalysis = {
+      startAnalysis: async () => ({ status: 202, data: { job_id: 'job-2', status: 'queued' } }),
+      getJob: async () => ({ status: 200, data: { status: 'completed', result: completedResult } }),
+    };
+    const { api, db } = await makeChessApp({ chessAnalysis });
     const player = await addPlayer(api);
     const game = await addGame(api, player.id);
-    const response = await api.post(`/api/chess/games/${game.id}/analyze`).send({});
+    await api.post(`/api/games/${game.id}/analyze`).send({});
+    const response = await api.get(`/api/games/${game.id}/analysis`);
     expect(response.status).toBe(200);
-    expect(response.body.game.analysis_status).toBe('Przeanalizowana');
-    expect(response.body.game.analysis_summary).toBe('Najlepszy ruch: Nf3');
-    expect(response.body.game.external_job_id).toBeNull();
+    expect(response.body.status).toBe('completed');
+    expect(response.body.result.mistakes).toHaveLength(1);
+    const row = db.prepare('SELECT error_class, primary_tag, ply FROM mistake_catalog WHERE game_id = ?').get(game.id);
+    expect(row).toMatchObject({ error_class: 'out_of_control', primary_tag: 'bledna_wymiana', ply: 1 });
+    expect(db.prepare('SELECT analysis_status, external_job_id, analysis_summary FROM games WHERE id = ?').get(game.id)).toMatchObject({
+      analysis_status: 'Przeanalizowana', external_job_id: 'job-2',
+    });
   });
 
   it('forwards the original multipart stream to the GM service', async () => {

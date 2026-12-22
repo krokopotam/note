@@ -43,52 +43,9 @@ function oauthRedirectUri(req, auth) {
   return `${req.secure ? 'https' : 'http'}://${req.get('host')}/api/chess/lichess/oauth/callback`;
 }
 
-const ANALYSIS_STATUSES = {
-  pending: 'W kolejce analizy',
-  queued: 'W kolejce analizy',
-  running: 'W trakcie analizy',
-  in_progress: 'W trakcie analizy',
-  completed: 'Przeanalizowana',
-  done: 'Przeanalizowana',
-  failed: 'Błąd analizy',
-  error: 'Błąd analizy',
-};
-
 function unwrapAnalysis(response) {
   const envelope = response && typeof response.status === 'number' && Object.hasOwn(response, 'data');
   return { httpStatus: envelope ? response.status : 200, data: envelope ? response.data : response };
-}
-
-function analysisFields(response, game) {
-  const { httpStatus, data } = unwrapAnalysis(response);
-  const job = data?.job && typeof data.job === 'object' ? data.job : data;
-  const rawJobId = data?.external_job_id ?? data?.job_id ?? data?.jobId
-    ?? (typeof data?.job === 'string' ? data.job : null) ?? job?.job_id ?? job?.id ?? null;
-  const rawSummary = data?.analysis_summary ?? data?.analysisSummary ?? data?.summary ?? data?.result
-    ?? job?.analysis_summary ?? job?.analysisSummary ?? job?.summary ?? null;
-  const rawStatus = data?.analysis_status ?? data?.analysisStatus ?? data?.status ?? job?.status ?? null;
-  let status = game.analysis_status;
-  if (typeof rawStatus === 'string' && rawStatus.length > 0) {
-    status = ANALYSIS_STATUSES[rawStatus.toLowerCase()] ?? rawStatus;
-  } else if (rawJobId != null) {
-    status = 'W kolejce analizy';
-  } else if (rawSummary != null) {
-    status = 'Przeanalizowana';
-  }
-  const analysisSummary = rawSummary == null
-    ? game.analysis_summary
-    : typeof rawSummary === 'string'
-      ? rawSummary
-      : JSON.stringify(rawSummary);
-  return {
-    httpStatus,
-    data,
-    fields: {
-      analysis_status: status,
-      external_job_id: rawJobId == null ? game.external_job_id : String(rawJobId),
-      analysis_summary: analysisSummary,
-    },
-  };
 }
 
 export function chessRouter(
@@ -182,15 +139,6 @@ export function chessRouter(
     const accessToken = lichessAuth.accessToken(req.userId);
     const game = await getLichessGame(req.query.game ?? req.query.id, { ...lichess, accessToken });
     res.json({ game });
-  }));
-
-  router.post('/games/:id/analyze', route(async (req, res) => {
-    const game = getGame(db, req.userId, idParam(req.params.id, 'partii'));
-    const response = await analysis.analyzeGame(game);
-    const result = analysisFields(response, game);
-    const updated = updateGame(db, req.userId, game.id, result.fields);
-    if (result.httpStatus === 204) return res.status(204).end();
-    res.status(result.httpStatus).json({ game: updated, analysis: result.data });
   }));
 
   router.post('/gm-database/upload', route(async (req, res) => {

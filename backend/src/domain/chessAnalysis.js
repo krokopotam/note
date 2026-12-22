@@ -10,7 +10,8 @@ export function chessAnalysisConfig(env = process.env) {
     url: String(env.CHESS_ANALYSIS_URL ?? '').trim().replace(/\/+$/, ''),
     token: String(env.CHESS_ANALYSIS_TOKEN ?? '').trim(),
     timeoutMs: Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? configuredTimeout : 120_000,
-    gamePath: String(env.CHESS_ANALYSIS_GAME_PATH || '/api/games/analyze'),
+    gamePath: String(env.CHESS_ANALYSIS_GAME_PATH || '/jobs/analyze'),
+    jobPath: String(env.CHESS_ANALYSIS_JOB_PATH || '/jobs'),
     gmPath: String(env.CHESS_ANALYSIS_GM_PATH || '/api/gm-database/upload'),
   };
 }
@@ -59,14 +60,14 @@ export function createChessAnalysisClient(config = chessAnalysisConfig(), fetchI
     return headers;
   }
 
-  async function sendJson(path, body) {
+  async function sendJson(path, body, { method = 'POST' } = {}) {
     const target = targetFor(path);
     let response;
     try {
       response = await fetchImpl(target, {
-        method: 'POST',
-        headers: headersFor('application/json'),
-        body: JSON.stringify(body),
+        method,
+        headers: headersFor(method === 'GET' ? null : 'application/json'),
+        body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
         signal: AbortSignal.timeout(config.timeoutMs),
       });
     } catch (error) {
@@ -166,12 +167,23 @@ export function createChessAnalysisClient(config = chessAnalysisConfig(), fetchI
   }
 
   return {
-    analyzeGame(game) {
+    startAnalysis(payload) {
+      return sendJson(config.gamePath, payload);
+    },
+    getJob(jobId) {
+      return sendJson(`${config.jobPath}/${encodeURIComponent(jobId)}`, undefined, { method: 'GET' });
+    },
+    cancelJob(jobId) {
+      return sendJson(`${config.jobPath}/${encodeURIComponent(jobId)}/cancel`, {});
+    },
+    analyzeGame(game, options = {}) {
+      const entryType = game.entry_type === 'pozycja' ? 'position' : 'game';
       return sendJson(config.gamePath, {
         game_id: game.id,
         pgn: game.pgn,
         start_fen: game.start_fen,
-        entry_type: game.entry_type,
+        entry_type: entryType,
+        ...options,
       });
     },
     uploadGmDatabase({ stream, contentType, contentLength } = {}) {

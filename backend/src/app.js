@@ -16,6 +16,7 @@ import { createChessAnalysisClient } from './domain/chessAnalysis.js';
 import { createLichessAuth } from './domain/lichessAuth.js';
 import { accountRouter, authRouter } from './http/routes/auth.js';
 import { chessRouter } from './http/routes/chess.js';
+import { analysisRouter } from './http/routes/analysis.js';
 import { architectRouter } from './http/routes/architect.js';
 import { chatRouter } from './http/routes/chat.js';
 import { filesRouter, publicFilesRouter } from './http/routes/files.js';
@@ -37,6 +38,7 @@ const CHESS_STATIC_DIR = path.resolve(HERE, '..', '..', 'szachalizator');
 
 /** PGN files are sent one game at a time; keep a slightly larger JSON ceiling. */
 const isChessRequest = (req) => /^\/api\/chess(?:\/|$)/.test(req.path);
+const isGamesAnalysisRequest = (req) => /^\/api\/games(?:\/|$)/.test(req.path);
 
 /** Raw uploads carry bytes, not JSON — the JSON parser must keep its hands off. */
 const isFileUpload = (req) =>
@@ -117,6 +119,7 @@ export function createApp({
         !isTranslatorImage(req) &&
         !isWorkspaceImage(req) &&
         !isChessRequest(req) &&
+        !isGamesAnalysisRequest(req) &&
         !isArchitectSave(req) &&
         !isIcePanelSave(req),
     }),
@@ -127,6 +130,10 @@ export function createApp({
   app.use(express.json({ limit: ARCHITECT_JSON_MAX_BYTES, type: isArchitectSave }));
   app.use(express.json({ limit: ICEPANEL_JSON_MAX_BYTES, type: isIcePanelSave }));
   app.use('/api/chess', express.json({
+    limit: CHESS_JSON_MAX_BYTES,
+    type: (req) => /^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? ''),
+  }));
+  app.use('/api/games', express.json({
     limit: CHESS_JSON_MAX_BYTES,
     type: (req) => /^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? ''),
   }));
@@ -177,6 +184,7 @@ export function createApp({
   // owns the models. Everything about that hop lives in domain/translator.js.
   app.use('/api/translator', translatorRouter(db, { config: translator }));
   app.use('/api/chess', chessRouter(db, { analysis: chessAnalysis, lichessAuth, lichess }));
+  app.use('/api', analysisRouter(db, { analysis: chessAnalysis }));
 
   if (staticDir) {
     // Single process serves the built shell, so deployment is one port and one

@@ -1,0 +1,13 @@
+.git
+.gitignore
+.lc0-src
+.build-venv
+data
+.venv
+build
+build-*
+__pycache__
+*.pyc
+config.env
+config.host.env
+*.log

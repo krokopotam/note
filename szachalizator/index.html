@@ -13,6 +13,7 @@
     <div class="brand"><strong>Szachalizator</strong><span>analiza partii szachowych</span></div>
     <nav class="main-nav" aria-label="Główna nawigacja">
       <button type="button" data-nav="players">Zawodnicy</button>
+      <button type="button" data-nav="mistakes">Katalog błędów</button>
       <button type="button" data-nav="gm">Baza arcymistrzów</button>
       <button type="button" data-nav="settings">Ustawienia admina</button>
     </nav>
@@ -65,6 +66,17 @@
           <button type="button" id="analyze-button" class="button primary">Uruchom zaawansowaną analizę</button>
         </div>
       </div>
+      <div class="analysis-controls card">
+        <label>Tryb analizy
+          <select id="analysis-preset"><option value="quick">Szybka</option><option value="deep">Dokładna</option></select>
+        </label>
+        <label>Elo białego<input id="analysis-white-elo" type="number" min="100" max="3500" placeholder="domyślne"></label>
+        <label>Elo czarnego<input id="analysis-black-elo" type="number" min="100" max="3500" placeholder="domyślne"></label>
+        <button type="button" id="cancel-analysis-button" class="button danger" hidden>Anuluj</button>
+        <span id="analysis-job-status" class="muted"></span>
+        <progress id="analysis-progress" max="100" value="0"></progress>
+      </div>
+      <div id="analysis-wdl-chart" class="analysis-wdl-chart" hidden></div>
       <div class="game-layout">
         <div class="board-column">
           <div id="board-wrap" class="board-wrap">
@@ -95,8 +107,31 @@
             <button type="button" id="save-note-button" class="button">Zapisz notatkę</button>
             <div class="copy-row"><button type="button" id="copy-pgn-button" class="button subtle">Kopiuj PGN</button><button type="button" id="copy-current-pgn-button" class="button subtle">Kopiuj PGN do ruchu</button></div>
           </div>
+          <div id="analysis-details" class="panel-section" hidden>
+            <h2>Szczegóły półruchu</h2>
+            <div id="analysis-details-content"></div>
+          </div>
         </aside>
       </div>
+    </section>
+
+    <section id="mistakes-view" class="view" hidden>
+      <div class="section-heading"><div><h1>Katalog błędów</h1><p>Zapisane błędy z analiz partii.</p></div></div>
+      <form id="mistakes-filters" class="card form-grid">
+        <label>Klasa
+          <select id="filter-error-class"><option value="">Wszystkie</option><option value="out_of_control">Utrata kontroli</option><option value="risky_trap">Ryzykowna pułapka</option><option value="unclear_mistake">Niejednoznaczny</option></select>
+        </label>
+        <label>Tag<input id="filter-tag" placeholder="np. bledna_wymiana"></label>
+        <label>Faza
+          <select id="filter-phase"><option value="">Wszystkie</option><option value="opening">debiut</option><option value="middlegame">środkowa gra</option><option value="endgame">koncówka</option></select>
+        </label>
+        <label>Minimalny spadek WDL<input id="filter-min-drop" type="number" min="0" max="1" step="0.01"></label>
+        <label>Sortowanie
+          <select id="filter-sort"><option value="wdl_drop_desc">Spadek WDL malejąco</option><option value="wdl_drop_asc">Spadek WDL rosnąco</option><option value="ply_asc">Półruch rosnąco</option><option value="ply_desc">Półruch malejąco</option><option value="created_desc">Data</option></select>
+        </label>
+        <button type="submit" class="button primary">Filtruj</button>
+      </form>
+      <div id="mistakes-list" class="card-list"></div>
     </section>
 
     <section id="settings-view" class="view narrow-view" hidden>

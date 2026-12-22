@@ -1,0 +1,24 @@
+services:
+  analysis:
+    build: .
+    network_mode: host
+    restart: unless-stopped
+    env_file: config.env
+    volumes:
+      - ./data:/data
+      - /opt/rocm:/opt/rocm:ro
+    devices:
+      - /dev/dri:/dev/dri
+      - /dev/kfd:/dev/kfd
+
+  smoke:
+    build: .
+    network_mode: host
+    command: ["/opt/chess/venv/bin/python", "/opt/chess/app/smoke_test.py"]
+    env_file: config.env
+    volumes:
+      - ./data:/data
+      - /opt/rocm:/opt/rocm:ro
+    devices:
+      - /dev/dri:/dev/dri
+      - /dev/kfd:/dev/kfd

@@ -1,0 +1,342 @@
+import json
+import math
+import os
+import sqlite3
+import threading
+import uuid
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from queue import Queue
+
+from analysis.analyzer import AnalysisCancelled, analyze_game
+from analysis.engines import EngineSet
+
+
+DEFAULTS = {
+    'stockfish_path': 'engines/stockfish',
+    'lc0_path': 'engines/lc0',
+    'lc0_weights_path': 'engines/t1-256x10-distilled-swa-2432500.pb.gz',
+    'lc0_backend': 'hip-fp16',
+    'lc0_minibatch_size': 1,
+    'multi_pv': 3,
+    'maia2_model_type': 'rapid',
+    'maia2_model_dir': 'models',
+    'maia2_device': 'cpu',
+    'maia_default_elo': 1500,
+    'stockfish_nodes_quick': 20000,
+    'stockfish_nodes_deep': 100000,
+    'lc0_nodes_quick': 2000,
+    'lc0_nodes_deep': 10000,
+    'wdl_drop_threshold': 0.12,
+    'inaccuracy_threshold': 0.06,
+    'maia_obvious_threshold': 0.40,
+    'trap_maia_max_prob': 0.15,
+    'multipv_spread_tolerance': 0.05,
+}
+
+ENV_MAP = {
+    'stockfish_path': 'STOCKFISH_PATH',
+    'lc0_path': 'LC0_PATH',
+    'lc0_weights_path': 'LC0_WEIGHTS_PATH',
+    'lc0_backend': 'LC0_BACKEND',
+    'lc0_minibatch_size': 'LC0_MINIBATCH_SIZE',
+    'multi_pv': 'MULTI_PV',
+    'maia2_model_type': 'MAIA2_MODEL_TYPE',
+    'maia2_model_dir': 'MAIA2_MODEL_DIR',
+    'maia2_device': 'MAIA2_DEVICE',
+    'maia_default_elo': 'MAIA_DEFAULT_ELO',
+    'stockfish_nodes_quick': 'STOCKFISH_NODES_QUICK',
+    'stockfish_nodes_deep': 'STOCKFISH_NODES_DEEP',
+    'lc0_nodes_quick': 'LC0_NODES_QUICK',
+    'lc0_nodes_deep': 'LC0_NODES_DEEP',
+    'wdl_drop_threshold': 'WDL_DROP_THRESHOLD',
+    'inaccuracy_threshold': 'INACCURACY_THRESHOLD',
+    'maia_obvious_threshold': 'MAIA_OBVIOUS_THRESHOLD',
+    'trap_maia_max_prob': 'TRAP_MAIA_MAX_PROB',
+    'multipv_spread_tolerance': 'MULTIPV_SPREAD_TOLERANCE',
+}
+
+
+def load_config():
+    config = dict(DEFAULTS)
+    for key, env_name in ENV_MAP.items():
+        value = os.getenv(env_name)
+        if value is not None:
+            config[key] = value
+    for key in (
+        'lc0_minibatch_size', 'multi_pv', 'maia_default_elo',
+        'stockfish_nodes_quick', 'stockfish_nodes_deep',
+        'lc0_nodes_quick', 'lc0_nodes_deep',
+    ):
+        config[key] = int(config[key])
+    for key in (
+        'wdl_drop_threshold', 'inaccuracy_threshold', 'maia_obvious_threshold',
+        'trap_maia_max_prob', 'multipv_spread_tolerance',
+    ):
+        config[key] = float(config[key])
+    config['data_dir'] = os.getenv('DATA_DIR', './data')
+    return config
+
+
+def validate_payload(payload):
+    if not isinstance(payload, dict):
+        raise ValueError('ciało żądania musi być obiektem JSON')
+    if 'game_id' not in payload:
+        raise ValueError('wymagane jest game_id')
+    if not payload.get('pgn') and not payload.get('start_fen'):
+        raise ValueError('wymagany jest PGN albo start_fen')
+    if payload.get('entry_type', 'game') not in ('game', 'position', 'partia', 'pozycja'):
+        raise ValueError('nieprawidłowy entry_type')
+    if payload.get('preset', 'quick') not in ('quick', 'deep'):
+        raise ValueError('preset musi być quick albo deep')
+    for key in ('white_elo', 'black_elo'):
+        if payload.get(key) is not None and not 100 <= int(payload[key]) <= 3500:
+            raise ValueError(f'{key} musi być w zakresie 100–3500')
+    for section in ('thresholds', 'limits'):
+        if section in payload and not isinstance(payload[section], dict):
+            raise ValueError(f'{section} musi być obiektem')
+    threshold_ranges = {
+        'wdl_drop_threshold', 'inaccuracy_threshold', 'maia_obvious_threshold',
+        'trap_maia_max_prob', 'multipv_spread_tolerance',
+    }
+    for key, value in payload.get('thresholds', {}).items():
+        if (
+            key not in threshold_ranges or isinstance(value, bool)
+            or not isinstance(value, (int, float)) or not math.isfinite(value)
+            or not 0 <= value <= 1
+        ):
+            raise ValueError(f'nieprawidłowy próg: {key}')
+    for key, value in payload.get('limits', {}).items():
+        if (
+            key not in ('stockfish', 'lc0') or isinstance(value, bool)
+            or not isinstance(value, int) or not 1 <= value <= 10_000_000
+        ):
+            raise ValueError(f'nieprawidłowy limit: {key}')
+    return payload
+
+
+def stamp():
+    return datetime.now(timezone.utc).isoformat()
+
+
+class JobStore:
+    def __init__(self, path):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.connection = sqlite3.connect(path, check_same_thread=False)
+        self.connection.row_factory = sqlite3.Row
+        self.lock = threading.Lock()
+        self.connection.execute(
+            '''CREATE TABLE IF NOT EXISTS jobs (
+                   job_id TEXT PRIMARY KEY,
+                   status TEXT NOT NULL,
+                   created_at TEXT NOT NULL,
+                   updated_at TEXT NOT NULL,
+                   current_ply INTEGER NOT NULL DEFAULT 0,
+                   total_plies INTEGER NOT NULL DEFAULT 0,
+                   stage TEXT NOT NULL DEFAULT 'queued',
+                   result_json TEXT,
+                   error TEXT,
+                   cancel_requested INTEGER NOT NULL DEFAULT 0,
+                   payload_json TEXT NOT NULL
+               )'''
+        )
+        columns = {row['name'] for row in self.connection.execute('PRAGMA table_info(jobs)')}
+        if 'payload_json' not in columns:
+            self.connection.execute("ALTER TABLE jobs ADD COLUMN payload_json TEXT NOT NULL DEFAULT '{}'")
+        self.connection.commit()
+
+    def create(self, job_id, payload):
+        with self.lock:
+            self.connection.execute(
+                'INSERT INTO jobs (job_id, status, created_at, updated_at, payload_json) VALUES (?, ?, ?, ?, ?)',
+                (job_id, 'queued', stamp(), stamp(), json.dumps(payload, ensure_ascii=False)),
+            )
+            self.connection.commit()
+
+    def get(self, job_id):
+        with self.lock:
+            row = self.connection.execute('SELECT * FROM jobs WHERE job_id = ?', (job_id,)).fetchone()
+        if row is None:
+            return None
+        result = dict(row)
+        if result.get('result_json'):
+            result['result'] = json.loads(result['result_json'])
+        if result.get('payload_json'):
+            result['payload'] = json.loads(result['payload_json'])
+        return result
+
+    def update(self, job_id, **fields):
+        allowed = {'status', 'current_ply', 'total_plies', 'stage', 'result_json', 'error', 'cancel_requested'}
+        fields = {key: value for key, value in fields.items() if key in allowed}
+        if not fields:
+            return
+        fields['updated_at'] = stamp()
+        with self.lock:
+            self.connection.execute(
+                f"UPDATE jobs SET {', '.join(f'{key} = ?' for key in fields)} WHERE job_id = ?",
+                (*fields.values(), job_id),
+            )
+            self.connection.commit()
+
+    def recover(self):
+        with self.lock:
+            self.connection.execute("UPDATE jobs SET status = 'queued', stage = 'queued' WHERE status IN ('queued', 'running')")
+            self.connection.commit()
+            rows = self.connection.execute("SELECT job_id FROM jobs WHERE status = 'queued' ORDER BY created_at").fetchall()
+        return [row['job_id'] for row in rows]
+
+    def counts(self):
+        with self.lock:
+            rows = self.connection.execute('SELECT status, COUNT(*) AS n FROM jobs GROUP BY status').fetchall()
+        return {row['status']: row['n'] for row in rows}
+
+
+class JobManager:
+    def __init__(self, config):
+        self.config = config
+        self.store = JobStore(str(Path(config['data_dir']) / 'jobs.db'))
+        self.engines = EngineSet(config)
+        self.queue = Queue()
+        self.started = False
+        self.start_lock = threading.Lock()
+        for job_id in self.store.recover():
+            self.queue.put(job_id)
+        self.worker = threading.Thread(target=self._work, daemon=True)
+        self.worker.start()
+
+    def submit(self, payload):
+        validate_payload(payload)
+        job_id = str(uuid.uuid4())
+        self.store.create(job_id, payload)
+        self.queue.put(job_id)
+        return {'job_id': job_id, 'status': 'queued'}
+
+    def get(self, job_id):
+        job = self.store.get(job_id)
+        if job is None:
+            raise KeyError(job_id)
+        return job
+
+    def cancel(self, job_id):
+        self.get(job_id)
+        self.store.update(job_id, cancel_requested=1)
+        return self.get(job_id)
+
+    def _start_engines(self):
+        if self.started:
+            return
+        with self.start_lock:
+            if not self.started:
+                self.engines.start()
+                self.started = True
+
+    def _work(self):
+        while True:
+            job_id = self.queue.get()
+            job = self.store.get(job_id)
+            if not job:
+                continue
+            if job['cancel_requested']:
+                self.store.update(job_id, status='cancelled', stage='cancelled')
+                continue
+            try:
+                self._start_engines()
+                self.store.update(job_id, status='running', stage='loading')
+                result = analyze_game(
+                    self.engines,
+                    self.config,
+                    job['payload'],
+                    progress=lambda progress: self.store.update(job_id, **progress),
+                    cancelled=lambda: bool(self.store.get(job_id)['cancel_requested']),
+                )
+                self.store.update(job_id, status='completed', stage='completed', result_json=json.dumps(result, ensure_ascii=False))
+            except AnalysisCancelled:
+                self.store.update(job_id, status='cancelled', stage='cancelled')
+            except Exception as error:
+                self.store.update(job_id, status='failed', stage='failed', error=str(error))
+
+    def health(self):
+        return {
+            'service': 'chess-analysis',
+            'engines': self.engines.health(),
+            'queue': self.store.counts(),
+        }
+
+    def close(self):
+        self.engines.close()
+
+
+class ChessHandler(BaseHTTPRequestHandler):
+    manager = None
+
+    def _json(self, status, data):
+        body = json.dumps(data, ensure_ascii=False).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _error(self, status, code, message):
+        self._json(status, {'error': {'code': code, 'message': message}})
+
+    def do_GET(self):
+        if self.path == '/health':
+            self._json(200, self.manager.health())
+            return
+        if self.path.startswith('/jobs/'):
+            job_id = self.path.rsplit('/', 1)[-1]
+            try:
+                self._json(200, self.manager.get(job_id))
+            except KeyError:
+                self._error(404, 'job_not_found', 'nie znaleziono zadania')
+            return
+        self._error(404, 'not_found', 'nie znaleziono endpointu')
+
+    def do_POST(self):
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if length > 4_000_000:
+                self._error(413, 'payload_too_large', 'żądanie jest za duże')
+                return
+            payload = json.loads(self.rfile.read(length) or b'{}')
+            if self.path == '/jobs/analyze':
+                self._json(202, self.manager.submit(payload))
+                return
+            if self.path.startswith('/jobs/') and self.path.endswith('/cancel'):
+                job_id = self.path.split('/')[2]
+                self._json(200, self.manager.cancel(job_id))
+                return
+            self._error(404, 'not_found', 'nie znaleziono endpointu')
+        except (ValueError, json.JSONDecodeError) as error:
+            self._error(400, 'validation_error', str(error))
+        except KeyError:
+            self._error(404, 'job_not_found', 'nie znaleziono zadania')
+        except Exception as error:
+            self._error(500, 'internal_error', str(error))
+
+    def log_message(self, format, *args):
+        print(f'[{self.client_address[0]}] {format % args}', flush=True)
+
+
+def main():
+    config = load_config()
+    manager = JobManager(config)
+    ChessHandler.manager = manager
+    host = os.getenv('HOST', '127.0.0.1')
+    port = int(os.getenv('PORT', '8113'))
+    server = ThreadingHTTPServer((host, port), ChessHandler)
+    server.daemon_threads = True
+    print(f'chess-analysis listening on http://{host}:{port}', flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        manager.close()
+
+
+if __name__ == '__main__':
+    main()

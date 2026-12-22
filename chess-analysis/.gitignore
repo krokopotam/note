@@ -1,0 +1,14 @@
+# Local engine builds, downloaded weights and Python environments
+.venv/
+.build-venv/
+.lc0-src/
+engines/
+models/
+
+# Runtime state and local configuration
+config.env
+config.host.env
+data/
+*.log
+__pycache__/
+*.pyc
