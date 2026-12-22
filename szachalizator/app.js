@@ -492,24 +492,6 @@ function updateCoordinates() {
   ranks.forEach((node, index) => { node.textContent = String(rankLabels[index]); });
 }
 
-function renderHighlights() {
-  const overlay = $('board-highlights');
-  clear(overlay);
-  if (!state.parsed || state.ply === 0) return;
-  const move = state.parsed.moves[state.ply - 1];
-  if (!move) return;
-  for (const square of [move.from, move.to]) {
-    const file = square.charCodeAt(0) - 97;
-    const rank = Number(square[1]);
-    const row = state.orientation === 'white' ? 8 - rank : rank - 1;
-    const column = state.orientation === 'white' ? file : 7 - file;
-    const highlight = element('div', 'board-highlight');
-    highlight.style.gridRow = String(row + 1);
-    highlight.style.gridColumn = String(column + 1);
-    overlay.append(highlight);
-  }
-}
-
 function renderMoves() {
   const list = $('moves-list');
   clear(list);
@@ -541,7 +523,6 @@ function renderGame() {
   $('current-fen').textContent = currentFen();
   $('move-counter').textContent = `Ruch ${state.ply} z ${state.parsed?.moves.length || 0}`;
   renderMoves();
-  renderHighlights();
   updateCoordinates();
 }
 
@@ -724,7 +705,6 @@ function bindEvents() {
   $('flip-board-button').addEventListener('click', () => {
     state.board?.flip();
     state.orientation = state.board?.orientation() || (state.orientation === 'white' ? 'black' : 'white');
-    renderHighlights();
     updateCoordinates();
   });
   document.querySelectorAll('[data-nav-move]').forEach((item) => item.addEventListener('click', () => {

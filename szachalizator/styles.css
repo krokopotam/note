@@ -12,7 +12,6 @@
   --success: #8bd5a4;
   --board-light: #f0d9b5;
   --board-dark: #b58863;
-  --highlight: rgba(255, 213, 79, .48);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -101,8 +100,6 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 .board-column { min-width: 0; }
 .board-wrap { position: relative; width: 100%; max-width: 620px; }
 #board { width: 100%; }
-.board-highlights { position: absolute; inset: 2px; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); pointer-events: none; z-index: 4; }
-.board-highlight { background: var(--highlight); }
 .board-controls, .navigation, .copy-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .navigation { margin-top: 10px; }
 .navigation button { width: 48px; height: 36px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; font-size: 18px; }
