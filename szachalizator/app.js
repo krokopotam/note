@@ -268,6 +268,7 @@ async function openGameDialog(game = null) {
     $('game-result').dataset.touched = 'false';
   }
   updateModePanels();
+  loadLichessConnection();
   $('game-dialog').showModal();
 }
 
@@ -358,6 +359,74 @@ async function fetchLichessRecent() {
       $('lichess-results').append(item);
     }
   } catch (error) { notify(error.message, 'error'); }
+}
+
+function renderLichessConnection(status) {
+  const label = $('lichess-connection-status');
+  const oauth = $('lichess-oauth-button');
+  const disconnect = $('lichess-disconnect-button');
+  if (status.connected) {
+    label.textContent = `Połączono z Lichess${status.username ? ` (${status.username})` : ''}.`;
+    oauth.hidden = true;
+    disconnect.hidden = false;
+    return;
+  }
+  label.textContent = status.configured === false
+    ? 'Logowanie Lichess wymaga konfiguracji backendu.'
+    : status.reason === 'expired'
+      ? 'Sesja Lichess wygasła — zaloguj się ponownie.'
+      : 'Niepołączono z Lichess — prywatne studia wymagają logowania.';
+  oauth.hidden = false;
+  oauth.disabled = status.configured === false;
+  disconnect.hidden = true;
+}
+
+async function loadLichessConnection() {
+  try {
+    const status = await api('/chess/lichess/connection');
+    renderLichessConnection(status);
+    return status;
+  } catch (error) {
+    $('lichess-connection-status').textContent = error.message;
+    notify(error.message, 'error');
+    return null;
+  }
+}
+
+async function startLichessOAuth() {
+  try {
+    const data = await api('/chess/lichess/oauth/start', { method: 'POST', body: {} });
+    const popup = window.open(data.url, '_blank');
+    if (popup) popup.opener = null;
+    else notify('Zezwól przeglądarce na otwarcie nowej karty logowania Lichess.', 'error');
+  } catch (error) { notify(error.message, 'error'); }
+}
+
+async function disconnectLichess() {
+  try {
+    await api('/chess/lichess/connection', { method: 'DELETE' });
+    renderLichessConnection({ connected: false, configured: true });
+    notify('Rozłączono konto Lichess.', 'success');
+  } catch (error) { notify(error.message, 'error'); }
+}
+
+function handleLichessCallback() {
+  const params = new URLSearchParams(location.search);
+  const result = params.get('lichess');
+  if (!result) return;
+  const reason = params.get('reason');
+  const messages = {
+    lichess_oauth_not_configured: 'Logowanie Lichess wymaga konfiguracji klucza szyfrowania na backendzie.',
+    lichess_oauth_state_invalid: 'Sesja logowania Lichess wygasła — spróbuj ponownie.',
+    lichess_oauth_failed: 'Lichess nie przyjął logowania — spróbuj ponownie.',
+  };
+  notify(
+    result === 'connected'
+      ? 'Połączono konto Lichess. Możesz pobierać prywatne udostępnione studia.'
+      : messages[reason] || 'Logowanie Lichess nie powiodło się — spróbuj ponownie.',
+    result === 'connected' ? 'success' : 'error',
+  );
+  history.replaceState(null, '', location.pathname);
 }
 
 function readPgnFile() {
@@ -645,6 +714,8 @@ function bindEvents() {
   $('game-form').addEventListener('submit', saveGame);
   $('lichess-fetch-button').addEventListener('click', fetchLichessGame);
   $('lichess-recent-button').addEventListener('click', fetchLichessRecent);
+  $('lichess-oauth-button').addEventListener('click', startLichessOAuth);
+  $('lichess-disconnect-button').addEventListener('click', disconnectLichess);
   $('pgn-file-read-button').addEventListener('click', readPgnFile);
   $('pgn-file-import-button').addEventListener('click', importSelectedPgn);
   document.querySelectorAll('[data-close]').forEach((item) => item.addEventListener('click', () => $(item.dataset.close).close()));
@@ -685,7 +756,9 @@ async function init() {
     const data = await api('/chess/session');
     state.user = data.user;
     showApp();
+    handleLichessCallback();
     await loadPlayers();
+    await loadLichessConnection();
   } catch (error) {
     showLogin(error.status === 403 ? error.message : '');
     if (error.status !== 401 && error.status !== 403) notify(error.message, 'error');

@@ -10,6 +10,7 @@ import {
 } from '@note/shared';
 import { HttpError } from '../../domain/errors.js';
 import { createChessAnalysisClient } from '../../domain/chessAnalysis.js';
+import { createLichessAuth } from '../../domain/lichessAuth.js';
 import { requireChessAdmin, updateChessSettings } from '../../domain/chessAdmin.js';
 import { getLichessGame, listLichessGames } from '../../domain/lichess.js';
 import {
@@ -35,6 +36,11 @@ function idParam(value, label = 'id') {
     throw new HttpError(400, 'invalid_id', `nieprawidłowe ${label}`);
   }
   return id;
+}
+
+function oauthRedirectUri(req, auth) {
+  if (auth.config?.redirectUri) return auth.config.redirectUri;
+  return `${req.secure ? 'https' : 'http'}://${req.get('host')}/api/chess/lichess/oauth/callback`;
 }
 
 const ANALYSIS_STATUSES = {
@@ -85,7 +91,10 @@ function analysisFields(response, game) {
   };
 }
 
-export function chessRouter(db, { lichess = {}, analysis = createChessAnalysisClient() } = {}) {
+export function chessRouter(
+  db,
+  { lichess = {}, analysis = createChessAnalysisClient(), lichessAuth = createLichessAuth(db) } = {},
+) {
   const router = Router();
   router.use(requireChessAdmin(db));
 
@@ -141,13 +150,37 @@ export function chessRouter(db, { lichess = {}, analysis = createChessAnalysisCl
     res.status(204).end();
   });
 
+  router.get('/lichess/connection', (req, res) => {
+    res.json(lichessAuth.status(req.userId));
+  });
+
+  router.post('/lichess/oauth/start', (req, res) => {
+    res.json(lichessAuth.start(req.userId, oauthRedirectUri(req, lichessAuth)));
+  });
+
+  router.get('/lichess/oauth/callback', route(async (req, res) => {
+    try {
+      await lichessAuth.callback(req.userId, { code: req.query.code, state: req.query.state });
+      res.redirect('/szachalizator/?lichess=connected');
+    } catch (error) {
+      const reason = typeof error.code === 'string' ? error.code : 'unknown';
+      res.redirect(`/szachalizator/?lichess=error&reason=${encodeURIComponent(reason)}`);
+    }
+  }));
+
+  router.delete('/lichess/connection', route(async (req, res) => {
+    res.json(await lichessAuth.revoke(req.userId));
+  }));
+
   router.get('/lichess/games', route(async (req, res) => {
     const query = parseOrThrow(LichessGamesQuerySchema, req.query, 'invalid_query');
-    res.json({ items: await listLichessGames(query.nick, query.limit, lichess) });
+    const accessToken = lichessAuth.accessToken(req.userId);
+    res.json({ items: await listLichessGames(query.nick, query.limit, { ...lichess, accessToken }) });
   }));
 
   router.get('/lichess/game', route(async (req, res) => {
-    const game = await getLichessGame(req.query.game ?? req.query.id, lichess);
+    const accessToken = lichessAuth.accessToken(req.userId);
+    const game = await getLichessGame(req.query.game ?? req.query.id, { ...lichess, accessToken });
     res.json({ game });
   }));
 

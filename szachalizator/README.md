@@ -41,6 +41,28 @@ Adres może wskazywać `192.168.0.100` lub `192.168.0.101` tylko po stronie back
 idzie przez tunel `10.8.0.x`. Przeglądarka nie zna adresu ani tokena. Pusty
 `CHESS_ANALYSIS_URL` powoduje czytelny błąd `503 analysis_not_configured`.
 
+## Logowanie do Lichess (prywatne studia)
+
+W panelu **Dodaj wpis → Import z Lichess** jest przycisk **Zaloguj przez Lichess**. Uruchamia
+oficjalny flow OAuth 2.0 z PKCE i zakresem `study:read`; backend nie prosi o hasło Lichess.
+Po autoryzacji token jest szyfrowany AES-256-GCM w `lichess_connections`, a przeglądarka nigdy
+nie otrzymuje tokena. Rozłączenie usuwa lokalny wpis i próbuje unieważnić token w Lichess.
+
+Przed pierwszym logowaniem ustaw na backendzie:
+
+```bash
+# generuj lokalnie, nie commituj klucza:
+openssl rand -hex 32
+LICHESS_TOKEN_ENCRYPTION_KEY=<wynik_powyżej>
+LICHESS_CLIENT_ID=note-szachalizator
+LICHESS_REDIRECT_URI=https://note.wincyj.pl/api/chess/lichess/oauth/callback
+```
+
+Bez `LICHESS_TOKEN_ENCRYPTION_KEY` publiczne partie nadal działają, ale logowanie OAuth zwraca
+czytelny błąd konfiguracji. Linki `/study/{id}/{rozdział}` są obsługiwane przez oficjalny endpoint
+`/api/study/{id}/{rozdział}.pgn`. Prywatne studio wymaga zalogowania i uprawnień do niego;
+inaczej API pokazuje komunikat o wymaganym logowaniu zamiast „nie znaleziono partii”.
+
 ## Integracja z serwerem analizy
 
 - `POST /api/chess/games/:id/analyze` wysyła PGN, FEN i typ wpisu do

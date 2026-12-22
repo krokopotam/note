@@ -60,6 +60,8 @@ describe('database bootstrap', () => {
         'admin_settings',
         'players',
         'games',
+        'lichess_oauth_states',
+        'lichess_connections',
       ]),
     );
   });
@@ -226,6 +228,7 @@ describe('database bootstrap', () => {
       { version: '030_icepanel.sql' },
       { version: '031_file_download_links.sql' },
       { version: '032_szachalizator.sql' },
+      { version: '033_lichess_oauth.sql' },
     ]);
     second.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -302,6 +305,7 @@ describe('upgrading a database that predates accounts', () => {
       '030_icepanel.sql',
       '031_file_download_links.sql',
       '032_szachalizator.sql',
+      '033_lichess_oauth.sql',
     ]);
 
     const owner = findByUsername(db, 'wincyj');

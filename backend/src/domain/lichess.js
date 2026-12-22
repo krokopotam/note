@@ -2,32 +2,45 @@ import { HttpError } from './errors.js';
 
 const API = 'https://lichess.org';
 const MAX_RESPONSE_BYTES = 8_000_000;
+const ID = '[A-Za-z0-9_]{8}';
 
-export function parseLichessGameId(input) {
+export function parseLichessTarget(input) {
   const value = String(input ?? '').trim();
-  if (/^[A-Za-z0-9]{8}$/.test(value)) return value;
+  if (new RegExp(`^${ID}$`).test(value)) return { kind: 'game', id: value };
+
+  const pair = value.match(new RegExp(`^(${ID})/(${ID})$`));
+  if (pair) return { kind: 'study', studyId: pair[1], chapterId: pair[2], id: `${pair[1]}/${pair[2]}` };
 
   let url;
   try {
     url = new URL(value);
   } catch {
-    throw new HttpError(400, 'invalid_lichess_game', 'podaj poprawny link albo 8-znakowe ID partii Lichess');
+    throw new HttpError(400, 'invalid_lichess_game', 'podaj poprawny link albo ID partii Lichess');
   }
   if (url.hostname !== 'lichess.org' && !url.hostname.endsWith('.lichess.org')) {
-    throw new HttpError(400, 'invalid_lichess_game', 'link musi wskazywać partię na lichess.org');
+    throw new HttpError(400, 'invalid_lichess_game', 'link musi wskazywać partię lub studium na lichess.org');
   }
-  const match = url.pathname.match(/^\/([A-Za-z0-9]{8})(?:\/|$)/);
-  if (!match) {
-    throw new HttpError(400, 'invalid_lichess_game', 'nie znaleziono ID partii w linku Lichess');
+
+  const study = url.pathname.match(new RegExp(`^/study/(${ID})/(${ID})(?:\\.pgn)?(?:/|$)`));
+  if (study) {
+    return { kind: 'study', studyId: study[1], chapterId: study[2], id: `${study[1]}/${study[2]}` };
   }
-  return match[1];
+  const game = url.pathname.match(new RegExp(`^/(${ID})(?:/|$)`));
+  if (game) return { kind: 'game', id: game[1] };
+  throw new HttpError(400, 'invalid_lichess_game', 'nie znaleziono partii ani rozdziału studia w linku Lichess');
 }
 
-async function lichessFetch(path, { fetchImpl = fetch, accept, timeoutMs = 15_000 } = {}) {
+export function parseLichessGameId(input) {
+  return parseLichessTarget(input).id;
+}
+
+async function lichessFetch(path, { fetchImpl = fetch, accept, timeoutMs = 15_000, accessToken = null } = {}) {
+  const headers = { Accept: accept, 'User-Agent': 'note-szachalizator/1.0' };
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   let response;
   try {
     response = await fetchImpl(`${API}${path}`, {
-      headers: { Accept: accept, 'User-Agent': 'note-szachalizator/1.0' },
+      headers,
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
@@ -37,11 +50,22 @@ async function lichessFetch(path, { fetchImpl = fetch, accept, timeoutMs = 15_00
     throw new HttpError(502, 'lichess_unavailable', 'nie udało się połączyć z Lichess');
   }
 
+  const isStudy = path.startsWith('/api/study/');
+  if (response.status === 401 || response.status === 403) {
+    const message = isStudy && !accessToken
+      ? 'To prywatne studium lub rozdział. Zaloguj się przez Lichess w Szachalizatorze i udostępnij studium temu koncie Lichess.'
+      : accessToken
+        ? 'Lichess odmówił dostępu. Sprawdź uprawnienia konta i zakres tokena study:read.'
+        : 'Lichess wymaga zalogowania do pobrania tej partii.';
+    throw new HttpError(response.status, 'lichess_access_denied', message);
+  }
   if (response.status === 429) {
     throw new HttpError(429, 'lichess_rate_limit', 'limit zapytań Lichess został przekroczony — spróbuj później');
   }
   if (response.status === 404) {
-    throw new HttpError(404, 'lichess_not_found', 'nie znaleziono partii lub użytkownika w Lichess');
+    throw new HttpError(404, 'lichess_not_found', isStudy
+      ? 'nie znaleziono studia lub rozdziału'
+      : 'nie znaleziono partii lub użytkownika w Lichess');
   }
   if (!response.ok) {
     throw new HttpError(502, 'lichess_error', `Lichess odpowiedział HTTP ${response.status}`);
@@ -109,11 +133,11 @@ export async function listLichessGames(nick, limit, options = {}) {
 }
 
 export async function getLichessGame(input, options = {}) {
-  const id = parseLichessGameId(input);
-  const text = await lichessFetch(`/game/export/${id}`, {
-    ...options,
-    accept: 'application/x-chess-pgn',
-  });
+  const target = parseLichessTarget(input);
+  const path = target.kind === 'study'
+    ? `/api/study/${target.studyId}/${target.chapterId}.pgn`
+    : `/game/export/${target.id}`;
+  const text = await lichessFetch(path, { ...options, accept: 'application/x-chess-pgn' });
   let pgn = text;
   if (text.trim().startsWith('{')) {
     try {
@@ -125,5 +149,14 @@ export async function getLichessGame(input, options = {}) {
   if (!pgn.trim()) {
     throw new HttpError(502, 'lichess_invalid_response', 'Lichess nie zwrócił PGN partii');
   }
-  return { id, pgn };
+  if (target.kind === 'study') {
+    return {
+      id: target.id,
+      kind: target.kind,
+      studyId: target.studyId,
+      chapterId: target.chapterId,
+      pgn,
+    };
+  }
+  return { id: target.id, pgn };
 }

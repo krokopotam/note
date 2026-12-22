@@ -13,6 +13,7 @@ import {
 import { createFileStore } from './files/store.js';
 import { ensureChessAdmin } from './domain/chessAdmin.js';
 import { createChessAnalysisClient } from './domain/chessAnalysis.js';
+import { createLichessAuth } from './domain/lichessAuth.js';
 import { accountRouter, authRouter } from './http/routes/auth.js';
 import { chessRouter } from './http/routes/chess.js';
 import { architectRouter } from './http/routes/architect.js';
@@ -79,7 +80,8 @@ const isIcePanelSave = (req) =>
  * @param {{db: import('better-sqlite3').Database, staticDir?: string|null, apps?: typeof APPS,
  *   throttle?: Function, seed?: Function, filesDir?: string, maxUploadBytes?: number,
  *   translator?: Parameters<typeof translatorRouter>[1] extends {config?: infer C} ? C : never,
- *   chessStaticDir?: string, chessAnalysis?: ReturnType<typeof createChessAnalysisClient>}} options
+ *   chessStaticDir?: string, chessAnalysis?: ReturnType<typeof createChessAnalysisClient>,
+ *   lichessAuth?: ReturnType<typeof createLichessAuth>, lichess?: object}} options
  * @returns {import('express').Express}
  */
 export function createApp({
@@ -95,6 +97,8 @@ export function createApp({
   translator = translatorConfig(),
   chessStaticDir = CHESS_STATIC_DIR,
   chessAnalysis = createChessAnalysisClient(),
+  lichessAuth = createLichessAuth(db),
+  lichess = {},
 }) {
   const fileStore = createFileStore(filesDir);
   const app = express();
@@ -172,7 +176,7 @@ export function createApp({
   // Translating is not this process's job: the request goes on to the service that
   // owns the models. Everything about that hop lives in domain/translator.js.
   app.use('/api/translator', translatorRouter(db, { config: translator }));
-  app.use('/api/chess', chessRouter(db, { analysis: chessAnalysis }));
+  app.use('/api/chess', chessRouter(db, { analysis: chessAnalysis, lichessAuth, lichess }));
 
   if (staticDir) {
     // Single process serves the built shell, so deployment is one port and one

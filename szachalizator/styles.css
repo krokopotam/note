@@ -81,6 +81,8 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; }
 .mode-panel { padding: 12px; border: 1px solid var(--line); border-radius: 7px; background: #151c27; }
 .mode-panel p { margin-bottom: 0; color: var(--muted); }
+.lichess-connection { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.lichess-connection .actions { margin-left: auto; }
 .separator { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
 .separator::before, .separator::after { content: ""; height: 1px; background: var(--line); flex: 1; }
 .select-list { display: grid; gap: 6px; max-height: 230px; overflow: auto; }

@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { createChessAnalysisClient, chessAnalysisConfig } from '../src/domain/chessAnalysis.js';
-import { getLichessGame, listLichessGames, parseLichessGameId } from '../src/domain/lichess.js';
+import { getLichessGame, listLichessGames, parseLichessGameId, parseLichessTarget } from '../src/domain/lichess.js';
 
 const response = (body, status = 200, type = 'application/x-ndjson') => ({
   ok: status >= 200 && status < 300,
@@ -35,6 +35,28 @@ describe('Lichess backend client', () => {
   it('returns an empty list and translates rate limits', async () => {
     expect(await listLichessGames('nikt', 10, { fetchImpl: async () => response('') })).toEqual([]);
     await expect(listLichessGames('alicja', 10, { fetchImpl: async () => response('limit', 429) })).rejects.toMatchObject({ status: 429, code: 'lichess_rate_limit' });
+  });
+
+  it('reads a study chapter through the official PGN endpoint with OAuth', async () => {
+    const input = 'https://lichess.org/study/Bln86Xkn/D3K10BwQ';
+    expect(parseLichessTarget(input)).toMatchObject({ kind: 'study', studyId: 'Bln86Xkn', chapterId: 'D3K10BwQ' });
+    let captured;
+    const result = await getLichessGame(input, {
+      accessToken: 'oauth-secret',
+      fetchImpl: async (url, options) => {
+        captured = { url: String(url), options };
+        return response('[Event "Studium"]\n\n1. e4 e5 *', 200, 'application/x-chess-pgn');
+      },
+    });
+    expect(captured.url).toBe('https://lichess.org/api/study/Bln86Xkn/D3K10BwQ.pgn');
+    expect(captured.options.headers.Authorization).toBe('Bearer oauth-secret');
+    expect(result).toMatchObject({ id: 'Bln86Xkn/D3K10BwQ', kind: 'study', pgn: '[Event "Studium"]\n\n1. e4 e5 *' });
+  });
+
+  it('explains that a private study requires Lichess login', async () => {
+    await expect(getLichessGame('https://lichess.org/study/Bln86Xkn/D3K10BwQ', {
+      fetchImpl: async () => response('private', 401, 'text/plain'),
+    })).rejects.toMatchObject({ status: 401, code: 'lichess_access_denied', message: /prywatne studium/ });
   });
 
   it('exports one game as PGN through the backend', async () => {

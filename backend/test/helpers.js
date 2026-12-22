@@ -30,6 +30,8 @@ export function makeTestApp({
   maxWorkspaceImageBytes,
   translator,
   chessAnalysis,
+  lichessAuth,
+  lichess,
 } = {}) {
   const db = makeDb();
   // Uploads go to a throwaway folder, never into the repository's data/files.
@@ -45,6 +47,8 @@ export function makeTestApp({
     ...(maxWorkspaceImageBytes ? { maxWorkspaceImageBytes } : {}),
     ...(translator ? { translator } : {}),
     ...(chessAnalysis ? { chessAnalysis } : {}),
+    ...(lichessAuth ? { lichessAuth } : {}),
+    ...(lichess ? { lichess } : {}),
   });
   return { db, app, filesDir };
 }

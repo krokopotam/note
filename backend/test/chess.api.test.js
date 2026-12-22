@@ -201,6 +201,46 @@ describe('Szachalizator players and games CRUD', () => {
   });
 });
 
+describe('Szachalizator Lichess OAuth routes', () => {
+  it('returns connection status and starts OAuth with the configured callback', async () => {
+    let started;
+    const lichessAuth = {
+      config: { redirectUri: 'https://note.wincyj.pl/api/chess/lichess/oauth/callback' },
+      status: () => ({ connected: false, configured: true }),
+      start: (userId, redirectUri) => {
+        started = { userId, redirectUri };
+        return { url: 'https://lichess.org/oauth/authorize?state=test' };
+      },
+      accessToken: () => null,
+      revoke: async () => ({ connected: false }),
+    };
+    const { api } = await makeChessApp({ lichessAuth });
+    const status = await api.get('/api/chess/lichess/connection');
+    expect(status.body).toEqual({ connected: false, configured: true });
+    const start = await api.post('/api/chess/lichess/oauth/start').send({});
+    expect(start.status).toBe(200);
+    expect(start.body.url).toContain('lichess.org/oauth/authorize');
+    expect(started.redirectUri).toBe('https://note.wincyj.pl/api/chess/lichess/oauth/callback');
+  });
+
+  it('returns a clear private-study message through the API', async () => {
+    const { api } = await makeChessApp({
+      lichess: {
+        fetchImpl: async () => ({
+          ok: false,
+          status: 401,
+          headers: new Headers({ 'content-type': 'text/plain' }),
+          text: async () => 'This study is now private',
+        }),
+      },
+    });
+    const response = await api.get('/api/chess/lichess/game?game=https%3A%2F%2Flichess.org%2Fstudy%2FBln86Xkn%2FD3K10BwQ');
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('lichess_access_denied');
+    expect(response.body.error.message).toContain('Zaloguj się przez Lichess');
+  });
+});
+
 describe('Szachalizator static application', () => {
   it('serves the vanilla HTML shell without requiring an API session', async () => {
     const { app } = makeTestApp();

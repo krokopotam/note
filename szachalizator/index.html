@@ -159,7 +159,14 @@
     </div>
 
     <div data-mode-panel="lichess" class="mode-panel stack">
-      <label>Link lub ID partii Lichess<input id="lichess-game-input" placeholder="https://lichess.org/…"></label>
+      <div class="lichess-connection">
+        <span id="lichess-connection-status" class="muted">Sprawdzanie połączenia…</span>
+        <div class="actions">
+          <button type="button" id="lichess-oauth-button" class="button small">Zaloguj przez Lichess</button>
+          <button type="button" id="lichess-disconnect-button" class="button small" hidden>Rozłącz</button>
+        </div>
+      </div>
+      <label>Link lub ID partii Lichess<input id="lichess-game-input" placeholder="partia lub https://lichess.org/study/…"></label>
       <button type="button" id="lichess-fetch-button" class="button">Pobierz partię</button>
       <div class="separator"><span>albo ostatnie partie</span></div>
       <label>Nick na Lichess<input id="lichess-nick-input"></label>
