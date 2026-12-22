@@ -155,6 +155,7 @@ export const APPS = [
   // Okno jest szerokie jak u Architekta, bo żyją w nim trzy panele naraz:
   // eksplorator architektury, płótno widoku i inspektor właściwości.
   { id: 'icepanel', title: 'IcePanel', width: 1360, height: 860 },
+  { id: 'szachalizator', title: 'Szachalizator', width: 1180, height: 820 },
   ...GAMES,
 ];
 
@@ -615,6 +616,15 @@ export const ARCHITECT_SIDES = [
 /** Rodzaje linii i końcówek konektora. */
 export const ARCHITECT_EDGE_STYLES = ['orthogonal', 'straight', 'curve', 'polyline'];
 export const ARCHITECT_ARROW_HEADS = ['none', 'arrow', 'open', 'triangle', 'diamond', 'circle', 'inheritance'];
+
+// --- szachalizator -----------------------------------------------------------
+
+export const CHESS_NAME_MAX = 200;
+export const CHESS_NICK_MAX = 100;
+export const CHESS_NOTE_MAX = 10_000;
+export const CHESS_PGN_MAX = 2_000_000;
+export const CHESS_JSON_MAX_BYTES = 3_000_000;
+export const CHESS_ANALYSIS_STATUS_DEFAULT = 'Nieprzeanalizowana';
 
 /** @param {string} id @returns {(typeof APPS)[number] | null} */
 export const appById = (id) => APPS.find((app) => app.id === id) ?? null;

@@ -57,6 +57,9 @@ describe('database bootstrap', () => {
         'icepanel_views',
         'icepanel_revisions',
         'icepanel_events',
+        'admin_settings',
+        'players',
+        'games',
       ]),
     );
   });
@@ -222,6 +225,7 @@ describe('database bootstrap', () => {
       { version: '029_architect.sql' },
       { version: '030_icepanel.sql' },
       { version: '031_file_download_links.sql' },
+      { version: '032_szachalizator.sql' },
     ]);
     second.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -297,6 +301,7 @@ describe('upgrading a database that predates accounts', () => {
       '029_architect.sql',
       '030_icepanel.sql',
       '031_file_download_links.sql',
+      '032_szachalizator.sql',
     ]);
 
     const owner = findByUsername(db, 'wincyj');

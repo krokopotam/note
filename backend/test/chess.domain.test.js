@@ -1,0 +1,107 @@
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { Readable } from 'node:stream';
+import { describe, expect, it } from 'vitest';
+import { createChessAnalysisClient, chessAnalysisConfig } from '../src/domain/chessAnalysis.js';
+import { getLichessGame, listLichessGames, parseLichessGameId } from '../src/domain/lichess.js';
+
+const response = (body, status = 200, type = 'application/x-ndjson') => ({
+  ok: status >= 200 && status < 300,
+  status,
+  headers: new Headers({ 'content-type': type }),
+  text: async () => body,
+});
+
+describe('Lichess backend client', () => {
+  it('accepts a bare id and a lichess.org URL, but rejects other hosts', () => {
+    expect(parseLichessGameId('abcd1234')).toBe('abcd1234');
+    expect(parseLichessGameId('https://lichess.org/abcd1234/black')).toBe('abcd1234');
+    expect(() => parseLichessGameId('https://example.com/abcd1234')).toThrow(/lichess.org/);
+  });
+
+  it('reads NDJSON games and maps players, result and PGN', async () => {
+    const game = {
+      id: 'abcd1234', createdAt: '2026-01-02T10:00:00Z', winner: 'white',
+      opening: { name: 'Sicilian' }, pgn: '[Event "Lichess"]\n\n1. e4 *',
+      players: { white: { user: { name: 'Alicja' } }, black: { user: { username: 'borys' } } },
+    };
+    const items = await listLichessGames('alicja', 10, {
+      fetchImpl: async () => response(JSON.stringify(game)),
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ id: 'abcd1234', white: 'Alicja', black: 'borys', result: '1-0', event: 'Sicilian', pgn: game.pgn });
+  });
+
+  it('returns an empty list and translates rate limits', async () => {
+    expect(await listLichessGames('nikt', 10, { fetchImpl: async () => response('') })).toEqual([]);
+    await expect(listLichessGames('alicja', 10, { fetchImpl: async () => response('limit', 429) })).rejects.toMatchObject({ status: 429, code: 'lichess_rate_limit' });
+  });
+
+  it('exports one game as PGN through the backend', async () => {
+    const result = await getLichessGame('abcd1234', { fetchImpl: async () => response('1. e4 *', 200, 'application/x-chess-pgn') });
+    expect(result).toEqual({ id: 'abcd1234', pgn: '1. e4 *' });
+  });
+});
+
+describe('local analysis tunnel client', () => {
+  it('keeps URL and bearer token on the server and sends a game job', async () => {
+    let captured;
+    const client = createChessAnalysisClient(
+      chessAnalysisConfig({ CHESS_ANALYSIS_URL: 'http://10.8.0.100:8080/', CHESS_ANALYSIS_TOKEN: 'tajne' }),
+      async (url, options) => {
+        captured = { url: String(url), options };
+        return response('{"job_id":"job-1"}', 200, 'application/json');
+      },
+    );
+    const result = await client.analyzeGame({ id: 7, pgn: '1. e4 *', start_fen: null, entry_type: 'partia' });
+    expect(result.status).toBe(200);
+    expect(result.data.job_id).toBe('job-1');
+    expect(captured.url).toBe('http://10.8.0.100:8080/api/games/analyze');
+    expect(captured.options.headers.Authorization).toBe('Bearer tajne');
+    expect(JSON.parse(captured.options.body).game_id).toBe(7);
+  });
+
+  it('pipes the original multipart body without buffering it in the client', async () => {
+    let received;
+    const server = createServer((req, res) => {
+      const chunks = [];
+      req.on('data', (chunk) => chunks.push(chunk));
+      req.on('end', () => {
+        received = {
+          body: Buffer.concat(chunks),
+          headers: req.headers,
+        };
+        res.writeHead(202, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ job_id: 'gm-1' }));
+      });
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    try {
+      const { port } = server.address();
+      const client = createChessAnalysisClient(chessAnalysisConfig({
+        CHESS_ANALYSIS_URL: `http://127.0.0.1:${port}`,
+        CHESS_ANALYSIS_TOKEN: 'tajne',
+      }));
+      const body = Buffer.from('--boundary\r\nContent-Disposition: form-data; name="file"; filename="baza.pgn"\r\n\r\n1. e4 e5\r\n--boundary--\r\n');
+      const result = await client.uploadGmDatabase({
+        stream: Readable.from([body]),
+        contentType: 'multipart/form-data; boundary=boundary',
+        contentLength: body.length,
+      });
+      expect(result.status).toBe(202);
+      expect(result.data.job_id).toBe('gm-1');
+      expect(received.body.equals(body)).toBe(true);
+      expect(received.headers.authorization).toBe('Bearer tajne');
+      expect(received.headers['content-type']).toBe('multipart/form-data; boundary=boundary');
+      expect(Number(received.headers['content-length'])).toBe(body.length);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('fails clearly when no tunnel address is configured', async () => {
+    const client = createChessAnalysisClient(chessAnalysisConfig({}), async () => response('{}'));
+    await expect(client.analyzeGame({ id: 1 })).rejects.toMatchObject({ status: 503, code: 'analysis_not_configured' });
+  });
+});

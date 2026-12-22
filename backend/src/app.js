@@ -5,12 +5,16 @@ import {
   ARCHITECT_JSON_MAX_BYTES,
   APPS,
   CHAT_ATTACHMENT_MAX_MB,
+  CHESS_JSON_MAX_BYTES,
   ICEPANEL_JSON_MAX_BYTES,
   MAX_UPLOAD_MB,
   WORKSPACE_IMAGE_MAX_MB,
 } from '@note/shared';
 import { createFileStore } from './files/store.js';
+import { ensureChessAdmin } from './domain/chessAdmin.js';
+import { createChessAnalysisClient } from './domain/chessAnalysis.js';
 import { accountRouter, authRouter } from './http/routes/auth.js';
+import { chessRouter } from './http/routes/chess.js';
 import { architectRouter } from './http/routes/architect.js';
 import { chatRouter } from './http/routes/chat.js';
 import { filesRouter, publicFilesRouter } from './http/routes/files.js';
@@ -26,13 +30,12 @@ import { authThrottle, requireAuth } from './http/auth.js';
 import { errorHandler, notFoundHandler } from './http/middleware.js';
 import { purgeExpired } from './repos/sessions.js';
 
-const DEFAULT_FILES_DIR = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..',
-  '..',
-  'data',
-  'files',
-);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_FILES_DIR = path.resolve(HERE, '..', '..', 'data', 'files');
+const CHESS_STATIC_DIR = path.resolve(HERE, '..', '..', 'szachalizator');
+
+/** PGN files are sent one game at a time; keep a slightly larger JSON ceiling. */
+const isChessRequest = (req) => /^\/api\/chess(?:\/|$)/.test(req.path);
 
 /** Raw uploads carry bytes, not JSON — the JSON parser must keep its hands off. */
 const isFileUpload = (req) =>
@@ -75,7 +78,8 @@ const isIcePanelSave = (req) =>
  *
  * @param {{db: import('better-sqlite3').Database, staticDir?: string|null, apps?: typeof APPS,
  *   throttle?: Function, seed?: Function, filesDir?: string, maxUploadBytes?: number,
- *   translator?: Parameters<typeof translatorRouter>[1] extends {config?: infer C} ? C : never}} options
+ *   translator?: Parameters<typeof translatorRouter>[1] extends {config?: infer C} ? C : never,
+ *   chessStaticDir?: string, chessAnalysis?: ReturnType<typeof createChessAnalysisClient>}} options
  * @returns {import('express').Express}
  */
 export function createApp({
@@ -89,6 +93,8 @@ export function createApp({
   maxAttachmentBytes = CHAT_ATTACHMENT_MAX_MB * 1024 * 1024,
   maxWorkspaceImageBytes = WORKSPACE_IMAGE_MAX_MB * 1024 * 1024,
   translator = translatorConfig(),
+  chessStaticDir = CHESS_STATIC_DIR,
+  chessAnalysis = createChessAnalysisClient(),
 }) {
   const fileStore = createFileStore(filesDir);
   const app = express();
@@ -106,6 +112,7 @@ export function createApp({
         !isChatAttachment(req) &&
         !isTranslatorImage(req) &&
         !isWorkspaceImage(req) &&
+        !isChessRequest(req) &&
         !isArchitectSave(req) &&
         !isIcePanelSave(req),
     }),
@@ -115,12 +122,29 @@ export function createApp({
   // 413 przyszedłby spoza aplikacji i człowiek nie dostałby komunikatu po polsku.
   app.use(express.json({ limit: ARCHITECT_JSON_MAX_BYTES, type: isArchitectSave }));
   app.use(express.json({ limit: ICEPANEL_JSON_MAX_BYTES, type: isIcePanelSave }));
+  app.use('/api/chess', express.json({
+    limit: CHESS_JSON_MAX_BYTES,
+    type: (req) => /^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? ''),
+  }));
 
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok' });
   });
 
+  app.use('/api/auth/login', (req, res, next) => {
+    if (String(req.body?.username ?? '').trim().toLowerCase() === 'admin') ensureChessAdmin(db);
+    next();
+  });
   app.use('/api/auth', authRouter(db, { apps, throttle, seed }));
+
+  // Static application files are public; every data endpoint remains behind note's session.
+  app.use('/szachalizator', express.static(chessStaticDir, { index: 'index.html' }));
+
+  // Initialize the single portal administrator only when the portal is first used.
+  app.use('/api/chess', (req, res, next) => {
+    ensureChessAdmin(db);
+    next();
+  });
 
   // A valid random token is the only way past the session guard for this route.
   // It lives under /api/files so the existing nginx streaming location also applies.
@@ -148,6 +172,7 @@ export function createApp({
   // Translating is not this process's job: the request goes on to the service that
   // owns the models. Everything about that hop lives in domain/translator.js.
   app.use('/api/translator', translatorRouter(db, { config: translator }));
+  app.use('/api/chess', chessRouter(db, { analysis: chessAnalysis }));
 
   if (staticDir) {
     // Single process serves the built shell, so deployment is one port and one

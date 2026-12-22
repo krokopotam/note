@@ -29,6 +29,7 @@ export function makeTestApp({
   maxAttachmentBytes,
   maxWorkspaceImageBytes,
   translator,
+  chessAnalysis,
 } = {}) {
   const db = makeDb();
   // Uploads go to a throwaway folder, never into the repository's data/files.
@@ -43,6 +44,7 @@ export function makeTestApp({
     maxAttachmentBytes,
     ...(maxWorkspaceImageBytes ? { maxWorkspaceImageBytes } : {}),
     ...(translator ? { translator } : {}),
+    ...(chessAnalysis ? { chessAnalysis } : {}),
   });
   return { db, app, filesDir };
 }

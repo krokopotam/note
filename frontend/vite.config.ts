@@ -10,6 +10,7 @@ export default defineConfig({
     fs: { allow: ['..'] },
     proxy: {
       '/api': 'http://127.0.0.1:8120',
+      '/szachalizator': 'http://127.0.0.1:8120',
     },
   },
   build: { outDir: 'dist', sourcemap: true },

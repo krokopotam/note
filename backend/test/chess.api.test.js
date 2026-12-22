@@ -1,0 +1,212 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { verifyPassword } from '../src/domain/passwords.js';
+import { makeSignedApp, makeTestApp } from './helpers.js';
+
+const PGN = `[Event "Test"]\n[White "Alicja"]\n[Black "Borys"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 1-0`;
+
+async function makeChessApp(options = {}) {
+  const context = makeTestApp(options);
+  const agent = request.agent(context.app);
+  await agent.get('/api/chess/session');
+  const login = await agent.post('/api/auth/login').send({ username: 'admin', password: 'admin' });
+  expect(login.status).toBe(200);
+  return { ...context, agent, api: agent };
+}
+
+async function addPlayer(api, name = 'Alicja') {
+  const response = await api.post('/api/chess/players').send({ name, lichess_nick: 'alice', rating: 2100, note: 'notatka' });
+  expect(response.status).toBe(201);
+  return response.body.player;
+}
+
+async function addGame(api, playerId) {
+  const response = await api.post(`/api/chess/players/${playerId}/games`).send({
+    white: 'Alicja', black: 'Borys', result: '1-0', date: '2026-01-02', event: 'Test',
+    entry_type: 'partia', source: 'pgn', pgn: PGN,
+  });
+  expect(response.status).toBe(201);
+  return response.body.game;
+}
+
+describe('Szachalizator authentication and settings', () => {
+  it('creates one admin with a scrypt hash and reuses note sessions', async () => {
+    const { db, app } = makeTestApp();
+    const anonymous = request(app);
+    expect((await anonymous.get('/api/chess/players')).status).toBe(401);
+    const row = db.prepare(
+      `SELECT u.username, u.password_hash FROM admin_settings a JOIN users u ON u.id = a.user_id WHERE a.id = 1`,
+    ).get();
+    expect(row.username).toBe('admin');
+    expect(row.password_hash).toMatch(/^scrypt\$/);
+    expect(row.password_hash).not.toContain('admin');
+    expect(verifyPassword('admin', row.password_hash)).toBe(true);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM admin_settings').get().n).toBe(1);
+  });
+
+  it('allows the default admin to log in directly through createApp', async () => {
+    const { app, db } = makeTestApp();
+    const response = await request(app).post('/api/auth/login').send({ username: 'admin', password: 'admin' });
+    expect(response.status).toBe(200);
+    expect(response.body.user.username).toBe('admin');
+    expect(db.prepare('SELECT COUNT(*) AS n FROM admin_settings').get().n).toBe(1);
+  });
+
+  it('rejects a non-admin note account', async () => {
+    const { api } = await makeSignedApp();
+    const response = await api.get('/api/chess/players');
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('chess_admin_required');
+  });
+
+  it('changes login and password only after the current password is confirmed', async () => {
+    const { agent, db } = await makeChessApp();
+    const wrong = await agent.put('/api/chess/settings').send({
+      current_password: 'zle', login: 'chessadmin', new_password: 'nowehashlo123', new_password_confirm: 'nowehashlo123',
+    });
+    expect(wrong.status).toBe(403);
+    const mismatch = await agent.put('/api/chess/settings').send({
+      current_password: 'admin', login: 'chessadmin', new_password: 'nowehashlo123', new_password_confirm: 'inne',
+    });
+    expect(mismatch.status).toBe(400);
+    const changed = await agent.put('/api/chess/settings').send({
+      current_password: 'admin', login: 'chessadmin', new_password: 'nowehashlo123', new_password_confirm: 'nowehashlo123',
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.body.user.username).toBe('chessadmin');
+    const stored = db.prepare('SELECT password_hash FROM users WHERE username = ?').get('chessadmin');
+    expect(verifyPassword('nowehashlo123', stored.password_hash)).toBe(true);
+    const oldLogin = await request(agent.app).post('/api/auth/login').send({ username: 'admin', password: 'admin' });
+    expect(oldLogin.status).toBe(401);
+    const newLogin = await request(agent.app).post('/api/auth/login').send({ username: 'chessadmin', password: 'nowehashlo123' });
+    expect(newLogin.status).toBe(200);
+    const changedAgain = await agent.put('/api/chess/settings').send({
+      current_password: 'nowehashlo123', login: 'chessadmin2', new_password: 'nowehashlo456', new_password_confirm: 'nowehashlo456',
+    });
+    expect(changedAgain.status).toBe(200);
+    expect(changedAgain.body.user.username).toBe('chessadmin2');
+  });
+});
+
+describe('Szachalizator players and games CRUD', () => {
+  it('lists players with game counts and edits them', async () => {
+    const { api } = await makeChessApp();
+    const player = await addPlayer(api);
+    await addGame(api, player.id);
+    const list = await api.get('/api/chess/players');
+    expect(list.body.items).toHaveLength(1);
+    expect(list.body.items[0].game_count).toBe(1);
+    const edited = await api.patch(`/api/chess/players/${player.id}`).send({ name: 'Alicja Nowak', rating: 2200 });
+    expect(edited.body.player.name).toBe('Alicja Nowak');
+    expect(edited.body.player.rating).toBe(2200);
+    expect(edited.body.player.lichess_nick).toBe('alice');
+  });
+
+  it('stores PGN/FEN fields, edits metadata and deletes games', async () => {
+    const { api } = await makeChessApp();
+    const player = await addPlayer(api);
+    const game = await addGame(api, player.id);
+    expect(game.analysis_status).toBe('Nieprzeanalizowana');
+    expect(game.pgn).toBe(PGN);
+    const detail = await api.get(`/api/chess/games/${game.id}`);
+    expect(detail.body.game.white).toBe('Alicja');
+    const patched = await api.patch(`/api/chess/games/${game.id}`).send({ note: 'do przeanalizowania', entry_type: 'pozycja', start_at_end: true });
+    expect(patched.body.game.note).toBe('do przeanalizowania');
+    expect(patched.body.game.entry_type).toBe('pozycja');
+    expect(patched.body.game.start_at_end).toBe(1);
+    expect((await api.delete(`/api/chess/games/${game.id}`)).status).toBe(204);
+    expect((await api.get(`/api/chess/games/${game.id}`)).status).toBe(404);
+  });
+
+  it('accepts a FEN-only position and rejects an empty entry', async () => {
+    const { api } = await makeChessApp();
+    const player = await addPlayer(api);
+    const fen = '8/8/8/8/8/8/4K3/4k3 w - - 0 1';
+    const created = await api.post(`/api/chess/players/${player.id}/games`).send({
+      entry_type: 'pozycja', pgn: '', start_fen: fen, start_at_end: false,
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.game.start_fen).toBe(fen);
+    expect(created.body.game.entry_type).toBe('pozycja');
+    const empty = await api.post(`/api/chess/players/${player.id}/games`).send({ pgn: '' });
+    expect(empty.status).toBe(400);
+  });
+
+  it('reports and cascades the number of games when deleting a player', async () => {
+    const { api } = await makeChessApp();
+    const player = await addPlayer(api);
+    await addGame(api, player.id);
+    const response = await api.delete(`/api/chess/players/${player.id}`);
+    expect(response.status).toBe(200);
+    expect(response.body.deleted_games).toBe(1);
+    expect((await api.get(`/api/chess/players/${player.id}/games`)).status).toBe(404);
+  });
+
+  it('sends analysis through the tunnel client and persists the returned job', async () => {
+    const calls = [];
+    const chessAnalysis = {
+      analyzeGame: async (game) => {
+        calls.push(game);
+        return { status: 202, data: { job_id: 'job-1' } };
+      },
+    };
+    const { api, db } = await makeChessApp({ chessAnalysis });
+    const player = await addPlayer(api);
+    const game = await addGame(api, player.id);
+    const response = await api.post(`/api/chess/games/${game.id}/analyze`).send({});
+    expect(response.status).toBe(202);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].pgn).toBe(PGN);
+    expect(response.body.game.external_job_id).toBe('job-1');
+    expect(response.body.game.analysis_status).toBe('W kolejce analizy');
+    expect(response.body.analysis.job_id).toBe('job-1');
+    expect(db.prepare('SELECT external_job_id FROM games WHERE id = ?').get(game.id).external_job_id).toBe('job-1');
+  });
+
+  it('stores a completed analysis summary and maps the engine status to Polish', async () => {
+    const chessAnalysis = {
+      analyzeGame: async () => ({
+        status: 200,
+        data: { status: 'completed', analysis_summary: 'Najlepszy ruch: Nf3' },
+      }),
+    };
+    const { api } = await makeChessApp({ chessAnalysis });
+    const player = await addPlayer(api);
+    const game = await addGame(api, player.id);
+    const response = await api.post(`/api/chess/games/${game.id}/analyze`).send({});
+    expect(response.status).toBe(200);
+    expect(response.body.game.analysis_status).toBe('Przeanalizowana');
+    expect(response.body.game.analysis_summary).toBe('Najlepszy ruch: Nf3');
+    expect(response.body.game.external_job_id).toBeNull();
+  });
+
+  it('forwards the original multipart stream to the GM service', async () => {
+    let received;
+    const chessAnalysis = {
+      uploadGmDatabase: async ({ stream, contentType, contentLength }) => {
+        const chunks = [];
+        for await (const chunk of stream) chunks.push(chunk);
+        received = { body: Buffer.concat(chunks).toString(), contentType, contentLength };
+        return { status: 202, data: { job_id: 'gm-1' } };
+      },
+    };
+    const { api } = await makeChessApp({ chessAnalysis });
+    const response = await api.post('/api/chess/gm-database/upload').attach('file', Buffer.from(PGN), 'baza.pgn');
+    expect(response.status).toBe(202);
+    expect(response.body.job_id).toBe('gm-1');
+    expect(received.contentType).toContain('multipart/form-data; boundary=');
+    expect(Number(received.contentLength)).toBeGreaterThan(0);
+    expect(received.body).toContain('baza.pgn');
+    expect(received.body).toContain('1. e4 e5');
+  });
+});
+
+describe('Szachalizator static application', () => {
+  it('serves the vanilla HTML shell without requiring an API session', async () => {
+    const { app } = makeTestApp();
+    const response = await request(app).get('/szachalizator/index.html');
+    expect(response.status).toBe(200);
+    expect(response.text).toContain('Szachalizator');
+    expect(response.text).toContain('/szachalizator/vendor/chessboard2.min.js');
+  });
+});

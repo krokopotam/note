@@ -65,6 +65,11 @@ import {
   ARCHITECT_NAME_MAX,
   ARCHITECT_NODES_MAX,
   ARCHITECT_PERMISSIONS,
+  CHESS_ANALYSIS_STATUS_DEFAULT,
+  CHESS_NAME_MAX,
+  CHESS_NICK_MAX,
+  CHESS_NOTE_MAX,
+  CHESS_PGN_MAX,
 } from './manifest.js';
 
 export const NoteSchema = z.object({
@@ -1213,6 +1218,107 @@ export const IcePanelProjectDocSchema = z.object({
 export const IcePanelViewDetailSchema = z.object({
   view: IcePanelViewSchema,
   data: IcePanelViewDataSchema,
+});
+
+// --- szachalizator -----------------------------------------------------------
+
+export const ChessPlayerSchema = z.object({
+  id: z.number().int(),
+  user_id: z.number().int(),
+  name: z.string(),
+  lichess_nick: z.string().nullable(),
+  rating: z.number().int().nullable(),
+  note: z.string(),
+  game_count: z.number().int(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+const chessPlayerFields = {
+  name: z.string().trim().min(1, 'imię i nazwisko są wymagane').max(CHESS_NAME_MAX),
+  lichess_nick: z.string().trim().max(CHESS_NICK_MAX).nullable().optional(),
+  rating: z.number().int().min(0).max(4000).nullable().optional(),
+  note: z.string().max(CHESS_NOTE_MAX).default(''),
+};
+
+export const ChessPlayerCreateSchema = z.object(chessPlayerFields);
+export const ChessPlayerPatchSchema = z
+  .object(chessPlayerFields)
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, { message: 'nie ma czego zmienić' });
+
+export const ChessGameSchema = z.object({
+  id: z.number().int(),
+  player_id: z.number().int(),
+  white: z.string(),
+  black: z.string(),
+  result: z.string(),
+  date: z.string(),
+  event: z.string(),
+  entry_type: z.enum(['partia', 'pozycja']),
+  source: z.string(),
+  external_id: z.string().nullable(),
+  pgn: z.string(),
+  start_fen: z.string().nullable(),
+  start_at_end: z.number().int(),
+  note: z.string(),
+  analysis_status: z.string(),
+  external_job_id: z.string().nullable(),
+  analysis_summary: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+const chessGameFields = {
+  white: z.string().trim().min(1).max(CHESS_NAME_MAX).default('?'),
+  black: z.string().trim().min(1).max(CHESS_NAME_MAX).default('?'),
+  result: z.enum(['1-0', '0-1', '1/2-1/2', '*']).default('*'),
+  date: z.string().max(30).default(''),
+  event: z.string().max(CHESS_NAME_MAX).default(''),
+  entry_type: z.enum(['partia', 'pozycja']).default('partia'),
+  source: z.string().trim().max(CHESS_NAME_MAX).default('reczne'),
+  external_id: z.string().trim().max(200).nullable().optional(),
+  pgn: z.string().max(CHESS_PGN_MAX).default(''),
+  start_fen: z.string().max(200).nullable().optional(),
+  start_at_end: z.boolean().default(false),
+  note: z.string().max(CHESS_NOTE_MAX).default(''),
+  analysis_status: z.string().max(100).default(CHESS_ANALYSIS_STATUS_DEFAULT),
+  external_job_id: z.string().max(200).nullable().optional(),
+  analysis_summary: z.string().max(CHESS_NOTE_MAX).nullable().optional(),
+};
+
+export const ChessGameCreateSchema = z
+  .object(chessGameFields)
+  .refine((value) => value.pgn.length > 0 || value.start_fen, {
+    message: 'podaj PGN albo FEN',
+    path: ['pgn'],
+  });
+
+export const ChessGamePatchSchema = z
+  .object(chessGameFields)
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, { message: 'nie ma czego zmienić' });
+
+export const ChessSettingsSchema = z
+  .object({
+    current_password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+    login: z.string(),
+    new_password: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH),
+    new_password_confirm: z.string(),
+  })
+  .transform((value) => ({ ...value, login: normalizeUsername(value.login) }))
+  .refine((value) => USERNAME_PATTERN.test(value.login), {
+    message: USERNAME_HINT,
+    path: ['login'],
+  })
+  .refine((value) => value.new_password === value.new_password_confirm, {
+    message: 'nowe hasła różnią się',
+    path: ['new_password_confirm'],
+  });
+
+export const LichessGamesQuerySchema = z.object({
+  nick: z.string().trim().min(1).max(CHESS_NICK_MAX),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 
 // --- tłumacz ----------------------------------------------------------------

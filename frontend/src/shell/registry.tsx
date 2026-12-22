@@ -23,6 +23,7 @@ import {
   PinballIcon,
   PipeManiaIcon,
   SlitherlinkIcon,
+  SzachalizatorIcon,
   MastermindIcon,
   UnblockMeIcon,
   FlappyBirdIcon,
@@ -63,6 +64,7 @@ import { MastermindApp } from '../apps/games/mastermind/MastermindApp';
 import { UnblockMeApp } from '../apps/games/unblockme/UnblockMeApp';
 import { FlappyBirdApp } from '../apps/games/flappybird/FlappyBirdApp';
 import { GomokuApp } from '../apps/games/gomoku/GomokuApp';
+import { SzachalizatorApp } from '../apps/szachalizator/SzachalizatorApp';
 import { HexagonApp } from '../apps/games/hexagon/HexagonApp';
 import { FolderView } from './FolderView';
 
@@ -153,6 +155,7 @@ const APP_VIEWS: Record<string, ComponentType<AppProps>> = {
   workspace: WorkspaceApp,
   architect: ArchitectView,
   icepanel: IcePanelView,
+  szachalizator: SzachalizatorApp,
   // Games are ordinary windows: no store, no API, nothing to synchronise.
   snake: SnakeApp,
   tetris: TetrisApp,
@@ -248,6 +251,8 @@ export function AppGlyph({ appId, size = 48 }: { appId: string; size?: number })
       return <HashiIcon size={size} />;
     case 'slitherlink':
       return <SlitherlinkIcon size={size} />;
+    case 'szachalizator':
+      return <SzachalizatorIcon size={size} />;
     case 'mastermind':
       return <MastermindIcon size={size} />;
     case 'unblockme':

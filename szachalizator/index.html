@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Szachalizator</title>
+  <link rel="stylesheet" href="/szachalizator/vendor/chessboard2.min.css">
+  <link rel="stylesheet" href="/szachalizator/styles.css">
+</head>
+<body>
+<div id="app" class="app">
+  <header class="topbar">
+    <div class="brand"><strong>Szachalizator</strong><span>analiza partii szachowych</span></div>
+    <nav class="main-nav" aria-label="Główna nawigacja">
+      <button type="button" data-nav="players">Zawodnicy</button>
+      <button type="button" data-nav="gm">Baza arcymistrzów</button>
+      <button type="button" data-nav="settings">Ustawienia admina</button>
+    </nav>
+    <button type="button" id="logout-button" class="button subtle">Wyloguj</button>
+  </header>
+  <div id="notice" class="notice" role="status" hidden></div>
+
+  <main>
+    <section id="login-view" class="login-card" hidden>
+      <h1>Logowanie administratora</h1>
+      <p>Użyj konta administratora Szachalizatora. Domyślnie: <code>admin</code> / <code>admin</code>.</p>
+      <form id="login-form" class="stack">
+        <label>Login<input id="login-username" name="username" autocomplete="username" required></label>
+        <label>Hasło<input id="login-password" name="password" type="password" autocomplete="current-password" required></label>
+        <button class="button primary" type="submit">Zaloguj się</button>
+      </form>
+    </section>
+
+    <section id="players-view" class="view" hidden>
+      <div class="section-heading">
+        <div><h1>Zawodnicy</h1><p>Analizowani zawodnicy i ich partie.</p></div>
+        <button type="button" id="add-player-button" class="button primary">Dodaj zawodnika</button>
+      </div>
+      <div id="players-list" class="card-list"></div>
+    </section>
+
+    <section id="player-view" class="view" hidden>
+      <button type="button" class="button subtle back-button" data-back="players">← Wszyscy zawodnicy</button>
+      <div class="section-heading">
+        <div><h1 id="player-title"></h1><p id="player-subtitle"></p></div>
+        <div class="actions">
+          <button type="button" id="edit-player-button" class="button">Edytuj</button>
+          <button type="button" id="delete-player-button" class="button danger">Usuń</button>
+        </div>
+      </div>
+      <div class="section-heading compact">
+        <h2>Partie i pozycje</h2>
+        <button type="button" id="add-game-button" class="button primary">Dodaj wpis</button>
+      </div>
+      <div id="games-list" class="card-list"></div>
+    </section>
+
+    <section id="game-view" class="view game-view" hidden>
+      <button type="button" class="button subtle back-button" id="game-back-button">← Partie zawodnika</button>
+      <div class="game-heading">
+        <div><h1 id="game-title"></h1><p id="game-subtitle"></p></div>
+        <div class="actions">
+          <span id="analysis-status" class="badge"></span>
+          <button type="button" id="edit-game-button" class="button">Edytuj</button>
+          <button type="button" id="analyze-button" class="button primary">Uruchom zaawansowaną analizę</button>
+        </div>
+      </div>
+      <div class="game-layout">
+        <div class="board-column">
+          <div id="board-wrap" class="board-wrap">
+            <div id="board"></div>
+            <div id="board-highlights" class="board-highlights" aria-hidden="true"></div>
+          </div>
+          <div class="board-controls">
+            <button type="button" id="flip-board-button" class="button" title="Obróć szachownicę (F)">Obróć (F)</button>
+            <span id="move-counter" class="muted"></span>
+          </div>
+          <div class="navigation" aria-label="Nawigacja po ruchach">
+            <button type="button" data-nav-move="start" title="Początek">|<</button>
+            <button type="button" data-nav-move="previous" title="Poprzedni ruch (strzałka w lewo)"><</button>
+            <button type="button" data-nav-move="next" title="Następny ruch (strzałka w prawo)">></button>
+            <button type="button" data-nav-move="end" title="Koniec">>|</button>
+          </div>
+          <label class="fen-label">Aktualny FEN</label>
+          <div class="copy-row"><code id="current-fen"></code><button type="button" id="copy-fen-button" class="button subtle">Kopiuj</button></div>
+        </div>
+        <aside class="game-panel">
+          <div class="panel-section">
+            <h2>Ruchy</h2>
+            <div id="moves-list" class="moves-list"></div>
+          </div>
+          <div class="panel-section">
+            <h2>Informacje</h2>
+            <dl id="game-details" class="details"></dl>
+            <label>Notatka<textarea id="game-note" rows="4"></textarea></label>
+            <button type="button" id="save-note-button" class="button">Zapisz notatkę</button>
+            <div class="copy-row"><button type="button" id="copy-pgn-button" class="button subtle">Kopiuj PGN</button><button type="button" id="copy-current-pgn-button" class="button subtle">Kopiuj PGN do ruchu</button></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="settings-view" class="view narrow-view" hidden>
+      <h1>Ustawienia administratora</h1>
+      <p>Zmiana dotyczy konta administratora w całym note. Sesja pozostaje aktywna.</p>
+      <form id="settings-form" class="card stack">
+        <label>Aktualne hasło<input id="settings-current-password" type="password" autocomplete="current-password" required></label>
+        <label>Nowy login<input id="settings-login" autocomplete="username" required></label>
+        <label>Nowe hasło<input id="settings-new-password" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>Powtórz nowe hasło<input id="settings-new-password-confirm" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button type="submit" class="button primary">Zapisz ustawienia</button>
+      </form>
+    </section>
+
+    <section id="gm-view" class="view narrow-view" hidden>
+      <h1>Baza partii arcymistrzów</h1>
+      <p>Etap 1: formularz przygotowany. Plik nie jest parsowany ani zapisywany; serwer lokalny zostanie podpięty później.</p>
+      <form id="gm-form" class="card stack">
+        <label>Plik PGN<input id="gm-file" type="file" accept=".pgn,text/x-chess-pgn" required></label>
+        <button type="submit" class="button primary">Wyślij do analizy</button>
+      </form>
+      <div class="card"><h2>Bazy arcymistrzów</h2><div id="gm-list" class="muted">Bazy są indeksowane na serwerze lokalnym; note nie przechowuje ich kopii.</div></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="player-dialog" class="dialog">
+  <form id="player-form" class="stack">
+    <h2 id="player-dialog-title">Dodaj zawodnika</h2>
+    <input id="player-id" type="hidden">
+    <label>Imię i nazwisko<input id="player-name" required maxlength="200"></label>
+    <label>Nick na Lichess (opcjonalnie)<input id="player-lichess-nick" maxlength="100"></label>
+    <label>Ranking (opcjonalnie)<input id="player-rating" type="number" min="0" max="4000"></label>
+    <label>Notatka<textarea id="player-note" rows="4"></textarea></label>
+    <div class="dialog-actions"><button type="button" class="button" data-close="player-dialog">Anuluj</button><button type="submit" class="button primary">Zapisz</button></div>
+  </form>
+</dialog>
+
+<dialog id="game-dialog" class="dialog wide-dialog">
+  <form id="game-form" class="stack">
+    <h2 id="game-dialog-title">Dodaj wpis</h2>
+    <input id="game-id" type="hidden">
+    <label id="game-mode-label">Tryb dodawania
+      <select id="game-mode">
+        <option value="lichess">Import z Lichess</option>
+        <option value="file">Wgrywanie pliku .pgn</option>
+        <option value="paste">Wklejenie PGN</option>
+        <option value="position">PGN lub FEN jako pozycja</option>
+      </select>
+    </label>
+    <div class="form-grid">
+      <label>Biały<input id="game-white" maxlength="200"></label>
+      <label>Czarny<input id="game-black" maxlength="200"></label>
+      <label>Wynik<select id="game-result"><option value="*">*</option><option value="1-0">1-0</option><option value="0-1">0-1</option><option value="1/2-1/2">1/2-1/2</option></select></label>
+      <label>Data<input id="game-date" type="date"></label>
+      <label>Turniej / event<input id="game-event" maxlength="200"></label>
+      <label>Źródło<input id="game-source" maxlength="200" value="reczne"></label>
+      <label>Typ wpisu<select id="game-entry-type"><option value="partia">partia</option><option value="pozycja">pozycja</option></select></label>
+    </div>
+
+    <div data-mode-panel="lichess" class="mode-panel stack">
+      <label>Link lub ID partii Lichess<input id="lichess-game-input" placeholder="https://lichess.org/…"></label>
+      <button type="button" id="lichess-fetch-button" class="button">Pobierz partię</button>
+      <div class="separator"><span>albo ostatnie partie</span></div>
+      <label>Nick na Lichess<input id="lichess-nick-input"></label>
+      <button type="button" id="lichess-recent-button" class="button">Pobierz ostatnie partie</button>
+      <div id="lichess-results" class="select-list"></div>
+    </div>
+    <div data-mode-panel="file" class="mode-panel stack">
+      <label>Plik .pgn (jedna lub wiele partii)<input id="pgn-file" type="file" accept=".pgn,text/x-chess-pgn"></label>
+      <button type="button" id="pgn-file-read-button" class="button">Wczytaj i sprawdź plik</button>
+      <div id="pgn-file-summary" class="muted"></div>
+      <div id="pgn-file-games" class="select-list"></div>
+      <button type="button" id="pgn-file-import-button" class="button primary" hidden>Dodaj wybrane partie</button>
+    </div>
+    <div data-mode-panel="paste" class="mode-panel"><p>Wklej pełną partię PGN poniżej.</p></div>
+    <div data-mode-panel="position" class="mode-panel"><p>Wklej FEN albo fragment PGN. Pozycja zacznie się od FEN, a zwykły fragment PGN otworzy się na końcowej pozycji z możliwością cofania.</p></div>
+    <label>PGN<textarea id="game-pgn" rows="10" spellcheck="false"></textarea></label>
+    <label id="game-fen-label" hidden>Startowa pozycja FEN (opcjonalnie dla PGN)<input id="game-start-fen" spellcheck="false"></label>
+    <label>Notatka<textarea id="game-note-input" rows="3"></textarea></label>
+    <div class="dialog-actions"><button type="button" class="button" data-close="game-dialog">Anuluj</button><button type="submit" id="game-save-button" class="button primary">Zapisz</button></div>
+  </form>
+</dialog>
+
+<script src="/szachalizator/vendor/chessboard2.min.js"></script>
+<script type="module" src="/szachalizator/app.js"></script>
+</body>
+</html>

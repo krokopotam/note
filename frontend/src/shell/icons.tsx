@@ -167,6 +167,28 @@ export function ArchitectIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function SzachalizatorIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      <rect x="5" y="5" width="38" height="38" rx="4" fill="#17202d" stroke="#7fb3ff" strokeWidth="2" />
+      {[0, 1, 2, 3].map((row) =>
+        [0, 1, 2, 3].map((col) => (
+          <rect
+            key={`${row}-${col}`}
+            x={9 + col * 8}
+            y={9 + row * 8}
+            width="8"
+            height="8"
+            fill={(row + col) % 2 === 0 ? '#f0d9b5' : '#b58863'}
+          />
+        )),
+      )}
+      <path d="M17 17h14v14H17z" fill="#3977d5" opacity=".85" />
+      <path d="M20 28l4-7 4 7" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function FilesIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>
