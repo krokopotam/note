@@ -6,7 +6,7 @@ import {
   payloadFromParsed,
   pgnUpTo,
 } from './pgn.js';
-import { buildChartPoints, moveLabel } from './chart.js';
+import { buildChartPoints, expectedFromWdl, moveLabel } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -168,6 +168,58 @@ function showBoardTab(name) {
   });
 }
 
+const PV_BOARD_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18M3 15h18M9 3v18M15 3v18"></path></svg>';
+
+let pvTrace = null;
+
+function openPvTrace(label, fen, moves) {
+  pvTrace?.board?.destroy?.();
+  pvTrace = { label, fen, moves, index: 0, board: null };
+  $('pv-dialog-title').textContent = `Wariant PV — ${label}`;
+  $('pv-dialog-line').textContent = moves.join(' ') || '—';
+  const dialog = $('pv-dialog');
+  if (!dialog.open) dialog.showModal();
+  renderPvTrace();
+}
+
+function renderPvTrace() {
+  const trace = pvTrace;
+  if (!trace) return;
+  const game = new Chess(trace.fen);
+  for (let index = 0; index < trace.index; index += 1) {
+    try {
+      game.move(trace.moves[index]);
+    } catch {
+      break;
+    }
+  }
+  if (!trace.board) {
+    trace.board = window.Chessboard2('pv-board', { position: game.fen(), orientation: 'white', draggable: false });
+    trace.board.hideCoordinates?.();
+  } else {
+    trace.board.position(game.fen(), false);
+  }
+  const total = trace.moves.length;
+  $('pv-dialog-move').textContent = trace.index === 0
+    ? `Pozycja startowa wariantu · ${total} ${total === 1 ? 'półruch' : total < 5 ? 'półruchy' : 'półruchów'}`
+    : `Półruch ${trace.index} z ${total}: ${trace.moves[trace.index - 1]}`;
+}
+
+function pvRow(label, fen, moves) {
+  const row = element('div', 'engine-pv-row');
+  const text = (moves || []).join(' ') || '—';
+  const code = element('code', 'engine-pv', text);
+  code.title = text;
+  const open = element('button', 'pv-board-button');
+  open.type = 'button';
+  open.title = 'Prześledź wariant na szachownicy';
+  open.setAttribute('aria-label', 'Prześledź wariant na szachownicy');
+  open.innerHTML = PV_BOARD_ICON;
+  open.addEventListener('click', () => openPvTrace(label, fen, moves || []));
+  row.append(code, open);
+  return row;
+}
+
 function renderEngineAnalysis() {
   const lichess = $('lichess-analysis-content');
   const lc0 = $('lc0-analysis-content');
@@ -195,16 +247,36 @@ function renderEngineAnalysis() {
     container.append(list);
   };
 
+  const moveText = ply ? `${moveLabel(state.ply)} ${ply.san || ''}` : '';
+  $('stockfish-move').textContent = moveText;
+  $('lc0-move').textContent = moveText;
+  $('maia-move').textContent = moveText;
   if (!ply) {
-    stockfish.append(element('p', 'empty', 'Wybierz półruch, aby zobaczyć Top Stockfisha.'));
+    stockfish.append(element('p', 'empty', 'Wybierz półruch, aby zobaczyć analizę Stockfisha.'));
   } else {
     const engine = ply.stockfish_after || {};
     const best = engine.multipv?.[0];
     const score = best?.mate != null ? `mat ${best.mate}` : best?.score_cp != null ? `${best.score_cp} cp` : '—';
-    addMeta(stockfish, [
-      ['PV', (best?.pv_san || best?.pv_uci || []).join(' ') || '—'],
-      ['Wynik', score],
-    ]);
+    const pvMoves = best?.pv_san || best?.pv_uci || [];
+    stockfish.append(pvRow('Stockfish', ply.fen_after, pvMoves));
+    addMeta(stockfish, [['Wynik', score]]);
+    const variants = (engine.multipv || []).slice(0, 3);
+    if (variants.length) {
+      const list = element('div', 'engine-policy');
+      for (const variant of variants) {
+        const move = (variant.pv_san || variant.pv_uci || [])[0] || '—';
+        const row = element('div', 'engine-policy-row');
+        const track = element('div', 'engine-prob-track');
+        const fill = element('div', 'engine-prob-fill');
+        const expected = expectedFromWdl(variant.wdl);
+        fill.style.width = `${expected == null ? 0 : Math.max(0, Math.min(100, expected * 100))}%`;
+        track.append(fill);
+        const value = variant.mate != null ? `mat ${variant.mate}` : variant.score_cp != null ? `${variant.score_cp} cp` : '—';
+        row.append(element('code', '', move), track, element('span', 'engine-prob-value', value));
+        list.append(row);
+      }
+      stockfish.append(list);
+    }
   }
 
   addMeta(lichess, [
@@ -228,12 +300,9 @@ function renderEngineAnalysis() {
       container.append(element('p', 'empty', 'Wybierz półruch, aby zobaczyć analizę.'));
       return;
     }
-    container.append(element('p', 'engine-move', `${moveLabel(state.ply)} ${ply.san || ''}`));
     if (kind === 'lc0') {
       const best = engine?.multipv?.[0];
-      addMeta(container, [
-        ['PV', (best?.pv_san || best?.pv_uci || []).join(' ') || '—'],
-      ]);
+      container.append(pvRow('Lc0', ply.fen_after, best?.pv_san || best?.pv_uci || []));
     } else {
       addMeta(container, [
         ['Wynik białych', percent(engine?.white_expected_score)],
@@ -1286,6 +1355,16 @@ function bindEvents() {
   $('pgn-file-import-button').addEventListener('click', importSelectedPgn);
   document.querySelectorAll('[data-close]').forEach((item) => item.addEventListener('click', () => $(item.dataset.close).close()));
   $('notice-close').addEventListener('click', dismissNotice);
+  document.querySelectorAll('[data-pv-nav]').forEach((item) => item.addEventListener('click', () => {
+    if (!pvTrace) return;
+    const action = item.dataset.pvNav;
+    const max = pvTrace.moves.length;
+    pvTrace.index = action === 'start' ? 0
+      : action === 'previous' ? Math.max(0, pvTrace.index - 1)
+      : action === 'next' ? Math.min(max, pvTrace.index + 1)
+      : max;
+    renderPvTrace();
+  }));
   $('edit-game-button').addEventListener('click', () => openGameDialog(state.game));
   $('game-back-button').addEventListener('click', () => { if (state.player) openPlayer(state.player.id); });
   $('flip-board-button').addEventListener('click', () => {

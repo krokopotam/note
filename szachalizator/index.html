@@ -106,15 +106,15 @@
           <aside class="analysis-sidebar">
             <div id="engine-analysis-grid" class="engine-analysis-grid" hidden>
               <section class="engine-column stockfish-engine">
-                <h2>Top Stockfish</h2>
+                <div class="engine-head"><h2>Stockfish</h2><span id="stockfish-move" class="engine-move-label"></span></div>
                 <div id="top-stockfish-content"></div>
               </section>
               <section class="engine-column lc0-engine">
-                <h2>Lc0</h2>
+                <div class="engine-head"><h2>Lc0</h2><span id="lc0-move" class="engine-move-label"></span></div>
                 <div id="lc0-analysis-content"></div>
               </section>
               <section class="engine-column maia-engine">
-                <h2>Maia</h2>
+                <div class="engine-head"><h2>Maia</h2><span id="maia-move" class="engine-move-label"></span></div>
                 <div id="maia-analysis-content"></div>
               </section>
             </div>
@@ -258,6 +258,30 @@
     </section>
   </main>
 </div>
+
+<dialog id="pv-dialog" class="dialog pv-dialog">
+  <div class="pv-dialog-head">
+    <h2 id="pv-dialog-title">Wariant PV</h2>
+    <button type="button" class="notice-close" data-close="pv-dialog" aria-label="Zamknij" title="Zamknij">×</button>
+  </div>
+  <p id="pv-dialog-line" class="muted pv-dialog-line"></p>
+  <div class="pv-dialog-board"><div id="pv-board"></div></div>
+  <div class="navigation" aria-label="Nawigacja wariantu PV">
+    <button type="button" data-pv-nav="start" title="Początek" aria-label="Początek">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
+    </button>
+    <button type="button" data-pv-nav="previous" title="Poprzedni ruch" aria-label="Poprzedni ruch">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+    </button>
+    <button type="button" data-pv-nav="next" title="Następny ruch" aria-label="Następny ruch">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+    </button>
+    <button type="button" data-pv-nav="end" title="Koniec" aria-label="Koniec">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+    </button>
+  </div>
+  <p id="pv-dialog-move" class="muted pv-dialog-move"></p>
+</dialog>
 
 <dialog id="player-dialog" class="dialog">
   <form id="player-form" class="stack">

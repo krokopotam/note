@@ -123,7 +123,21 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .engine-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: 1400px; margin: 0 auto; }
 .engine-column { min-width: 0; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .engine-column h2 { margin-bottom: 10px; }
-.engine-move { color: var(--text); font-weight: 650; }
+.engine-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.engine-head h2 { margin: 0; font-size: 13px; }
+.engine-move-label { color: var(--text); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.engine-pv-row { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
+.engine-pv { flex: 1; min-width: 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-board-button { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; }
+.pv-board-button:hover { color: var(--accent); border-color: var(--accent); }
+.pv-dialog { width: min(440px, calc(100vw - 28px)); }
+.pv-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pv-dialog-head h2 { margin: 0 0 6px; font-size: 15px; }
+.pv-dialog-line { margin: 0 0 8px; font-size: 11px; max-height: 54px; overflow: auto; }
+.pv-dialog-board { display: flex; justify-content: center; }
+#pv-board { width: min(360px, 100%); }
+.pv-dialog .navigation { justify-content: center; margin-top: 8px; }
+.pv-dialog-move { margin: 6px 0 0; font-size: 11px; text-align: center; }
 .engine-meta { display: grid; grid-template-columns: 105px minmax(0, 1fr); gap: 6px 10px; margin: 0 0 14px; }
 .engine-meta dt { color: var(--muted); }
 .engine-meta dd { margin: 0; overflow-wrap: anywhere; }
