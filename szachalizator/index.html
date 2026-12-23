@@ -129,10 +129,18 @@
             <div class="board-column">
               <div id="board-wrap" class="board-wrap"><div id="board"></div></div>
               <div class="navigation" aria-label="Nawigacja po ruchach">
-                <button type="button" data-nav-move="start" title="Początek">|<</button>
-                <button type="button" data-nav-move="previous" title="Poprzedni ruch (strzałka w lewo)"><</button>
-                <button type="button" data-nav-move="next" title="Następny ruch (strzałka w prawo)">></button>
-                <button type="button" data-nav-move="end" title="Koniec">>|</button>
+                <button type="button" data-nav-move="start" title="Początek" aria-label="Początek">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
+                </button>
+                <button type="button" data-nav-move="previous" title="Poprzedni ruch (strzałka w lewo)" aria-label="Poprzedni ruch">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                </button>
+                <button type="button" data-nav-move="next" title="Następny ruch (strzałka w prawo)" aria-label="Następny ruch">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </button>
+                <button type="button" data-nav-move="end" title="Koniec" aria-label="Koniec">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+                </button>
               </div>
             </div>
             <aside class="moves-column panel-section">

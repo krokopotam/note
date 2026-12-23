@@ -635,15 +635,13 @@ function currentFen() {
   return state.fens[state.ply] || state.parsed?.startFen || '';
 }
 
-function updateCoordinates() {
-  const root = document.querySelector('#board > div');
-  root?.classList.remove('hide-notation-cbe71');
-  const files = document.querySelectorAll('#board [class*="notation-files"] > div');
-  const ranks = document.querySelectorAll('#board [class*="notation-ranks"] > div');
-  const fileLabels = state.orientation === 'white' ? ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] : ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a'];
-  const rankLabels = state.orientation === 'white' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
-  files.forEach((node, index) => { node.textContent = fileLabels[index]; });
-  ranks.forEach((node, index) => { node.textContent = String(rankLabels[index]); });
+function syncMovesHeight() {
+  const board = $('board-wrap');
+  const column = document.querySelector('.moves-column');
+  const list = document.querySelector('.moves-list');
+  if (!board || !column || !list) return;
+  const chrome = column.offsetHeight - list.offsetHeight;
+  list.style.maxHeight = `${Math.max(220, board.offsetHeight - chrome)}px`;
 }
 
 function renderMoves() {
@@ -1004,7 +1002,7 @@ function renderGame() {
   $('current-fen').textContent = currentFen();
   $('move-counter').textContent = `Ruch ${state.ply} z ${state.parsed?.moves.length || 0}`;
   renderMoves();
-  updateCoordinates();
+  syncMovesHeight();
   renderEngineAnalysis();
   updateLastMoveArrow();
 }
@@ -1026,8 +1024,8 @@ function showBoard() {
     orientation: state.orientation,
     draggable: false,
   });
-  state.board.showCoordinates?.();
-  updateCoordinates();
+  state.board.hideCoordinates?.();
+  syncMovesHeight();
 }
 
 async function openGame(id, requestedPly = null) {
@@ -1293,7 +1291,6 @@ function bindEvents() {
   $('flip-board-button').addEventListener('click', () => {
     state.board?.flip();
     state.orientation = state.board?.orientation() || (state.orientation === 'white' ? 'black' : 'white');
-    updateCoordinates();
     updateLastMoveArrow();
   });
   document.querySelectorAll('[data-nav-move]').forEach((item) => item.addEventListener('click', () => {
@@ -1341,6 +1338,10 @@ function bindEvents() {
 
 async function init() {
   bindEvents();
+  const boardWrap = $('board-wrap');
+  if (boardWrap && 'ResizeObserver' in window) {
+    new ResizeObserver(syncMovesHeight).observe(boardWrap);
+  }
   try {
     const data = await api('/chess/session');
     state.user = data.user;

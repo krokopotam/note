@@ -92,7 +92,9 @@ Ustawienia analizy (tryb, Elo, węzły, MultiPV, Threads i Hash) oraz wykres są
 **•••** wraz z przełącznikiem wykresu; pasek postępu pokazuje się tylko w trakcie analizy
 lub przy błędzie, więc plansza jest widoczna w pełni bez przewijania, a wykres jest
 otwarty domyślnie.
-Pod planszą są przyciski zmiany ruchu. Panel pod planszą ma trzy zakładki:
+Pod planszą są przyciski zmiany ruchu ze znakami SVG (styl Lucide, licencja ISC).
+Szachownica nie wyświetla współrzędnych, a panel ruchów ma wysokość szachownicy
+(synchronizowana przez `ResizeObserver`). Panel pod planszą ma trzy zakładki:
 **Ocena pozycji** (wykres), **FEN** (kopiowanie aktualnego FEN) oraz **Opcje planszy**
 obrót i strzałka ostatniego ruchu, domyślnie włączona. Lewy stos
 zawiera wszystkie cztery boxy w naturalnym pionowym przepływie. Wykres uPlot ma wysokość

@@ -116,7 +116,7 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .board-workspace { display: grid; grid-template-columns: minmax(210px, 250px) minmax(0, 1fr); gap: 12px; align-items: start; justify-content: center; max-width: 1100px; margin: 0 auto; }
 .analysis-sidebar { grid-column: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .board-main { grid-column: 2; display: grid; grid-template-columns: minmax(320px, 520px) minmax(150px, 180px); grid-template-rows: auto auto auto; gap: 12px; align-items: start; min-width: 0; }
-.moves-column { grid-column: 2; grid-row: 1 / span 2; min-width: 0; max-width: 180px; padding: 8px; }
+.moves-column { grid-column: 2; grid-row: 1; align-self: start; min-width: 0; max-width: 180px; padding: 8px; display: flex; flex-direction: column; }
 .moves-column .moves-list { max-height: 420px; overflow: auto; }
 .ply-analysis { margin-top: 14px; }
 .game-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 1100px; margin: 0 auto; }
@@ -167,8 +167,9 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .board-wrap { position: relative; width: 100%; max-width: 520px; }
 #board { width: 100%; }
 .board-controls, .navigation, .copy-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-.navigation { margin-top: 10px; }
-.navigation button { width: 48px; height: 36px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; font-size: 18px; }
+.navigation { margin-top: 8px; }
+.navigation button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 32px; padding: 0; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; }
+.navigation button:hover { color: var(--accent); border-color: var(--accent); }
 .muted { color: var(--muted); }
 .fen-label { display: block; margin-top: 15px; }
 .copy-row code { flex: 1; min-width: 0; font-size: 11px; word-break: break-all; }
@@ -271,7 +272,7 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
   .analysis-sidebar > .ply-engine { grid-column: 1 / -1; }
   .board-main { grid-column: 1; grid-template-columns: minmax(0, 1fr) 150px; }
   .board-column { grid-column: 1; grid-row: 1; }
-  .moves-column { grid-column: 2; grid-row: 1 / span 2; max-width: 150px; }
+  .moves-column { grid-column: 2; grid-row: 1; max-width: 150px; }
   .board-tabs-panel { grid-column: 1 / -1; grid-row: 2; }
   .engine-analysis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .game-info-grid, .engine-columns { grid-template-columns: 1fr; }
