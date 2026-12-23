@@ -58,25 +58,16 @@
     </section>
 
     <section id="game-view" class="view game-view" hidden>
-      <button type="button" class="button subtle back-button" id="game-back-button">← Partie zawodnika</button>
-      <div class="game-heading">
-        <div><h1 id="game-title"></h1><p id="game-subtitle"></p></div>
-        <div class="actions">
-          <span id="analysis-status" class="badge"></span>
-          <button type="button" id="edit-game-button" class="button">Edytuj</button>
-          <button type="button" id="toggle-analysis-chart-button" class="button subtle">Wykres oceny</button>
-          <button type="button" id="analyze-button" class="button primary">Uruchom zaawansowaną analizę</button>
-        </div>
-      </div>
-      <div class="game-tabs-row">
-        <div class="game-tabs" role="tablist" aria-label="Widoki partii">
-          <button type="button" class="game-tab active" data-game-tab="board" role="tab" aria-selected="true">Szachownica</button>
-          <button type="button" class="game-tab" data-game-tab="engines" role="tab" aria-selected="false">Lichess</button>
-          <button type="button" class="game-tab" data-game-tab="info" role="tab" aria-selected="false">Szczegóły partii</button>
-        </div>
+      <div class="game-top-row">
+        <button type="button" class="game-back-inline" id="game-back-button" title="Partie zawodnika">←</button>
+        <h1 id="game-title"></h1>
+        <span id="game-subtitle" class="game-subtitle muted"></span>
+        <span id="analysis-status" class="badge"></span>
+        <button type="button" id="edit-game-button" class="button">Edytuj</button>
         <details class="analysis-more">
-          <summary class="analysis-more-button" aria-label="Ustawienia analizy" title="Ustawienia analizy">•••</summary>
+          <summary class="analysis-more-button" aria-label="Więcej opcji" title="Więcej opcji">•••</summary>
           <div class="analysis-more-menu">
+            <button type="button" id="toggle-analysis-chart-button" class="button subtle analysis-menu-chart">Wykres oceny</button>
             <div class="analysis-more-grid analysis-more-basic">
               <label>Tryb
                 <select id="analysis-preset"><option value="quick">Szybka (SF 20 tys. / Lc0 2 tys.)</option><option value="deep">Dokładna (SF 100 tys. / Lc0 10 tys.)</option></select>
@@ -92,6 +83,14 @@
             <p class="analysis-quality-note muted">Puste = preset/serwer. Maia rapid: Elo, bez depth/nodes.</p>
           </div>
         </details>
+      </div>
+      <div class="game-tabs-row">
+        <div class="game-tabs" role="tablist" aria-label="Widoki partii">
+          <button type="button" class="game-tab active" data-game-tab="board" role="tab" aria-selected="true">Szachownica</button>
+          <button type="button" class="game-tab" data-game-tab="engines" role="tab" aria-selected="false">Lichess</button>
+          <button type="button" class="game-tab" data-game-tab="info" role="tab" aria-selected="false">Szczegóły partii</button>
+        </div>
+        <button type="button" id="analyze-button" class="button primary analyze-button">Uruchom analizę</button>
       </div>
       <div id="analysis-job-strip" class="analysis-job-strip" hidden>
         <span id="analysis-job-status" class="muted"></span>

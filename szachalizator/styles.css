@@ -43,7 +43,7 @@ code { color: var(--text); overflow-wrap: anywhere; }
 .main-nav { display: flex; gap: 5px; flex: 1; flex-wrap: wrap; }
 .main-nav button { border: 0; background: transparent; color: var(--muted); padding: 7px 9px; border-radius: 5px; }
 .main-nav button:hover, .main-nav button.active { color: var(--text); background: var(--panel-2); }
-main { max-width: 1500px; margin: 0 auto; padding: 20px; }
+main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .view { animation: appear .15s ease-out; }
 @keyframes appear { from { opacity: .5; } to { opacity: 1; } }
 .section-heading, .game-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
@@ -95,12 +95,17 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 .narrow-view { max-width: 760px; margin: 0 auto; }
 .narrow-view > p { color: var(--muted); }
 .badge { display: inline-block; padding: 4px 8px; border: 1px solid var(--line); border-radius: 20px; color: var(--muted); white-space: nowrap; }
-#game-view .game-heading { align-items: center; gap: 8px; margin-bottom: 6px; }
-#game-view .game-heading h1 { margin-bottom: 1px; font-size: 18px; }
-#game-view .game-heading p { font-size: 11px; }
-#game-view .game-heading .button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
-#game-view .badge { padding: 2px 7px; font-size: 11px; }
-.game-tabs-row { display: flex; align-items: center; gap: 8px; }
+.game-top-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.game-back-inline { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 5px; }
+.game-back-inline:hover { color: var(--text); border-color: var(--accent); }
+#game-title { margin: 0; font-size: 17px; white-space: nowrap; }
+.game-subtitle { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-top-row .button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+.game-top-row .badge { padding: 2px 7px; font-size: 11px; }
+.game-top-row .analysis-more { margin-left: auto; }
+.game-tabs-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.analyze-button { margin-left: auto; min-height: 28px; padding: 3px 10px; font-size: 12px; }
+.analysis-menu-chart { width: 100%; margin-bottom: 6px; min-height: 26px; font-size: 12px; }
 .game-tabs { display: flex; gap: 2px; flex-wrap: wrap; flex: 1; margin: 0; border-bottom: 1px solid var(--line); }
 .game-tab { padding: 5px 10px; color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; font-size: 13px; }
 .game-tab:hover, .game-tab.active { color: var(--text); border-bottom-color: var(--accent); }
@@ -235,7 +240,10 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 }
 @media (max-width: 520px) {
   main { padding: 12px; }
-  .section-heading, .game-heading { flex-direction: column; }
+  .section-heading { flex-direction: column; }
+  .game-top-row { gap: 5px; }
+  #game-title { font-size: 15px; }
+  .game-subtitle { flex-basis: 100%; order: 5; }
   .actions { justify-content: flex-start; }
   .form-grid { grid-template-columns: 1fr; }
   .list-card { align-items: flex-start; flex-direction: column; }

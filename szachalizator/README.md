@@ -72,7 +72,7 @@ inaczej API pokazuje komunikat o wymaganym logowaniu zamiast „nie znaleziono p
   `multipart/form-data` do `CHESS_ANALYSIS_GM_PATH` (domyślnie `/api/gm-database/upload`).
   backend `note` nie przetwarza, nie buforuje i nie zapisuje pliku; token i adres pozostają po stronie backendu.
 - `backend/src/domain/chessAnalysis.js` jest jedynym miejscem HTTP do Stockfish/Lc0/Maia i bazy GM.
-- Menu **•••** obok zakładek wysyła presety `quick`/`deep`, opcjonalne
+- Menu **•••** w nagłówku partii zawiera przełącznik wykresu oraz presety `quick`/`deep`,
   `limits.stockfish`/`limits.lc0` (węzły na pozycję) oraz `engine_options`:
   `multi_pv` (1–10), `stockfish_threads` (1–16) i `stockfish_hash` (16–1024 MB).
   Stockfish i Lc0 domyślnie analizują quick: 20 000/2 000 węzłów, deep: 100 000/10 000.
@@ -86,10 +86,11 @@ w `vendor/`; podmiana plików statycznych nie wymaga zmiany bundlera.
 Widok partii ma trzy zakładki: **Szachownica** (lewy stos wszystkich czterech kompaktowych
 boxów: Top Stockfish / Lc0 / Maia / Analiza półruchu oraz prawa kolumna z planszą, wąską listą
 ruchów, wykresem oraz zakładkami **FEN** i **Opcje planszy**), **Lichess**
-(źródło i link do partii) oraz **Szczegóły partii**. Ustawienia analizy (tryb, Elo, węzły,
-MultiPV, Threads i Hash) są schowane pod **•••** obok zakładek; pasek postępu pokazuje się tylko
-w trakcie analizy lub przy błędzie. Nagłówek, zakładki i przyciski są kompaktowe, żeby plansza
-była w pełni widoczna bez przewijania, a wykres jest otwarty domyślnie.
+(źródło i link do partii) oraz **Szczegóły partii**. Nagłówek ma dwa gęste rzędy: nazwy i wynik
+partii w linii z powrotem, statusem, Edytuj i **•••**; zakładki w linii z przyciskiem analizy.
+Ustawienia analizy (tryb, Elo, węzły, MultiPV, Threads i Hash) oraz wykres są schowane pod
+**•••**; pasek postępu pokazuje się tylko w trakcie analizy lub przy błędzie, więc plansza jest
+widoczna w pełni bez przewijania, a wykres jest otwarty domyślnie.
 Pod planszą są przyciski zmiany ruchu, a poniżej znajdują się zakładki **FEN**
 (kopiowanie FEN i obrót) oraz **Opcje planszy** (strzałka ostatniego ruchu, domyślnie włączona).
 **Ocena pozycji rozciąga się na szerokość planszy i listy ruchów**, zaczynając się pod listą ruchów. Lewy stos
