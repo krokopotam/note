@@ -148,10 +148,8 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .engine-tab-note { max-width: 720px; margin: 12px auto 0; }
 .game-layout { display: grid; grid-template-columns: minmax(280px, 620px) minmax(280px, 1fr); gap: 22px; align-items: start; }
 .board-column { grid-column: 1; grid-row: 1; min-width: 0; }
-.ply-workbench { display: contents; }
 .analysis-sidebar > .ply-engine { padding: 8px; }
-.ply-workbench #analysis-wdl-chart { grid-column: 1 / -1; grid-row: 3; }
-.board-tabs-panel { grid-column: 1; grid-row: 2; min-width: 0; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.board-tabs-panel { grid-column: 1; grid-row: 2; min-width: 0; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .board-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 .board-tab { padding: 6px 10px; color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; }
 .board-tab:hover, .board-tab.active { color: var(--text); border-bottom-color: var(--accent); }
@@ -200,7 +198,7 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 #analysis-job-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 #cancel-analysis-button { min-height: 22px; padding: 1px 6px; font-size: 11px; }
 .analysis-job-strip progress { width: 140px; max-width: 35%; height: 5px; margin: 0 0 0 auto; }
-#analysis-wdl-chart { grid-column: 2 / 4; grid-row: 2; min-width: 0; margin: 0; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+#analysis-wdl-chart { min-width: 0; margin: 0; }
 .analysis-chart-toolbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
 .analysis-chart-toolbar h2 { margin-bottom: 2px; font-size: 14px; }
 .analysis-chart-toolbar p { margin: 0; font-size: 11px; }
@@ -210,6 +208,8 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .analysis-layer.layer-maia { color: #f6ad55; }
 .analysis-layer.layer-lc0 { color: #68d391; }
 .analysis-wdl-plot { width: 100%; min-height: 160px; }
+.analysis-chart-empty { margin: 4px 0; font-size: 12px; }
+.navigation-tools { width: auto; height: 32px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
 .analysis-wdl-plot .u-wrap { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
 .analysis-wdl-chart .u-legend { display: none; }
 #analysis-wdl-chart .analysis-chart-legend { display: none; }
@@ -269,8 +269,6 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
   .board-main { grid-column: 1; grid-template-columns: minmax(0, 1fr) 150px; }
   .board-column { grid-column: 1; grid-row: 1; }
   .moves-column { grid-column: 2; grid-row: 1 / span 2; max-width: 150px; }
-  .ply-workbench { display: contents; }
-  .ply-workbench #analysis-wdl-chart { grid-column: 1 / -1; grid-row: 3; }
   .board-tabs-panel { grid-column: 1; grid-row: 2; }
   .engine-analysis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .game-info-grid, .engine-columns { grid-template-columns: 1fr; }
@@ -287,8 +285,6 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
   .board-main { grid-column: 1; grid-template-columns: 1fr; }
   .board-column { grid-column: 1; grid-row: 1; }
   .moves-column { grid-column: 1; grid-row: 2; max-width: none; }
-  .ply-workbench { display: contents; }
-  .ply-workbench #analysis-wdl-chart { grid-column: 1; grid-row: 4; }
   .board-tabs-panel { grid-column: 1; grid-row: 3; }
   .engine-analysis-grid { grid-template-columns: 1fr; }
   .moves-column { max-width: none; }

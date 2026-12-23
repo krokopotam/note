@@ -33,7 +33,7 @@ const state = {
   analysisChartObserver: null,
   gameTab: 'board',
   chartVisible: true,
-  boardTab: 'fen',
+  boardTab: 'eval',
   lastMoveArrow: true,
 };
 
@@ -726,6 +726,7 @@ function renderWdlChart(result) {
   const points = buildChartPoints(result);
   const shouldShow = state.chartVisible && points.length > 0;
   panel.hidden = !shouldShow;
+  $('analysis-chart-empty').hidden = shouldShow;
   if (!shouldShow) {
     caption.textContent = '';
     return;
@@ -1034,7 +1035,7 @@ async function openGame(id, requestedPly = null) {
     state.ply = requested ?? (state.game.start_at_end ? state.parsed.moves.length : 0);
     showOnly('game');
     showGameTab('board');
-    showBoardTab('fen');
+    showBoardTab('eval');
     showBoard();
     renderGame();
     if (['http:', 'https:'].includes(location.protocol)) {
@@ -1098,6 +1099,7 @@ async function analyzeGame() {
   updateChartToggle();
   renderMoves();
   $('analysis-wdl-chart').hidden = true;
+  $('analysis-chart-empty').hidden = false;
   $('analysis-details').hidden = true;
   const valueOrNull = (id) => $(id).value === '' ? null : Number($(id).value);
   const limits = {};
@@ -1215,6 +1217,7 @@ function bindEvents() {
   document.querySelectorAll('[data-board-tab]').forEach((button) => {
     button.addEventListener('click', () => showBoardTab(button.dataset.boardTab));
   });
+  $('open-board-tools-button').addEventListener('click', () => $('board-tools-dialog').showModal());
   $('toggle-last-move-arrow').addEventListener('change', (event) => {
     state.lastMoveArrow = event.target.checked;
     updateLastMoveArrow();
