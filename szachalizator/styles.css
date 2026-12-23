@@ -117,7 +117,7 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .analysis-sidebar { grid-column: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .board-main { grid-column: 2; display: grid; grid-template-columns: minmax(320px, 520px) minmax(150px, 180px); grid-template-rows: auto auto auto; gap: 12px; align-items: start; min-width: 0; }
 .moves-column { grid-column: 2; grid-row: 1 / span 2; min-width: 0; max-width: 180px; padding: 8px; }
-.moves-column .moves-list { max-height: 560px; overflow: auto; }
+.moves-column .moves-list { max-height: 420px; overflow: auto; }
 .ply-analysis { margin-top: 14px; }
 .game-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 1100px; margin: 0 auto; }
 .engine-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: 1400px; margin: 0 auto; }
@@ -152,7 +152,7 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .game-layout { display: grid; grid-template-columns: minmax(280px, 620px) minmax(280px, 1fr); gap: 22px; align-items: start; }
 .board-column { grid-column: 1; grid-row: 1; min-width: 0; }
 .analysis-sidebar > .ply-engine { padding: 8px; }
-.board-tabs-panel { grid-column: 1; grid-row: 2; min-width: 0; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.board-tabs-panel { grid-column: 1 / -1; grid-row: 2; min-width: 0; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .board-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 .board-tab { padding: 6px 10px; color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; }
 .board-tab:hover, .board-tab.active { color: var(--text); border-bottom-color: var(--accent); }
@@ -272,7 +272,7 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
   .board-main { grid-column: 1; grid-template-columns: minmax(0, 1fr) 150px; }
   .board-column { grid-column: 1; grid-row: 1; }
   .moves-column { grid-column: 2; grid-row: 1 / span 2; max-width: 150px; }
-  .board-tabs-panel { grid-column: 1; grid-row: 2; }
+  .board-tabs-panel { grid-column: 1 / -1; grid-row: 2; }
   .engine-analysis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .game-info-grid, .engine-columns { grid-template-columns: 1fr; }
   .engine-columns.single-engine { grid-template-columns: 1fr; }
@@ -288,6 +288,7 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
   .board-main { grid-column: 1; grid-template-columns: 1fr; }
   .board-column { grid-column: 1; grid-row: 1; }
   .moves-column { grid-column: 1; grid-row: 2; max-width: none; }
+  .moves-column .moves-list { max-height: 300px; }
   .board-tabs-panel { grid-column: 1; grid-row: 3; }
   .engine-analysis-grid { grid-template-columns: 1fr; }
   .moves-column { max-width: none; }
