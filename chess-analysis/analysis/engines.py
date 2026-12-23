@@ -159,7 +159,7 @@ class UciEngine:
         loss = max(0.0, 1.0 - draw - win)
         return [round(win * 1000), round(draw * 1000), round(loss * 1000)]
 
-    def analyze(self, fen, nodes, multipv=3):
+    def analyze(self, fen, nodes, multipv=3, options=None):
         board = chess.Board(fen)
         if board.is_game_over():
             wdl = [0, 0, 1000] if board.is_checkmate() else [0, 1000, 0]
@@ -177,6 +177,8 @@ class UciEngine:
                 'wdl': wdl,
             }
         self.start()
+        for name, value in (options or {}).items():
+            self._option(name, value)
         self._option('MultiPV', multipv)
         self._send(f'position fen {fen}')
         self._send(f'go nodes {nodes}')
@@ -249,8 +251,13 @@ class UciEngine:
 
 
 class StockfishEngine(UciEngine):
-    def __init__(self, path, multipv=3):
-        super().__init__('Stockfish', [path], {'MultiPV': multipv, 'UCI_ShowWDL': 'true', 'Threads': '1', 'Hash': '16'})
+    def __init__(self, path, multipv=3, threads=1, hash_mb=16):
+        super().__init__('Stockfish', [path], {
+            'MultiPV': multipv,
+            'UCI_ShowWDL': 'true',
+            'Threads': threads,
+            'Hash': hash_mb,
+        })
 
 
 class Lc0Engine(UciEngine):
@@ -333,7 +340,12 @@ class Maia2Engine:
 class EngineSet:
     def __init__(self, config):
         self.config = config
-        self.stockfish = StockfishEngine(config['stockfish_path'], config.get('multi_pv', 3))
+        self.stockfish = StockfishEngine(
+            config['stockfish_path'],
+            config.get('multi_pv', 3),
+            config.get('stockfish_threads', 1),
+            config.get('stockfish_hash', 16),
+        )
         self.lc0 = Lc0Engine(
             config['lc0_path'],
             config['lc0_weights_path'],
@@ -370,10 +382,12 @@ class EngineSet:
         }
         return result
 
-    def analyze(self, fen, nodes, mover_elo, opponent_elo=None):
+    def analyze(self, fen, nodes, mover_elo, opponent_elo=None, multipv=None, stockfish_options=None):
+        if multipv is None:
+            multipv = self.config.get('multi_pv', 3)
         return {
-            'stockfish': self.stockfish.analyze(fen, nodes, self.config.get('multi_pv', 3)),
-            'lc0': self.lc0.analyze(fen, nodes, self.config.get('multi_pv', 3)),
+            'stockfish': self.stockfish.analyze(fen, nodes, multipv, options=stockfish_options),
+            'lc0': self.lc0.analyze(fen, nodes, multipv),
             'maia': self.maia.predict(fen, mover_elo, opponent_elo),
         }
 

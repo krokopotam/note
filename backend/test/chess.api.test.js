@@ -182,13 +182,19 @@ describe('Szachalizator players and games CRUD', () => {
     const { api, db } = await makeChessApp({ chessAnalysis });
     const player = await addPlayer(api);
     const game = await addGame(api, player.id);
-    const response = await api.post(`/api/games/${game.id}/analyze`).send({ preset: 'quick' });
+    const response = await api.post(`/api/games/${game.id}/analyze`).send({
+      preset: 'quick',
+      limits: { stockfish: 12345, lc0: 6789 },
+      engine_options: { multi_pv: 4, stockfish_threads: 2, stockfish_hash: 64 },
+    });
     expect(response.status).toBe(202);
     expect(response.body.job_id).toBe('job-1');
     expect(calls).toHaveLength(1);
     expect(calls[0].pgn).toBe(PGN);
     expect(calls[0].entry_type).toBe('game');
     expect(calls[0].preset).toBe('quick');
+    expect(calls[0].limits).toEqual({ stockfish: 12345, lc0: 6789 });
+    expect(calls[0].engine_options).toEqual({ multi_pv: 4, stockfish_threads: 2, stockfish_hash: 64 });
     expect(db.prepare('SELECT job_id, status FROM game_analyses WHERE game_id = ?').get(game.id)).toMatchObject({ job_id: 'job-1', status: 'queued' });
     expect(db.prepare('SELECT analysis_status, external_job_id FROM games WHERE id = ?').get(game.id)).toMatchObject({ analysis_status: 'W kolejce', external_job_id: 'job-1' });
     const duplicate = await api.post(`/api/games/${game.id}/analyze`).send({ preset: 'deep' });
@@ -198,6 +204,21 @@ describe('Szachalizator players and games CRUD', () => {
     const progress = await api.get(`/api/games/${game.id}/analysis`);
     expect(progress.body.status).toBe('running');
     expect(progress.body.current_ply).toBe(1);
+  });
+
+  it('rejects invalid engine quality parameters', async () => {
+    let calls = 0;
+    const chessAnalysis = {
+      startAnalysis: async () => { calls += 1; return { status: 202, data: { job_id: 'job-x' } }; },
+    };
+    const { api } = await makeChessApp({ chessAnalysis });
+    const player = await addPlayer(api);
+    const game = await addGame(api, player.id);
+    const response = await api.post(`/api/games/${game.id}/analyze`).send({
+      engine_options: { multi_pv: 0 },
+    });
+    expect(response.status).toBe(400);
+    expect(calls).toBe(0);
   });
 
   it('atomically stores a completed result and its mistake catalog rows', async () => {

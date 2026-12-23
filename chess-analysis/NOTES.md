@@ -61,10 +61,25 @@ curl http://127.0.0.1:18113/health  # przez tunel z VPS
 - Waga Lc0: `LC0_WEIGHTS_PATH` w `config.env` i plik w `engines/`.
 - Backend GPU: `LC0_BACKEND=hip-fp16` dla AMD, `cuda-fp16` dla NVIDIA; nie przełączać na OpenCL dla attention policy.
 - Wariant Mai: `MAIA2_MODEL_TYPE=rapid` albo `blitz`, ścieżka `MAIA2_MODEL_DIR`.
-- Limity: `STOCKFISH_NODES_QUICK/DEEP`, `LC0_NODES_QUICK/DEEP`.
+- Limity presetów: `STOCKFISH_NODES_QUICK/DEEP`, `LC0_NODES_QUICK/DEEP`.
+- Jakość pojedynczego zadania: `limits.stockfish/lc0` (węzły) oraz
+  `engine_options.multi_pv`, `engine_options.stockfish_threads`,
+  `engine_options.stockfish_hash` (MB).
 - Progi: `WDL_DROP_THRESHOLD`, `INACCURACY_THRESHOLD`, `MAIA_OBVIOUS_THRESHOLD`, `TRAP_MAIA_MAX_PROB`, `MULTIPV_SPREAD_TOLERANCE`.
 - Nowy tag błędu: `analysis/detector.py`, funkcja `classify_error`.
 - Nowe pola fingerprints: `analysis/fingerprints.py`, funkcja `fingerprint`.
+
+## Poziom analizy i sterowanie jakością
+
+Stockfish i Lc0 pracują w trybie **nodes**, a nie depth: quick domyślnie wykonuje 20 000
+węzłów Stockfisha i 2 000 Lc0 na pozycję, deep — 100 000 i 10 000. Można nadpisać te limity
+w `limits` dla konkretnego zadania. `MultiPV` (1–10) steruje liczbą wariantów Stockfisha i Lc0;
+`stockfish_threads` (1–16) i `stockfish_hash` (16–1024 MB) są przekazywane jako UCI `Threads`
+i `Hash`. Domyślnie: MultiPV 3, Threads 1, Hash 16 MB.
+
+Maia-2 `rapid` nie wykonuje depth/nodes. Jej jakość zależy od wybranego modelu i Elo graczy;
+panel note wysyła `white_elo`/`black_elo` (100–3500, domyślnie 1500). Nie dodawano sztucznego
+parametru głębokości dla Mai.
 
 ## Diagnostyka
 

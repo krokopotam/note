@@ -72,6 +72,11 @@ inaczej API pokazuje komunikat o wymaganym logowaniu zamiast „nie znaleziono p
   `multipart/form-data` do `CHESS_ANALYSIS_GM_PATH` (domyślnie `/api/gm-database/upload`).
   backend `note` nie przetwarza, nie buforuje i nie zapisuje pliku; token i adres pozostają po stronie backendu.
 - `backend/src/domain/chessAnalysis.js` jest jedynym miejscem HTTP do Stockfish/Lc0/Maia i bazy GM.
+- Panel **Ustawienia analizy i jakości silników** wysyła presety `quick`/`deep`, opcjonalne
+  `limits.stockfish`/`limits.lc0` (węzły na pozycję) oraz `engine_options`:
+  `multi_pv` (1–10), `stockfish_threads` (1–16) i `stockfish_hash` (16–1024 MB).
+  Stockfish i Lc0 domyślnie analizują quick: 20 000/2 000 węzłów, deep: 100 000/10 000.
+  Maia-2 `rapid` nie ma depth/nodes; jej parametry to model i Elo białego/czarnego.
 
 Frontend korzysta lokalnie z `chessboard2` 0.5.0 (API z `chessboardjs.com/v2`) i `chess.js` 1.4.0
 w `vendor/`; podmiana plików statycznych nie wymaga zmiany bundlera.

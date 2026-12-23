@@ -1334,12 +1334,19 @@ const AnalysisLimitsSchema = z.object({
   lc0: z.number().int().min(1).max(10_000_000).optional(),
 }).strict();
 
+const AnalysisEngineOptionsSchema = z.object({
+  multi_pv: z.number().int().min(1).max(10).optional(),
+  stockfish_threads: z.number().int().min(1).max(16).optional(),
+  stockfish_hash: z.number().int().min(16).max(1024).optional(),
+}).strict();
+
 export const ChessAnalysisStartSchema = z.object({
   preset: z.enum(['quick', 'deep']).default('quick'),
   white_elo: z.number().int().min(100).max(3500).nullable().optional(),
   black_elo: z.number().int().min(100).max(3500).nullable().optional(),
   thresholds: AnalysisThresholdsSchema.optional(),
   limits: AnalysisLimitsSchema.optional(),
+  engine_options: AnalysisEngineOptionsSchema.optional(),
 });
 
 export const MistakeListQuerySchema = z.object({

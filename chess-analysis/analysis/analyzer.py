@@ -15,6 +15,18 @@ DEFAULT_THRESHOLDS = {
     'multipv_spread_tolerance': 0.05,
 }
 
+DEFAULT_ENGINE_OPTIONS = {
+    'multi_pv': 3,
+    'stockfish_threads': 1,
+    'stockfish_hash': 16,
+}
+
+ENGINE_OPTION_RANGES = {
+    'multi_pv': (1, 10),
+    'stockfish_threads': (1, 16),
+    'stockfish_hash': (16, 1024),
+}
+
 
 class AnalysisCancelled(RuntimeError):
     pass
@@ -98,6 +110,25 @@ def nodes(config, preset, overrides=None):
     return result
 
 
+def engine_settings(config, overrides=None):
+    result = {}
+    for key, default in DEFAULT_ENGINE_OPTIONS.items():
+        raw = (overrides or {}).get(key, config.get(key, default))
+        if raw is None:
+            raw = default
+        if isinstance(raw, bool) or (isinstance(raw, float) and not raw.is_integer()):
+            raise ValueError(f'nieprawidłowy parametr: {key}')
+        try:
+            value = int(raw)
+        except (TypeError, ValueError) as error:
+            raise ValueError(f'nieprawidłowy parametr: {key}') from error
+        minimum, maximum = ENGINE_OPTION_RANGES[key]
+        if not minimum <= value <= maximum:
+            raise ValueError(f'nieprawidłowy parametr: {key}')
+        result[key] = value
+    return result
+
+
 def _best_variant(result):
     variants = result.get('multipv', [])
     if not variants:
@@ -134,9 +165,11 @@ def _elo_for(game, color, white_elo, black_elo, config):
     return int(black_elo or headers.get('BlackElo') or config.get('maia_default_elo', 1500))
 
 
-def _analyze_all(engines, fen, nodes, mover_elo, opponent_elo, multipv):
+def _analyze_all(engines, fen, nodes, mover_elo, opponent_elo, multipv, stockfish_options=None):
     return {
-        'stockfish': engines.stockfish.analyze(fen, nodes['stockfish'], multipv),
+        'stockfish': engines.stockfish.analyze(
+            fen, nodes['stockfish'], multipv, options=stockfish_options,
+        ),
         'lc0': engines.lc0.analyze(fen, nodes['lc0'], multipv),
         'maia': engines.maia.predict(fen, mover_elo, opponent_elo),
     }
@@ -149,7 +182,12 @@ def analyze_game(engines, config, payload, progress=None, cancelled=None):
     preset = payload.get('preset', 'quick')
     node_limits = nodes(config, preset, payload.get('limits'))
     limits = thresholds(config, payload.get('thresholds'))
-    multipv = int(config.get('multi_pv', 3))
+    settings = engine_settings(config, payload.get('engine_options'))
+    multipv = settings['multi_pv']
+    stockfish_options = {
+        'Threads': settings['stockfish_threads'],
+        'Hash': settings['stockfish_hash'],
+    }
     white_elo = payload.get('white_elo')
     black_elo = payload.get('black_elo')
     result = {
@@ -158,6 +196,7 @@ def analyze_game(engines, config, payload, progress=None, cancelled=None):
             'preset': preset,
             'nodes': node_limits,
             'thresholds': limits,
+            'engine_options': settings,
             'engines': engines.health(),
         },
         'initial': {},
@@ -177,7 +216,9 @@ def analyze_game(engines, config, payload, progress=None, cancelled=None):
         mover_elo = _elo_for(game, before_board.turn, white_elo, black_elo, config)
         opponent_elo = _elo_for(game, not before_board.turn, white_elo, black_elo, config)
         if position.get('position_only'):
-            engines_result = _analyze_all(engines, fen_before, node_limits, mover_elo, opponent_elo, multipv)
+            engines_result = _analyze_all(
+                engines, fen_before, node_limits, mover_elo, opponent_elo, multipv, stockfish_options,
+            )
             if index == 1:
                 result['initial'] = _initial_evaluations(engines_result, before_board)
             result['plies'].append({
@@ -188,10 +229,14 @@ def analyze_game(engines, config, payload, progress=None, cancelled=None):
                 **engines_result,
             })
             continue
-        before = _analyze_all(engines, fen_before, node_limits, mover_elo, opponent_elo, multipv)
+        before = _analyze_all(
+            engines, fen_before, node_limits, mover_elo, opponent_elo, multipv, stockfish_options,
+        )
         if index == 1:
             result['initial'] = _initial_evaluations(before, before_board)
-        after = _analyze_all(engines, fen_after, node_limits, opponent_elo, mover_elo, multipv)
+        after = _analyze_all(
+            engines, fen_after, node_limits, opponent_elo, mover_elo, multipv, stockfish_options,
+        )
         before_best = _best_variant(before['stockfish'])
         after_best = _best_variant(after['stockfish'])
         drop, expected_before, expected_after = wdl_drop(

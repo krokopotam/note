@@ -3,12 +3,16 @@ import unittest
 
 import chess
 
-from analysis.analyzer import analyze_game, load_positions
-from server import JobStore
+from analysis.analyzer import analyze_game, engine_settings, load_positions
+from server import JobStore, validate_payload
 
 
 class FakeUci:
-    def analyze(self, fen, nodes, multipv):
+    def __init__(self):
+        self.calls = []
+
+    def analyze(self, fen, nodes, multipv, options=None):
+        self.calls.append({'nodes': nodes, 'multipv': multipv, 'options': options})
         board = chess.Board(fen)
         if board.is_game_over():
             return {
@@ -87,6 +91,36 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(len(result['plies']), 4)
         self.assertTrue(result['plies'][-1]['stockfish_after']['terminal'])
         self.assertEqual(result['plies'][-1]['stockfish_after']['wdl'], [0, 0, 1000])
+
+    def test_engine_options_and_limits_are_forwarded(self):
+        engines = FakeEngines()
+        result = analyze_game(engines, {}, {
+            'game_id': 8,
+            'start_fen': chess.Board().fen(),
+            'entry_type': 'position',
+            'limits': {'stockfish': 123, 'lc0': 456},
+            'engine_options': {
+                'multi_pv': 5, 'stockfish_threads': 2, 'stockfish_hash': 64,
+            },
+        })
+        self.assertEqual(result['meta']['nodes'], {'stockfish': 123, 'lc0': 456})
+        self.assertEqual(result['meta']['engine_options'], {
+            'multi_pv': 5, 'stockfish_threads': 2, 'stockfish_hash': 64,
+        })
+        self.assertEqual(engines.stockfish.calls[0]['nodes'], 123)
+        self.assertEqual(engines.lc0.calls[0]['nodes'], 456)
+        self.assertEqual(engines.stockfish.calls[0]['multipv'], 5)
+        self.assertEqual(engines.lc0.calls[0]['multipv'], 5)
+        self.assertEqual(engines.stockfish.calls[0]['options'], {'Threads': 2, 'Hash': 64})
+
+    def test_engine_option_ranges_are_validated(self):
+        with self.assertRaises(ValueError):
+            engine_settings({}, {'stockfish_hash': 8})
+        with self.assertRaises(ValueError):
+            validate_payload({
+                'game_id': 1, 'start_fen': chess.Board().fen(),
+                'engine_options': {'multi_pv': 0},
+            })
 
     def test_job_payload_survives_reopen(self):
         with tempfile.TemporaryDirectory() as directory:

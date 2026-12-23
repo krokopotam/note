@@ -20,6 +20,8 @@ DEFAULTS = {
     'lc0_backend': 'hip-fp16',
     'lc0_minibatch_size': 1,
     'multi_pv': 3,
+    'stockfish_threads': 1,
+    'stockfish_hash': 16,
     'maia2_model_type': 'rapid',
     'maia2_model_dir': 'models',
     'maia2_device': 'cpu',
@@ -42,6 +44,8 @@ ENV_MAP = {
     'lc0_backend': 'LC0_BACKEND',
     'lc0_minibatch_size': 'LC0_MINIBATCH_SIZE',
     'multi_pv': 'MULTI_PV',
+    'stockfish_threads': 'STOCKFISH_THREADS',
+    'stockfish_hash': 'STOCKFISH_HASH',
     'maia2_model_type': 'MAIA2_MODEL_TYPE',
     'maia2_model_dir': 'MAIA2_MODEL_DIR',
     'maia2_device': 'MAIA2_DEVICE',
@@ -65,7 +69,7 @@ def load_config():
         if value is not None:
             config[key] = value
     for key in (
-        'lc0_minibatch_size', 'multi_pv', 'maia_default_elo',
+        'lc0_minibatch_size', 'multi_pv', 'stockfish_threads', 'stockfish_hash', 'maia_default_elo',
         'stockfish_nodes_quick', 'stockfish_nodes_deep',
         'lc0_nodes_quick', 'lc0_nodes_deep',
     ):
@@ -93,7 +97,7 @@ def validate_payload(payload):
     for key in ('white_elo', 'black_elo'):
         if payload.get(key) is not None and not 100 <= int(payload[key]) <= 3500:
             raise ValueError(f'{key} musi być w zakresie 100–3500')
-    for section in ('thresholds', 'limits'):
+    for section in ('thresholds', 'limits', 'engine_options'):
         if section in payload and not isinstance(payload[section], dict):
             raise ValueError(f'{section} musi być obiektem')
     threshold_ranges = {
@@ -113,6 +117,17 @@ def validate_payload(payload):
             or not isinstance(value, int) or not 1 <= value <= 10_000_000
         ):
             raise ValueError(f'nieprawidłowy limit: {key}')
+    engine_option_ranges = {
+        'multi_pv': (1, 10),
+        'stockfish_threads': (1, 16),
+        'stockfish_hash': (16, 1024),
+    }
+    for key, value in payload.get('engine_options', {}).items():
+        if key not in engine_option_ranges:
+            raise ValueError(f'nieprawidłowy parametr silnika: {key}')
+        minimum, maximum = engine_option_ranges[key]
+        if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+            raise ValueError(f'nieprawidłowy parametr silnika: {key}')
     return payload
 
 

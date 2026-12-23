@@ -1098,6 +1098,18 @@ async function analyzeGame() {
   $('analysis-wdl-chart').hidden = true;
   $('analysis-details').hidden = true;
   const valueOrNull = (id) => $(id).value === '' ? null : Number($(id).value);
+  const limits = {};
+  for (const [id, key] of [['analysis-stockfish-nodes', 'stockfish'], ['analysis-lc0-nodes', 'lc0']]) {
+    if ($(id).value !== '') limits[key] = Number($(id).value);
+  }
+  const engineOptions = {};
+  for (const [id, key] of [
+    ['analysis-multipv', 'multi_pv'],
+    ['analysis-stockfish-threads', 'stockfish_threads'],
+    ['analysis-stockfish-hash', 'stockfish_hash'],
+  ]) {
+    if ($(id).value !== '') engineOptions[key] = Number($(id).value);
+  }
   try {
     const data = await api(`/games/${state.game.id}/analyze`, {
       method: 'POST',
@@ -1105,6 +1117,8 @@ async function analyzeGame() {
         preset: $('analysis-preset').value,
         white_elo: valueOrNull('analysis-white-elo'),
         black_elo: valueOrNull('analysis-black-elo'),
+        limits,
+        engine_options: engineOptions,
       },
     });
     state.analysisJobId = data.job_id;

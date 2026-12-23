@@ -20,6 +20,36 @@ class EngineProtocolTests(unittest.TestCase):
         line = 'info string policy={"e2e4": 0.25, "d2d4": 0.5}'
         self.assertEqual(UciEngine._policy_from_line(line), {'e2e4': 0.25, 'd2d4': 0.5})
 
+    def test_custom_uci_options_are_applied_before_search(self):
+        class FakeProtocolEngine(UciEngine):
+            def __init__(self):
+                super().__init__('fake', ['fake'])
+                self.applied = []
+                self.sent = []
+                self.bestmove_sent = False
+
+            def start(self):
+                pass
+
+            def _option(self, name, value):
+                self.applied.append((name, value))
+
+            def _send(self, line):
+                self.sent.append(line)
+
+            def _readline(self, timeout):
+                if not self.bestmove_sent:
+                    self.bestmove_sent = True
+                    return 'bestmove e2e4'
+                return None
+
+        engine = FakeProtocolEngine()
+        engine.analyze(chess.Board().fen(), 100, 4, options={'Threads': 2, 'Hash': 64})
+        self.assertIn(('Threads', 2), engine.applied)
+        self.assertIn(('Hash', 64), engine.applied)
+        self.assertIn(('MultiPV', 4), engine.applied)
+        self.assertIn('go nodes 100', engine.sent)
+
     def test_terminal_position_does_not_start_engines(self):
         board = chess.Board()
         for san in ('f3', 'e5', 'g4', 'Qh4#'):
