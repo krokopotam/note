@@ -32,7 +32,7 @@ const state = {
   analysisChart: null,
   analysisChartObserver: null,
   gameTab: 'board',
-  chartVisible: false,
+  chartVisible: true,
 };
 
 function element(tag, className, text) {
@@ -993,7 +993,9 @@ async function openGame(id, requestedPly = null) {
     state.analysisJobId = null;
     state.analysisResult = null;
     state.analysisStatus = '';
-    state.chartVisible = false;
+    state.chartVisible = true;
+    const boardUtilities = document.querySelector('.board-utilities');
+    if (boardUtilities) boardUtilities.open = true;
     state.analysisMistakes.clear();
     const data = await api(`/chess/games/${id}`);
     state.game = data.game;

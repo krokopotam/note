@@ -81,11 +81,11 @@ w `vendor/`; podmiana plików statycznych nie wymaga zmiany bundlera.
 Widok partii ma trzy zakładki: **Szachownica** (lewy stos wszystkich czterech kompaktowych
 boxów: Top Stockfish / Lc0 / Maia / Analiza półruchu oraz prawa kolumna z planszą, wąską listą
 ruchów, wykresem i narzędziami), **Lichess**
-(źródło i link do partii) oraz **Szczegóły partii**. Ustawienia analizy i wykres są składane,
+(źródło i link do partii) oraz **Szczegóły partii**. Ustawienia analizy są składane, a wykres i narzędzia planszy są otwarte domyślnie,
 żeby analiza, plansza i ruchy były widoczne razem bez długiego scrolla.
 Poniżej planszy znajduje się `ply-workbench` z wykresem i narzędziami. Lewy stos zawiera
 wszystkie cztery boxy w naturalnym pionowym przepływie, a prawa kolumna ma niezależny przepływ:
-plansza → wykres → narzędzia. Wykres uPlot ma wysokość 160 px i kompaktowe paddingi.
+plansza → narzędzia → wykres. Wykres uPlot ma wysokość 160 px i kompaktowe paddingi.
 Wykres pokazuje wynik białych oraz przewagę na osi, linię równej pozycji i osobny punkt dla
 każdego półruchu. Stockfish jest linią główną; przyciski **Maia** i **Lc0** włączają lub wyłączają
 dodatkowe kolorowe serie. Aktywny ruch na szachownicy jest podświetlony na wykresie, a kliknięcie
