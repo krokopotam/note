@@ -76,7 +76,25 @@
         <span id="analysis-job-status" class="muted"></span>
         <progress id="analysis-progress" max="100" value="0"></progress>
       </div>
-      <div id="analysis-wdl-chart" class="analysis-wdl-chart" hidden></div>
+      <div id="analysis-wdl-chart" class="analysis-wdl-chart" hidden>
+        <div class="analysis-chart-toolbar">
+          <div>
+            <h2>Ocena pozycji</h2>
+            <p id="analysis-chart-caption" class="muted"></p>
+          </div>
+          <div class="analysis-layer-toggles" aria-label="Dodatkowe linie analizy">
+            <label class="analysis-layer layer-maia"><input id="analysis-toggle-maia" type="checkbox"> Maia</label>
+            <label class="analysis-layer layer-lc0"><input id="analysis-toggle-lc0" type="checkbox"> Lc0</label>
+          </div>
+        </div>
+        <div id="analysis-wdl-svg" class="analysis-wdl-svg"></div>
+        <div class="analysis-chart-legend">
+          <span class="layer-stockfish">Stockfish</span>
+          <span class="layer-maia">Maia</span>
+          <span class="layer-lc0">Lc0</span>
+          <span class="muted">Kliknij punkt, aby przejść do ruchu.</span>
+        </div>
+      </div>
       <div class="game-layout">
         <div class="board-column">
           <div id="board-wrap" class="board-wrap">

@@ -6,6 +6,7 @@ import {
   payloadFromParsed,
   pgnUpTo,
 } from './pgn.js';
+import { buildChartPoints, moveLabel } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -27,6 +28,7 @@ const state = {
   analysisStatus: '',
   analysisPoll: null,
   analysisMistakes: new Map(),
+  analysisLayers: { maia: false, lc0: false },
 };
 
 function element(tag, className, text) {
@@ -597,40 +599,164 @@ function showAnalysisDetails(plyNumber) {
 }
 
 function renderWdlChart(result) {
-  const container = $('analysis-wdl-chart');
+  const panel = $('analysis-wdl-chart');
+  const container = $('analysis-wdl-svg');
+  const caption = $('analysis-chart-caption');
   clear(container);
-  const points = (result.plies || []).filter((ply) => ply.expected_before != null);
-  container.hidden = points.length === 0;
-  if (!points.length) return;
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 640 180');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Wykres oczekiwanego wyniku WDL');
-  const coordinates = points.map((ply, index) => {
-    const whiteExpected = ply.mover === 'black' ? 1 - ply.expected_before : ply.expected_before;
-    return {
-      x: 35 + (index * 570) / Math.max(1, points.length - 1),
-      y: 15 + (1 - whiteExpected) * 140,
-      ply,
-    };
-  });
-  const line = document.createElementNS(ns, 'polyline');
-  line.setAttribute('points', coordinates.map((point) => `${point.x},${point.y}`).join(' '));
-  line.setAttribute('fill', 'none');
-  line.setAttribute('stroke', '#7fb3ff');
-  line.setAttribute('stroke-width', '2');
-  svg.append(line);
-  for (const point of coordinates) {
-    const circle = document.createElementNS(ns, 'circle');
-    circle.setAttribute('cx', point.x);
-    circle.setAttribute('cy', point.y);
-    circle.setAttribute('r', '5');
-    circle.setAttribute('fill', '#7fb3ff');
-    circle.setAttribute('class', 'wdl-point');
-    circle.addEventListener('click', () => goToPly(point.ply.ply));
-    svg.append(circle);
+  const points = buildChartPoints(result);
+  panel.hidden = points.length === 0;
+  if (!points.length) {
+    caption.textContent = '';
+    return;
   }
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const make = (tag, attrs = {}, text) => {
+    const node = document.createElementNS(ns, tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const width = 800;
+  const height = 300;
+  const left = 64;
+  const right = 86;
+  const top = 24;
+  const bottom = 58;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+  const xFor = (index) => points.length === 1
+    ? left + plotWidth / 2
+    : left + (index * plotWidth) / (points.length - 1);
+  const yFor = (value) => top + (1 - value) * plotHeight;
+  const engineLabels = { stockfish: 'Stockfish', maia: 'Maia', lc0: 'Lc0' };
+  const formatValue = (value) => Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '—';
+  const formatAdvantage = (value) => {
+    if (!Number.isFinite(value)) return '—';
+    const advantage = (value * 2 - 1) * 100;
+    return `${advantage > 0 ? '+' : ''}${advantage.toFixed(1)}%`;
+  };
+  const svg = make('svg', {
+    viewBox: `0 0 ${width} ${height}`,
+    role: 'group',
+    'aria-label': 'Wykres wyniku białych i przewagi; każdy punkt oznacza półruch',
+  });
+
+  const currentIndex = points.findIndex((point) => point.ply === state.ply);
+  const current = currentIndex >= 0 ? points[currentIndex] : null;
+  if (current) {
+    const visible = [
+      'stockfish',
+      ...(state.analysisLayers.maia ? ['maia'] : []),
+      ...(state.analysisLayers.lc0 ? ['lc0'] : []),
+    ];
+    const moveName = current.san && current.san !== 'start' ? ` ${current.san}` : '';
+    caption.textContent = `Aktywny: ${moveLabel(current.ply)}${moveName} · ${visible
+      .map((key) => `${engineLabels[key]} ${formatValue(current[key])}`)
+      .join(' · ')}`;
+    svg.append(make('rect', {
+      x: xFor(currentIndex) - 9, y: top, width: 18, height: plotHeight,
+      rx: 4, fill: '#7fb3ff', opacity: 0.10,
+    }));
+  } else {
+    caption.textContent = `Aktywny półruch ${state.ply} — poza wynikiem analizy`;
+  }
+
+  svg.append(make('text', { x: left, y: 14, fill: '#9ba9bc', 'font-size': 11 }, 'Wynik białych'));
+  svg.append(make('text', { x: left + plotWidth + 9, y: 14, fill: '#9ba9bc', 'font-size': 11 }, 'Przewaga'));
+  for (const tick of [0, 0.25, 0.5, 0.75, 1]) {
+    const y = yFor(tick);
+    svg.append(make('line', {
+      x1: left, x2: left + plotWidth, y1: y, y2: y,
+      stroke: tick === 0.5 ? '#8291a7' : '#344154',
+      'stroke-width': tick === 0.5 ? 1.4 : 1,
+      'stroke-dasharray': tick === 0.5 ? '5 4' : 'none',
+    }));
+    svg.append(make('text', {
+      x: left - 9, y: y + 4, 'text-anchor': 'end', fill: '#9ba9bc', 'font-size': 11,
+    }, `${Math.round(tick * 100)}%`));
+    const advantage = Math.round((tick * 2 - 1) * 100);
+    const label = tick === 0.5 ? '0% · równa' : `${advantage > 0 ? '+' : ''}${advantage}%`;
+    svg.append(make('text', {
+      x: left + plotWidth + 9, y: y + 4,
+      fill: tick === 0.5 ? '#c4ccd8' : '#9ba9bc', 'font-size': 11,
+    }, label));
+  }
+  svg.append(make('text', {
+    x: left + plotWidth / 2, y: yFor(0.5) - 7, 'text-anchor': 'middle',
+    fill: '#9ba9bc', 'font-size': 10,
+  }, 'RÓWNA POZYCJA'));
+
+  points.forEach((point, index) => {
+    const x = xFor(index);
+    const active = point.ply === state.ply;
+    svg.append(make('line', {
+      x1: x, x2: x, y1: top, y2: top + plotHeight,
+      stroke: active ? '#7fb3ff' : '#273245', 'stroke-width': active ? 1.4 : 1,
+      opacity: active ? 0.65 : 1,
+    }));
+    svg.append(make('text', {
+      x, y: height - 29, 'text-anchor': 'middle',
+      fill: active ? '#e7edf7' : '#9ba9bc', 'font-size': 10,
+      'font-weight': active ? 700 : 400,
+    }, moveLabel(point.ply)));
+    if (points.length <= 40 && point.san && point.san !== 'start') {
+      svg.append(make('text', {
+        x, y: height - 13, 'text-anchor': 'middle', fill: '#9ba9bc', 'font-size': 10,
+      }, point.san));
+    }
+  });
+
+  const drawSeries = (key, color, dashed = false) => {
+    let segment = [];
+    const flush = () => {
+      if (segment.length > 1) {
+        svg.append(make('polyline', {
+          points: segment.join(' '), fill: 'none', stroke: color,
+          'stroke-width': key === 'stockfish' ? 1.6 : 1.4,
+          'stroke-dasharray': dashed ? '6 4' : 'none',
+          'stroke-linejoin': 'round', 'stroke-linecap': 'round',
+        }));
+      }
+      segment = [];
+    };
+    for (let index = 0; index < points.length; index += 1) {
+      const value = points[index][key];
+      if (!Number.isFinite(value)) {
+        flush();
+        continue;
+      }
+      segment.push(`${xFor(index)},${yFor(value)}`);
+    }
+    flush();
+
+    points.forEach((point, index) => {
+      const value = point[key];
+      if (!Number.isFinite(value)) return;
+      const active = point.ply === state.ply;
+      const label = `${moveLabel(point.ply)} ${point.san || ''} · ${engineLabels[key]}: ${formatValue(value)} · przewaga ${formatAdvantage(value)}`;
+      const circle = make('circle', {
+        cx: xFor(index), cy: yFor(value), r: active ? 7 : 4,
+        fill: color, stroke: active ? '#ffffff' : 'none', 'stroke-width': active ? 2 : 0,
+        class: `wdl-point wdl-point-${key}${active ? ' current' : ''}`,
+        tabindex: 0, role: 'button', 'aria-label': label,
+      });
+      circle.append(make('title', {}, label));
+      const select = () => goToPly(point.ply);
+      circle.addEventListener('click', select);
+      circle.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          select();
+        }
+      });
+      svg.append(circle);
+    });
+  };
+
+  drawSeries('stockfish', '#7fb3ff');
+  if (state.analysisLayers.maia) drawSeries('maia', '#f6ad55', true);
+  if (state.analysisLayers.lc0) drawSeries('lc0', '#68d391', true);
   container.append(svg);
 }
 
@@ -646,7 +772,6 @@ function renderAnalysis(result) {
     }
   }
   renderMoves();
-  renderWdlChart(result);
   const hasCurrent = result.plies?.some((ply) => ply.ply === state.ply);
   const target = hasCurrent
     ? state.ply
@@ -656,6 +781,7 @@ function renderAnalysis(result) {
     state.board?.position(currentFen(), false);
     renderGame();
   }
+  renderWdlChart(result);
   showAnalysisDetails(state.ply);
 }
 
@@ -783,7 +909,10 @@ function goToPly(ply) {
   state.ply = Math.max(0, Math.min(state.parsed.moves.length, ply));
   state.board?.position(currentFen(), false);
   renderGame();
-  if (state.analysisResult) showAnalysisDetails(state.ply);
+  if (state.analysisResult) {
+    renderWdlChart(state.analysisResult);
+    showAnalysisDetails(state.ply);
+  }
 }
 
 async function copyText(text, label) {
@@ -980,6 +1109,12 @@ function bindEvents() {
   $('copy-current-pgn-button').addEventListener('click', () => copyText(pgnUpTo(state.parsed, state.ply), 'PGN do ruchu'));
   $('save-note-button').addEventListener('click', saveNote);
   $('analyze-button').addEventListener('click', analyzeGame);
+  for (const [id, key] of [['analysis-toggle-maia', 'maia'], ['analysis-toggle-lc0', 'lc0']]) {
+    $(id).addEventListener('change', (event) => {
+      state.analysisLayers[key] = event.target.checked;
+      if (state.analysisResult) renderWdlChart(state.analysisResult);
+    });
+  }
   $('settings-form').addEventListener('submit', saveSettings);
   $('gm-form').addEventListener('submit', uploadGmDatabase);
   $('mistakes-filters').addEventListener('submit', (event) => {

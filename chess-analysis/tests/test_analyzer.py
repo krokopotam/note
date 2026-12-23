@@ -74,6 +74,9 @@ class AnalyzerTests(unittest.TestCase):
         self.assertNotIn('stockfish_before', ply)
         self.assertNotIn('lc0_before', ply)
         self.assertNotIn('maia_before', ply)
+        self.assertAlmostEqual(result['initial']['stockfish_white'], 0.65)
+        self.assertAlmostEqual(result['initial']['lc0_white'], 0.65)
+        self.assertEqual(result['initial']['maia_white'], 0.5)
 
     def test_checkmate_pgn_finishes_without_inference_on_terminal_position(self):
         result = analyze_game(FakeEngines(), {}, {

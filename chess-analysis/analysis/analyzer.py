@@ -108,6 +108,25 @@ def _best_variant(result):
     )
 
 
+def _white_expected(wdl, side_to_move):
+    value = expected_score(wdl)
+    if value is None:
+        return None
+    return value if side_to_move == chess.WHITE else 1.0 - value
+
+
+def _initial_evaluations(engines_result, board):
+    return {
+        'stockfish_white': _white_expected(
+            _best_variant(engines_result['stockfish']).get('wdl'), board.turn,
+        ),
+        'lc0_white': _white_expected(
+            _best_variant(engines_result['lc0']).get('wdl'), board.turn,
+        ),
+        'maia_white': engines_result['maia'].get('white_expected_score'),
+    }
+
+
 def _elo_for(game, color, white_elo, black_elo, config):
     headers = game.headers if game is not None else {}
     if color == chess.WHITE:
@@ -141,6 +160,7 @@ def analyze_game(engines, config, payload, progress=None, cancelled=None):
             'thresholds': limits,
             'engines': engines.health(),
         },
+        'initial': {},
         'plies': [],
         'mistakes': [],
     }
@@ -158,6 +178,8 @@ def analyze_game(engines, config, payload, progress=None, cancelled=None):
         opponent_elo = _elo_for(game, not before_board.turn, white_elo, black_elo, config)
         if position.get('position_only'):
             engines_result = _analyze_all(engines, fen_before, node_limits, mover_elo, opponent_elo, multipv)
+            if index == 1:
+                result['initial'] = _initial_evaluations(engines_result, before_board)
             result['plies'].append({
                 'ply': 0,
                 'san': None,
@@ -167,6 +189,8 @@ def analyze_game(engines, config, payload, progress=None, cancelled=None):
             })
             continue
         before = _analyze_all(engines, fen_before, node_limits, mover_elo, opponent_elo, multipv)
+        if index == 1:
+            result['initial'] = _initial_evaluations(before, before_board)
         after = _analyze_all(engines, fen_after, node_limits, opponent_elo, mover_elo, multipv)
         before_best = _best_variant(before['stockfish'])
         after_best = _best_variant(after['stockfish'])
