@@ -797,7 +797,7 @@ function renderWdlChart(result) {
   };
   const options = {
     width: Math.max(320, Math.floor(container.clientWidth || 800)),
-    height: 320,
+    height: 160,
     scales: {
       x: { min: 0, max: Math.max(1, points.length - 1), auto: false },
       y: { min: 0, max: 1, auto: false },
@@ -859,7 +859,7 @@ function renderWdlChart(result) {
   if ('ResizeObserver' in window) {
     const observer = new ResizeObserver(() => {
       const width = Math.max(320, Math.floor(container.clientWidth));
-      if (width > 0 && chart.width !== width) chart.setSize({ width, height: 320 });
+      if (width > 0 && chart.width !== width) chart.setSize({ width, height: 160 });
     });
     observer.observe(container);
     state.analysisChartObserver = observer;

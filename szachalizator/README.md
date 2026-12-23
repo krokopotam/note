@@ -82,6 +82,8 @@ Widok partii ma trzy zakładki: **Szachownica** (plansza, wąska lista ruchów i
 kompaktowe boxy po lewej: Top Stockfish / Lc0 / Maia / Analiza półruchu), **Lichess**
 (źródło i link do partii) oraz **Szczegóły partii**. Ustawienia analizy i wykres są składane,
 żeby analiza, plansza i ruchy były widoczne razem bez długiego scrolla.
+Wykres uPlot zajmuje kolumny planszy i listy ruchów w drugim wierszu siatki, zaczynając się po lewej
+kolumnie boxów. Panel ma wysokość 160 px dla samego wykresu i kompaktowe paddingi.
 Wykres pokazuje wynik białych oraz przewagę na osi, linię równej pozycji i osobny punkt dla
 każdego półruchu. Stockfish jest linią główną; przyciski **Maia** i **Lc0** włączają lub wyłączają
 dodatkowe kolorowe serie. Aktywny ruch na szachownicy jest podświetlony na wykresie, a kliknięcie
