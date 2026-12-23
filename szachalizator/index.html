@@ -133,7 +133,6 @@
                 <button type="button" data-nav-move="previous" title="Poprzedni ruch (strzałka w lewo)"><</button>
                 <button type="button" data-nav-move="next" title="Następny ruch (strzałka w prawo)">></button>
                 <button type="button" data-nav-move="end" title="Koniec">>|</button>
-                <button type="button" id="open-board-tools-button" class="navigation-tools" title="FEN i opcje planszy">FEN / Opcje</button>
               </div>
             </div>
             <aside class="moves-column panel-section">
@@ -143,6 +142,8 @@
             <div class="board-tabs-panel">
               <div class="board-tabs" role="tablist" aria-label="Panel pod szachownicą">
                 <button type="button" class="board-tab active" data-board-tab="eval" role="tab" aria-selected="true">Ocena pozycji</button>
+                <button type="button" class="board-tab" data-board-tab="fen" role="tab" aria-selected="false">FEN</button>
+                <button type="button" class="board-tab" data-board-tab="options" role="tab" aria-selected="false">Opcje planszy</button>
               </div>
               <div id="board-tab-eval" class="board-tab-panel" data-board-tab-panel="eval" role="tabpanel">
                 <div id="analysis-wdl-chart" class="analysis-wdl-chart" hidden>
@@ -162,6 +163,16 @@
                   </div>
                 </div>
                 <p id="analysis-chart-empty" class="muted analysis-chart-empty">Uruchom analizę, aby zobaczyć ocenę pozycji.</p>
+              </div>
+              <div id="board-tab-fen" class="board-tab-panel" data-board-tab-panel="fen" role="tabpanel" hidden>
+                <label class="fen-label">Aktualny FEN</label>
+                <div class="copy-row"><code id="current-fen"></code><button type="button" id="copy-fen-button" class="button subtle">Kopiuj</button></div>
+              </div>
+              <div id="board-tab-options" class="board-tab-panel" data-board-tab-panel="options" role="tabpanel" hidden>
+                <div class="board-controls">
+                  <button type="button" id="flip-board-button" class="button" title="Obróć szachownicę (F)">Obróć (F)</button>
+                </div>
+                <label class="board-option"><input id="toggle-last-move-arrow" type="checkbox" checked> Strzałka ostatniego ruchu</label>
               </div>
             </div>
           </div>
@@ -239,17 +250,6 @@
     </section>
   </main>
 </div>
-
-<dialog id="board-tools-dialog" class="dialog">
-  <h2>FEN i opcje planszy</h2>
-  <label class="fen-label">Aktualny FEN</label>
-  <div class="copy-row"><code id="current-fen"></code><button type="button" id="copy-fen-button" class="button subtle">Kopiuj</button></div>
-  <div class="board-controls">
-    <button type="button" id="flip-board-button" class="button" title="Obróć szachownicę (F)">Obróć (F)</button>
-  </div>
-  <label class="board-option"><input id="toggle-last-move-arrow" type="checkbox" checked> Strzałka ostatniego ruchu</label>
-  <div class="dialog-actions"><button type="button" class="button" data-close="board-tools-dialog">Zamknij</button></div>
-</dialog>
 
 <dialog id="player-dialog" class="dialog">
   <form id="player-form" class="stack">

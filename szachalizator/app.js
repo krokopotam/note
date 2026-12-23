@@ -1231,7 +1231,6 @@ function bindEvents() {
   document.querySelectorAll('[data-board-tab]').forEach((button) => {
     button.addEventListener('click', () => showBoardTab(button.dataset.boardTab));
   });
-  $('open-board-tools-button').addEventListener('click', () => $('board-tools-dialog').showModal());
   $('toggle-last-move-arrow').addEventListener('change', (event) => {
     state.lastMoveArrow = event.target.checked;
     updateLastMoveArrow();

@@ -85,16 +85,16 @@ w `vendor/`; podmiana plików statycznych nie wymaga zmiany bundlera.
 
 Widok partii ma trzy zakładki: **Szachownica** (lewy stos wszystkich czterech kompaktowych
 boxów: Top Stockfish / Lc0 / Maia / Analiza półruchu oraz prawa kolumna z planszą, wąską listą
-ruchów oraz panelem z wykresem; FEN i opcje planszy są w modalu), **Lichess**
+ruchów oraz panelem zakładek: Ocena pozycji / FEN / Opcje planszy), **Lichess**
 (źródło i link do partii) oraz **Szczegóły partii**. Nagłówek ma dwa gęste rzędy: nazwy i wynik
 partii w linii z powrotem, statusem, Edytuj i **•••**; zakładki w linii z przyciskiem analizy.
 Ustawienia analizy (tryb, Elo, węzły, MultiPV, Threads i Hash) oraz wykres są schowane pod
 **•••** wraz z przełącznikiem wykresu; pasek postępu pokazuje się tylko w trakcie analizy
 lub przy błędzie, więc plansza jest widoczna w pełni bez przewijania, a wykres jest
 otwarty domyślnie.
-Pod planszą są przyciski zmiany ruchu oraz **FEN / Opcje**, które otwierają modal
-(kopiowanie FEN, obrót i strzałka ostatniego ruchu, domyślnie włączona).
-Panel pod planszą zawiera zakładkę **Ocena pozycji** z wykresem. Lewy stos
+Pod planszą są przyciski zmiany ruchu. Panel pod planszą ma trzy zakładki:
+**Ocena pozycji** (wykres), **FEN** (kopiowanie aktualnego FEN) oraz **Opcje planszy**
+obrót i strzałka ostatniego ruchu, domyślnie włączona. Lewy stos
 zawiera wszystkie cztery boxy w naturalnym pionowym przepływie. Wykres uPlot ma wysokość
 160 px i kompaktowe paddingi.
 Wykres pokazuje wynik białych oraz przewagę na osi, linię równej pozycji i osobny punkt dla
