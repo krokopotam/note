@@ -2,7 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { HttpError } from './errors.js';
 
-const MAX_UPSTREAM_RESPONSE_BYTES = 1_000_000;
+const MAX_UPSTREAM_RESPONSE_BYTES = 16 * 1024 * 1024;
 
 export function chessAnalysisConfig(env = process.env) {
   const configuredTimeout = Number(env.CHESS_ANALYSIS_TIMEOUT_MS ?? 120_000);
@@ -78,8 +78,12 @@ export function createChessAnalysisClient(config = chessAnalysisConfig(), fetchI
     }
     let data;
     try {
+      const declaredLength = Number(response.headers?.get?.('content-length'));
+      if (Number.isFinite(declaredLength) && declaredLength > MAX_UPSTREAM_RESPONSE_BYTES) {
+        throw new HttpError(502, 'analysis_response_too_large', 'odpowiedź serwera analizy jest zbyt duża');
+      }
       const text = await response.text();
-      if (text.length > MAX_UPSTREAM_RESPONSE_BYTES) {
+      if (Buffer.byteLength(text, 'utf8') > MAX_UPSTREAM_RESPONSE_BYTES) {
         throw new HttpError(502, 'analysis_response_too_large', 'odpowiedź serwera analizy jest zbyt duża');
       }
       data = responseData(text);

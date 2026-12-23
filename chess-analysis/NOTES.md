@@ -82,3 +82,9 @@ Najczęstsze problemy:
 - Lc0 bez policy — sprawdzić `VerboseMoveStats` i surowe `info string` w wersji binaru.
 
 Baza GM, ćwiczenia, powtórki i komentarze LLM są celowo poza tym etapem.
+
+## Rozmiar odpowiedzi i iframe
+
+- Wynik API zawiera liczbowe WDL `before`/`after`, ale nie zduplikowane surowe dumpy silników `before`; UI i katalog używają danych `after`.
+- Klient `note` akceptuje odpowiedzi upstream do 16 MiB i sprawdza rozmiar w bajtach UTF-8 oraz `Content-Length`.
+- Aktualizacja `History API` jest pomijana dla `about:srcdoc` i innych nie-HTTP(S) dokumentów osadzonych, dzięki czemu podgląd iframe nie zgłasza błędu origin.

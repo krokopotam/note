@@ -63,6 +63,18 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(positions[0]['san'], 'e4')
         self.assertEqual(positions[-1]['san'], 'Nf3')
 
+    def test_result_omits_redundant_before_engine_dumps(self):
+        result = analyze_game(FakeEngines(), {}, {
+            'game_id': 3, 'pgn': '1. e4 *', 'entry_type': 'game',
+        })
+        ply = result['plies'][0]
+        self.assertIn('stockfish_after', ply)
+        self.assertIn('lc0_after', ply)
+        self.assertIn('maia_after', ply)
+        self.assertNotIn('stockfish_before', ply)
+        self.assertNotIn('lc0_before', ply)
+        self.assertNotIn('maia_before', ply)
+
     def test_checkmate_pgn_finishes_without_inference_on_terminal_position(self):
         result = analyze_game(FakeEngines(), {}, {
             'game_id': 2,

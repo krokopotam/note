@@ -190,11 +190,10 @@ def analyze_game(engines, config, payload, progress=None, cancelled=None):
             'candidate': candidate,
             'error_class': error_class if candidate == 'mistake' else None,
             'refutation_metrics': metrics,
-            'stockfish_before': before['stockfish'],
+            # WDL before/after is kept above. Raw before-engine dumps are omitted
+            # from the API result; the UI and catalog use the after-position data.
             'stockfish_after': after['stockfish'],
-            'lc0_before': before['lc0'],
             'lc0_after': after['lc0'],
-            'maia_before': before['maia'],
             'maia_after': after['maia'],
         }
         if candidate == 'mistake':

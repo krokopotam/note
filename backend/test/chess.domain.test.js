@@ -122,6 +122,30 @@ describe('local analysis tunnel client', () => {
     }
   });
 
+  it('accepts analysis responses above the old 1 MB limit', async () => {
+    const client = createChessAnalysisClient(
+      chessAnalysisConfig({ CHESS_ANALYSIS_URL: 'http://127.0.0.1:8113' }),
+      async () => response(JSON.stringify({ job_id: 'job-large', padding: 'x'.repeat(1_100_000) }), 200, 'application/json'),
+    );
+    const result = await client.getJob('job-large');
+    expect(result.data.padding.length).toBeGreaterThan(1_000_000);
+  });
+
+  it('rejects a declared oversized response without reading its body', async () => {
+    let read = false;
+    const client = createChessAnalysisClient(
+      chessAnalysisConfig({ CHESS_ANALYSIS_URL: 'http://127.0.0.1:8113' }),
+      async () => ({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-length': String(16 * 1024 * 1024 + 1) }),
+        text: async () => { read = true; return ''; },
+      }),
+    );
+    await expect(client.getJob('job-large')).rejects.toMatchObject({ code: 'analysis_response_too_large' });
+    expect(read).toBe(false);
+  });
+
   it('fails clearly when no tunnel address is configured', async () => {
     const client = createChessAnalysisClient(chessAnalysisConfig({}), async () => response('{}'));
     await expect(client.analyzeGame({ id: 1 })).rejects.toMatchObject({ status: 503, code: 'analysis_not_configured' });

@@ -54,6 +54,16 @@ function notify(message, type = '') {
   box.hidden = !message;
 }
 
+function replaceHistory(url) {
+  // srcdoc iframes have an about:srcdoc origin and reject History API URLs.
+  if (!['http:', 'https:'].includes(location.protocol)) return;
+  try {
+    history.replaceState(null, '', url);
+  } catch {
+    // Embedded previews must keep working even when history is restricted.
+  }
+}
+
 async function api(path, { method = 'GET', body } = {}) {
   const options = { method, headers: {} };
   if (body !== undefined) {
@@ -431,7 +441,7 @@ function handleLichessCallback() {
       : messages[reason] || 'Logowanie Lichess nie powiodło się — spróbuj ponownie.',
     result === 'connected' ? 'success' : 'error',
   );
-  history.replaceState(null, '', location.pathname);
+  replaceHistory(location.pathname);
 }
 
 function readPgnFile() {
@@ -748,11 +758,13 @@ async function openGame(id, requestedPly = null) {
     showOnly('game');
     showBoard();
     renderGame();
-    const url = new URL(location.href);
-    url.searchParams.set('game', String(id));
-    if (requested != null) url.searchParams.set('ply', String(requested));
-    else url.searchParams.delete('ply');
-    history.replaceState(null, '', url);
+    if (['http:', 'https:'].includes(location.protocol)) {
+      const url = new URL(location.href);
+      url.searchParams.set('game', String(id));
+      if (requested != null) url.searchParams.set('ply', String(requested));
+      else url.searchParams.delete('ply');
+      replaceHistory(url);
+    }
     try {
       const local = await api(`/games/${id}/analysis`);
       state.analysisJobId = local.job_id;
