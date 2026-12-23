@@ -147,6 +147,7 @@ function renderEngineAnalysis() {
   const stockfish = $('top-stockfish-content');
   const grid = $('engine-analysis-grid');
   const workbench = document.querySelector('.ply-workbench');
+  const plyPanel = $('ply-engine-panel');
   if (!lichess || !lc0 || !maia || !stockfish || !grid) return;
   clear(lichess);
   clear(lc0);
@@ -158,6 +159,7 @@ function renderEngineAnalysis() {
   const showPly = Boolean(state.analysisResult && ply);
   grid.hidden = !showPly;
   if (workbench) workbench.hidden = !showPly;
+  if (plyPanel) plyPanel.hidden = !showPly;
   const percent = (value) => Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '—';
   const addMeta = (container, rows) => {
     const list = element('dl', 'engine-meta');

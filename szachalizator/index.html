@@ -104,56 +104,58 @@
                 <div id="maia-analysis-content"></div>
               </section>
             </div>
-          </aside>
-          <div class="board-column">
-            <div id="board-wrap" class="board-wrap"><div id="board"></div></div>
-          </div>
-          <aside class="moves-column panel-section">
-            <div class="moves-heading"><h2>Ruchy</h2><span id="move-counter" class="muted"></span></div>
-            <div id="moves-list" class="moves-list"></div>
-          </aside>
-          <div class="ply-workbench">
-            <section class="engine-column ply-engine">
+            <section class="engine-column ply-engine" id="ply-engine-panel">
               <div id="analysis-details" class="ply-analysis" hidden>
                 <h2>Analiza półruchu</h2>
                 <div id="analysis-details-content"></div>
               </div>
             </section>
-            <div id="analysis-wdl-chart" class="analysis-wdl-chart" hidden>
-          <div class="analysis-chart-toolbar">
-            <div>
-              <h2>Ocena pozycji</h2>
-              <p id="analysis-chart-caption" class="muted"></p>
+          </aside>
+          <div class="board-main">
+            <div class="board-column">
+              <div id="board-wrap" class="board-wrap"><div id="board"></div></div>
             </div>
-            <div class="analysis-layer-toggles" aria-label="Dodatkowe linie analizy">
-              <label class="analysis-layer layer-maia"><input id="analysis-toggle-maia" type="checkbox"> Maia</label>
-              <label class="analysis-layer layer-lc0"><input id="analysis-toggle-lc0" type="checkbox"> Lc0</label>
-            </div>
-          </div>
-          <div id="analysis-wdl-plot" class="analysis-wdl-plot"></div>
-          <div class="analysis-chart-legend">
-            <span class="layer-stockfish" data-legend="stockfish">Stockfish</span>
-            <span class="layer-maia" data-legend="maia">Maia</span>
-            <span class="layer-lc0" data-legend="lc0">Lc0</span>
-            <span class="muted">Kliknij punkt, aby przejść do ruchu.</span>
-          </div>
-          </div>
-          <details class="board-utilities">
-            <summary>Narzędzia planszy</summary>
-            <div class="board-utilities-content">
-              <div class="board-controls">
-                <button type="button" id="flip-board-button" class="button" title="Obróć szachownicę (F)">Obróć (F)</button>
+            <aside class="moves-column panel-section">
+              <div class="moves-heading"><h2>Ruchy</h2><span id="move-counter" class="muted"></span></div>
+              <div id="moves-list" class="moves-list"></div>
+            </aside>
+            <div class="ply-workbench">
+              <div id="analysis-wdl-chart" class="analysis-wdl-chart" hidden>
+                <div class="analysis-chart-toolbar">
+                  <div>
+                    <h2>Ocena pozycji</h2>
+                    <p id="analysis-chart-caption" class="muted"></p>
+                  </div>
+                  <div class="analysis-layer-toggles" aria-label="Dodatkowe linie analizy">
+                    <label class="analysis-layer layer-maia"><input id="analysis-toggle-maia" type="checkbox"> Maia</label>
+                    <label class="analysis-layer layer-lc0"><input id="analysis-toggle-lc0" type="checkbox"> Lc0</label>
+                  </div>
+                </div>
+                <div id="analysis-wdl-plot" class="analysis-wdl-plot"></div>
+                <div class="analysis-chart-legend">
+                  <span class="layer-stockfish" data-legend="stockfish">Stockfish</span>
+                  <span class="layer-maia" data-legend="maia">Maia</span>
+                  <span class="layer-lc0" data-legend="lc0">Lc0</span>
+                  <span class="muted">Kliknij punkt, aby przejść do ruchu.</span>
+                </div>
               </div>
-              <div class="navigation" aria-label="Nawigacja po ruchach">
-                <button type="button" data-nav-move="start" title="Początek">|<</button>
-                <button type="button" data-nav-move="previous" title="Poprzedni ruch (strzałka w lewo)"><</button>
-                <button type="button" data-nav-move="next" title="Następny ruch (strzałka w prawo)">></button>
-                <button type="button" data-nav-move="end" title="Koniec">>|</button>
-              </div>
-              <label class="fen-label">Aktualny FEN</label>
-              <div class="copy-row"><code id="current-fen"></code><button type="button" id="copy-fen-button" class="button subtle">Kopiuj</button></div>
+              <details class="board-utilities">
+                <summary>Narzędzia planszy</summary>
+                <div class="board-utilities-content">
+                  <div class="board-controls">
+                    <button type="button" id="flip-board-button" class="button" title="Obróć szachownicę (F)">Obróć (F)</button>
+                  </div>
+                  <div class="navigation" aria-label="Nawigacja po ruchach">
+                    <button type="button" data-nav-move="start" title="Początek">|<</button>
+                    <button type="button" data-nav-move="previous" title="Poprzedni ruch (strzałka w lewo)"><</button>
+                    <button type="button" data-nav-move="next" title="Następny ruch (strzałka w prawo)">></button>
+                    <button type="button" data-nav-move="end" title="Koniec">>|</button>
+                  </div>
+                  <label class="fen-label">Aktualny FEN</label>
+                  <div class="copy-row"><code id="current-fen"></code><button type="button" id="copy-fen-button" class="button subtle">Kopiuj</button></div>
+                </div>
+              </details>
             </div>
-          </details>
           </div>
         </div>
       </div>
