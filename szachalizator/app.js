@@ -168,7 +168,7 @@ function showBoardTab(name) {
   });
 }
 
-const PV_BOARD_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18M3 15h18M9 3v18M15 3v18"></path></svg>';
+const PV_BOARD_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><defs><clipPath id="pv-board-clip"><rect x="2.6" y="2.6" width="18.8" height="18.8" rx="2.6"/></clipPath></defs><g clip-path="url(#pv-board-clip)"><path fill="currentColor" d="M2.6 2.6h4.7v4.7H2.6zM12 2.6h4.7v4.7H12zM7.3 7.3h4.7v4.7H7.3zM16.7 7.3h4.7v4.7h-4.7zM2.6 12h4.7v4.7H2.6zM12 12h4.7v4.7H12zM7.3 16.7h4.7v4.7H7.3zM16.7 16.7h4.7v4.7h-4.7z"/></g><rect x="2.6" y="2.6" width="18.8" height="18.8" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
 
 let pvTrace = null;
 
