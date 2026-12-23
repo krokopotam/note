@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Szachalizator</title>
   <link rel="stylesheet" href="/szachalizator/vendor/chessboard2.min.css">
+  <link rel="stylesheet" href="/szachalizator/vendor/uPlot.min.css">
   <link rel="stylesheet" href="/szachalizator/styles.css">
 </head>
 <body>
@@ -87,11 +88,11 @@
             <label class="analysis-layer layer-lc0"><input id="analysis-toggle-lc0" type="checkbox"> Lc0</label>
           </div>
         </div>
-        <div id="analysis-wdl-svg" class="analysis-wdl-svg"></div>
+        <div id="analysis-wdl-plot" class="analysis-wdl-plot"></div>
         <div class="analysis-chart-legend">
-          <span class="layer-stockfish">Stockfish</span>
-          <span class="layer-maia">Maia</span>
-          <span class="layer-lc0">Lc0</span>
+          <span class="layer-stockfish" data-legend="stockfish">Stockfish</span>
+          <span class="layer-maia" data-legend="maia">Maia</span>
+          <span class="layer-lc0" data-legend="lc0">Lc0</span>
           <span class="muted">Kliknij punkt, aby przejść do ruchu.</span>
         </div>
       </div>
@@ -242,6 +243,7 @@
 </dialog>
 
 <script src="/szachalizator/vendor/chessboard2.min.js"></script>
+<script src="/szachalizator/vendor/uPlot.iife.min.js"></script>
 <script type="module" src="/szachalizator/app.js"></script>
 </body>
 </html>

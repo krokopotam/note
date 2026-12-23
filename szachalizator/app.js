@@ -29,6 +29,8 @@ const state = {
   analysisPoll: null,
   analysisMistakes: new Map(),
   analysisLayers: { maia: false, lc0: false },
+  analysisChart: null,
+  analysisChartObserver: null,
 };
 
 function element(tag, className, text) {
@@ -600,35 +602,32 @@ function showAnalysisDetails(plyNumber) {
 
 function renderWdlChart(result) {
   const panel = $('analysis-wdl-chart');
-  const container = $('analysis-wdl-svg');
+  const container = $('analysis-wdl-plot');
   const caption = $('analysis-chart-caption');
+  if (state.analysisChart) {
+    state.analysisChart.destroy();
+    state.analysisChart = null;
+  }
+  if (state.analysisChartObserver) {
+    state.analysisChartObserver.disconnect();
+    state.analysisChartObserver = null;
+  }
   clear(container);
+
   const points = buildChartPoints(result);
   panel.hidden = points.length === 0;
   if (!points.length) {
     caption.textContent = '';
     return;
   }
+  if (!window.uPlot) {
+    caption.textContent = 'Nie udało się załadować biblioteki uPlot.';
+    panel.hidden = false;
+    return;
+  }
 
-  const ns = 'http://www.w3.org/2000/svg';
-  const make = (tag, attrs = {}, text) => {
-    const node = document.createElementNS(ns, tag);
-    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
-  const width = 800;
-  const height = 300;
-  const left = 64;
-  const right = 86;
-  const top = 24;
-  const bottom = 58;
-  const plotWidth = width - left - right;
-  const plotHeight = height - top - bottom;
-  const xFor = (index) => points.length === 1
-    ? left + plotWidth / 2
-    : left + (index * plotWidth) / (points.length - 1);
-  const yFor = (value) => top + (1 - value) * plotHeight;
+  const currentIndex = points.findIndex((point) => point.ply === state.ply);
+  const current = currentIndex >= 0 ? points[currentIndex] : null;
   const engineLabels = { stockfish: 'Stockfish', maia: 'Maia', lc0: 'Lc0' };
   const formatValue = (value) => Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '—';
   const formatAdvantage = (value) => {
@@ -636,14 +635,6 @@ function renderWdlChart(result) {
     const advantage = (value * 2 - 1) * 100;
     return `${advantage > 0 ? '+' : ''}${advantage.toFixed(1)}%`;
   };
-  const svg = make('svg', {
-    viewBox: `0 0 ${width} ${height}`,
-    role: 'group',
-    'aria-label': 'Wykres wyniku białych i przewagi; każdy punkt oznacza półruch',
-  });
-
-  const currentIndex = points.findIndex((point) => point.ply === state.ply);
-  const current = currentIndex >= 0 ? points[currentIndex] : null;
   if (current) {
     const visible = [
       'stockfish',
@@ -654,110 +645,134 @@ function renderWdlChart(result) {
     caption.textContent = `Aktywny: ${moveLabel(current.ply)}${moveName} · ${visible
       .map((key) => `${engineLabels[key]} ${formatValue(current[key])}`)
       .join(' · ')}`;
-    svg.append(make('rect', {
-      x: xFor(currentIndex) - 9, y: top, width: 18, height: plotHeight,
-      rx: 4, fill: '#7fb3ff', opacity: 0.10,
-    }));
   } else {
     caption.textContent = `Aktywny półruch ${state.ply} — poza wynikiem analizy`;
   }
-
-  svg.append(make('text', { x: left, y: 14, fill: '#9ba9bc', 'font-size': 11 }, 'Wynik białych'));
-  svg.append(make('text', { x: left + plotWidth + 9, y: 14, fill: '#9ba9bc', 'font-size': 11 }, 'Przewaga'));
-  for (const tick of [0, 0.25, 0.5, 0.75, 1]) {
-    const y = yFor(tick);
-    svg.append(make('line', {
-      x1: left, x2: left + plotWidth, y1: y, y2: y,
-      stroke: tick === 0.5 ? '#8291a7' : '#344154',
-      'stroke-width': tick === 0.5 ? 1.4 : 1,
-      'stroke-dasharray': tick === 0.5 ? '5 4' : 'none',
-    }));
-    svg.append(make('text', {
-      x: left - 9, y: y + 4, 'text-anchor': 'end', fill: '#9ba9bc', 'font-size': 11,
-    }, `${Math.round(tick * 100)}%`));
-    const advantage = Math.round((tick * 2 - 1) * 100);
-    const label = tick === 0.5 ? '0% · równa' : `${advantage > 0 ? '+' : ''}${advantage}%`;
-    svg.append(make('text', {
-      x: left + plotWidth + 9, y: y + 4,
-      fill: tick === 0.5 ? '#c4ccd8' : '#9ba9bc', 'font-size': 11,
-    }, label));
+  for (const key of ['stockfish', 'maia', 'lc0']) {
+    const legend = document.querySelector(`[data-legend="${key}"]`);
+    if (legend) legend.hidden = key !== 'stockfish' && !state.analysisLayers[key];
   }
-  svg.append(make('text', {
-    x: left + plotWidth / 2, y: yFor(0.5) - 7, 'text-anchor': 'middle',
-    fill: '#9ba9bc', 'font-size': 10,
-  }, 'RÓWNA POZYCJA'));
 
-  points.forEach((point, index) => {
-    const x = xFor(index);
-    const active = point.ply === state.ply;
-    svg.append(make('line', {
-      x1: x, x2: x, y1: top, y2: top + plotHeight,
-      stroke: active ? '#7fb3ff' : '#273245', 'stroke-width': active ? 1.4 : 1,
-      opacity: active ? 0.65 : 1,
-    }));
-    svg.append(make('text', {
-      x, y: height - 29, 'text-anchor': 'middle',
-      fill: active ? '#e7edf7' : '#9ba9bc', 'font-size': 10,
-      'font-weight': active ? 700 : 400,
-    }, moveLabel(point.ply)));
-    if (points.length <= 40 && point.san && point.san !== 'start') {
-      svg.append(make('text', {
-        x, y: height - 13, 'text-anchor': 'middle', fill: '#9ba9bc', 'font-size': 10,
-      }, point.san));
-    }
+  const data = [
+    points.map((point) => point.ply),
+    points.map((point) => Number.isFinite(point.stockfish) ? point.stockfish : null),
+    points.map((point) => Number.isFinite(point.maia) ? point.maia : null),
+    points.map((point) => Number.isFinite(point.lc0) ? point.lc0 : null),
+  ];
+  const activePoints = (color) => ({
+    show: true,
+    filter: (self, seriesIdx) => {
+      const value = data[seriesIdx]?.[currentIndex];
+      return Number.isFinite(value) ? [currentIndex] : [];
+    },
+    size: 7,
+    width: 2,
+    stroke: '#ffffff',
+    fill: color,
   });
-
-  const drawSeries = (key, color, dashed = false) => {
-    let segment = [];
-    const flush = () => {
-      if (segment.length > 1) {
-        svg.append(make('polyline', {
-          points: segment.join(' '), fill: 'none', stroke: color,
-          'stroke-width': key === 'stockfish' ? 1.6 : 1.4,
-          'stroke-dasharray': dashed ? '6 4' : 'none',
-          'stroke-linejoin': 'round', 'stroke-linecap': 'round',
-        }));
-      }
-      segment = [];
-    };
-    for (let index = 0; index < points.length; index += 1) {
-      const value = points[index][key];
-      if (!Number.isFinite(value)) {
-        flush();
-        continue;
-      }
-      segment.push(`${xFor(index)},${yFor(value)}`);
-    }
-    flush();
-
-    points.forEach((point, index) => {
-      const value = point[key];
-      if (!Number.isFinite(value)) return;
-      const active = point.ply === state.ply;
-      const label = `${moveLabel(point.ply)} ${point.san || ''} · ${engineLabels[key]}: ${formatValue(value)} · przewaga ${formatAdvantage(value)}`;
-      const circle = make('circle', {
-        cx: xFor(index), cy: yFor(value), r: active ? 7 : 4,
-        fill: color, stroke: active ? '#ffffff' : 'none', 'stroke-width': active ? 2 : 0,
-        class: `wdl-point wdl-point-${key}${active ? ' current' : ''}`,
-        tabindex: 0, role: 'button', 'aria-label': label,
-      });
-      circle.append(make('title', {}, label));
-      const select = () => goToPly(point.ply);
-      circle.addEventListener('click', select);
-      circle.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          select();
-        }
-      });
-      svg.append(circle);
-    });
+  const seriesValue = (self, raw) => raw == null ? '' : formatValue(raw);
+  const stride = Math.max(1, Math.ceil(points.length / 8));
+  const tickPlies = points
+    .filter((point, index) => index === 0 || index === points.length - 1 || index % stride === 0 || point.ply === state.ply)
+    .map((point) => point.ply);
+  const ratio = window.devicePixelRatio || 1;
+  const plugin = {
+    hooks: {
+      drawClear: (chart) => {
+        if (!current) return;
+        const ctx = chart.ctx;
+        const { left, top, width, height } = chart.bbox;
+        const x = chart.valToPos(current.ply, 'x', true);
+        ctx.save();
+        ctx.fillStyle = 'rgba(127, 179, 255, 0.09)';
+        ctx.fillRect(x - 8 * ratio, top, 16 * ratio, height);
+        ctx.restore();
+      },
+      drawAxes: (chart) => {
+        const ctx = chart.ctx;
+        const { left, width } = chart.bbox;
+        const y = chart.valToPos(0.5, 'y', true);
+        ctx.save();
+        ctx.strokeStyle = '#8291a7';
+        ctx.lineWidth = 1.2 * ratio;
+        ctx.setLineDash([5 * ratio, 4 * ratio]);
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(left + width, y);
+        ctx.stroke();
+        ctx.restore();
+      },
+    },
   };
-
-  drawSeries('stockfish', '#7fb3ff');
-  if (state.analysisLayers.maia) drawSeries('maia', '#f6ad55', true);
-  if (state.analysisLayers.lc0) drawSeries('lc0', '#68d391', true);
-  container.append(svg);
+  const options = {
+    width: Math.max(320, Math.floor(container.clientWidth || 800)),
+    height: 320,
+    scales: {
+      x: { min: 0, max: Math.max(1, points.length - 1), auto: false },
+      y: { min: 0, max: 1, auto: false },
+    },
+    series: [
+      {},
+      { label: 'Stockfish', stroke: '#7fb3ff', width: 1.5, value: seriesValue, points: activePoints('#7fb3ff') },
+      {
+        label: 'Maia', stroke: '#f6ad55', width: 1.5, dash: [6, 4], value: seriesValue,
+        show: state.analysisLayers.maia, points: activePoints('#f6ad55'),
+      },
+      {
+        label: 'Lc0', stroke: '#68d391', width: 1.5, dash: [6, 4], value: seriesValue,
+        show: state.analysisLayers.lc0, points: activePoints('#68d391'),
+      },
+    ],
+    axes: [
+      {
+        side: 2, scale: 'x', size: 38, space: 60,
+        splits: (self, axisIdx, min, max) => tickPlies.filter((ply) => ply >= min && ply <= max),
+        values: (self, splits) => splits.map((ply) => moveLabel(ply)),
+        grid: { show: true, stroke: '#273245', width: 1 },
+        ticks: { show: false }, stroke: '#9ba9bc', font: '11px system-ui, sans-serif',
+      },
+      {
+        side: 3, scale: 'y', size: 52, space: 40,
+        splits: () => [0, 0.25, 0.5, 0.75, 1],
+        values: (self, splits) => splits.map((value) => `${Math.round(value * 100)}%`),
+        grid: { show: true, stroke: '#344154', width: 1 },
+        ticks: { show: false }, stroke: '#9ba9bc', font: '11px system-ui, sans-serif',
+      },
+      {
+        side: 1, scale: 'y', size: 76, space: 40,
+        splits: () => [0, 0.25, 0.5, 0.75, 1],
+        values: (self, splits) => splits.map((value) => {
+          const advantage = Math.round((value * 2 - 1) * 100);
+          return value === 0.5 ? '0% · równa' : `${advantage > 0 ? '+' : ''}${advantage}%`;
+        }),
+        grid: { show: false }, ticks: { show: false },
+        stroke: '#9ba9bc', font: '11px system-ui, sans-serif',
+      },
+    ],
+    legend: { show: false },
+    cursor: {
+      show: true, x: true, y: false, points: { show: false },
+      drag: { x: false, y: false },
+    },
+    plugins: [plugin],
+  };
+  const chart = new window.uPlot(options, data, container);
+  state.analysisChart = chart;
+  container.addEventListener('click', (event) => {
+    const rect = chart.over.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    if (x < 0 || x > rect.width) return;
+    const index = chart.valToIdx(chart.posToVal(x, 'x'));
+    if (points[index]) goToPly(points[index].ply);
+  }, true);
+  if ('ResizeObserver' in window) {
+    const observer = new ResizeObserver(() => {
+      const width = Math.max(320, Math.floor(container.clientWidth));
+      if (width > 0 && chart.width !== width) chart.setSize({ width, height: 320 });
+    });
+    observer.observe(container);
+    state.analysisChartObserver = observer;
+  }
 }
 
 function renderAnalysis(result) {

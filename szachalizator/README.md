@@ -81,5 +81,7 @@ w `vendor/`; podmiana plików statycznych nie wymaga zmiany bundlera.
 Wykres pokazuje wynik białych oraz przewagę na osi, linię równej pozycji i osobny punkt dla
 każdego półruchu. Stockfish jest linią główną; przyciski **Maia** i **Lc0** włączają lub wyłączają
 dodatkowe kolorowe serie. Aktywny ruch na szachownicy jest podświetlony na wykresie, a kliknięcie
-punktu zmienia pozycję na szachownicy. Logika perspektywy i serii jest w `chart.js`;
-testy wykonuje się poleceniem `node --test szachalizator/chart.test.mjs`.
+punktu zmienia pozycję na szachownicy. Renderuje **uPlot 1.6.32** (lokalny plik w `vendor/`,
+licencja MIT w `UPLOT-LICENSE`), bez kropek poza aktywnym ruchem i z rzadkimi tickami osi X.
+Logika perspektywy i serii jest w `chart.js`; testy wykonuje się poleceniem
+`node --test szachalizator/chart.test.mjs`.
