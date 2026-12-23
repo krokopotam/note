@@ -33,6 +33,8 @@ const state = {
   analysisChartObserver: null,
   gameTab: 'board',
   chartVisible: true,
+  boardTab: 'fen',
+  lastMoveArrow: true,
 };
 
 function element(tag, className, text) {
@@ -138,6 +140,18 @@ function showGameTab(name) {
     panel.hidden = panel.dataset.gameTabPanel !== name;
   });
   if (name === 'engines') renderEngineAnalysis();
+}
+
+function showBoardTab(name) {
+  state.boardTab = name;
+  document.querySelectorAll('[data-board-tab]').forEach((button) => {
+    const active = button.dataset.boardTab === name;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('[data-board-tab-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.boardTabPanel !== name;
+  });
 }
 
 function renderEngineAnalysis() {
@@ -896,6 +910,7 @@ function renderAnalysis(result) {
   showAnalysisDetails(state.ply);
   renderEngineAnalysis();
   updateChartToggle();
+  updateLastMoveArrow();
 }
 
 function updateAnalysisProgress(local) {
@@ -935,6 +950,16 @@ async function cancelAnalysis() {
   } catch (error) { notify(error.message, 'error'); }
 }
 
+function updateLastMoveArrow() {
+  const board = state.board;
+  if (!board) return;
+  board.clearArrows();
+  if (!state.lastMoveArrow || state.ply < 1 || !state.parsed?.moves.length) return;
+  const move = state.parsed.moves[state.ply - 1];
+  if (!move?.from || !move?.to) return;
+  board.addArrow({ start: move.from, end: move.to, color: '#f6ad55', size: 'small' });
+}
+
 function updateChartToggle() {
   const button = $('toggle-analysis-chart-button');
   if (!button) return;
@@ -964,6 +989,7 @@ function renderGame() {
   renderMoves();
   updateCoordinates();
   renderEngineAnalysis();
+  updateLastMoveArrow();
 }
 
 function preparePosition() {
@@ -994,8 +1020,6 @@ async function openGame(id, requestedPly = null) {
     state.analysisResult = null;
     state.analysisStatus = '';
     state.chartVisible = true;
-    const boardUtilities = document.querySelector('.board-utilities');
-    if (boardUtilities) boardUtilities.open = true;
     state.analysisMistakes.clear();
     const data = await api(`/chess/games/${id}`);
     state.game = data.game;
@@ -1008,6 +1032,7 @@ async function openGame(id, requestedPly = null) {
     state.ply = requested ?? (state.game.start_at_end ? state.parsed.moves.length : 0);
     showOnly('game');
     showGameTab('board');
+    showBoardTab('fen');
     showBoard();
     renderGame();
     if (['http:', 'https:'].includes(location.protocol)) {
@@ -1171,6 +1196,13 @@ function bindEvents() {
   document.querySelectorAll('[data-game-tab]').forEach((button) => {
     button.addEventListener('click', () => showGameTab(button.dataset.gameTab));
   });
+  document.querySelectorAll('[data-board-tab]').forEach((button) => {
+    button.addEventListener('click', () => showBoardTab(button.dataset.boardTab));
+  });
+  $('toggle-last-move-arrow').addEventListener('change', (event) => {
+    state.lastMoveArrow = event.target.checked;
+    updateLastMoveArrow();
+  });
   $('logout-button').addEventListener('click', async () => {
     clearTimeout(state.analysisPoll);
     state.analysisJobId = null;
@@ -1229,6 +1261,7 @@ function bindEvents() {
     state.board?.flip();
     state.orientation = state.board?.orientation() || (state.orientation === 'white' ? 'black' : 'white');
     updateCoordinates();
+    updateLastMoveArrow();
   });
   document.querySelectorAll('[data-nav-move]').forEach((item) => item.addEventListener('click', () => {
     const action = item.dataset.navMove;

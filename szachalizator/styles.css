@@ -141,15 +141,16 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 .ply-workbench { display: contents; }
 .analysis-sidebar > .ply-engine { padding: 8px; }
 .ply-workbench #analysis-wdl-chart { grid-column: 1 / -1; grid-row: 3; }
-.ply-workbench .board-utilities { grid-column: 1; grid-row: 2; }
-.board-utilities { grid-column: 2 / 4; grid-row: 3; min-width: 0; }
-.board-utilities summary { cursor: pointer; color: var(--muted); font-size: 12px; }
-.board-utilities-content { padding-top: 6px; }
-.board-utilities .board-controls { margin-top: 6px; }
-.board-utilities .navigation { margin-top: 6px; }
-.board-utilities .navigation button { width: 40px; height: 32px; font-size: 16px; }
-.board-utilities .fen-label { margin-top: 8px; }
-.board-utilities .copy-row { margin-top: 6px; }
+.board-tabs-panel { grid-column: 1; grid-row: 2; min-width: 0; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.board-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.board-tab { padding: 6px 10px; color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; }
+.board-tab:hover, .board-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+.board-tab-panel { min-width: 0; }
+.board-option { display: flex; align-items: center; gap: 6px; color: var(--text); }
+.board-option input { width: auto; margin: 0; }
+.board-tab-panel .board-controls { margin-top: 6px; }
+.board-column .navigation { margin-top: 8px; }
+.board-column .navigation button { width: 40px; height: 32px; font-size: 16px; }
 .moves-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .moves-heading h2 { margin: 0; }
 .board-wrap { position: relative; width: 100%; max-width: 520px; }
@@ -245,7 +246,7 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
   .moves-column { grid-column: 2; grid-row: 1 / span 2; max-width: 150px; }
   .ply-workbench { display: contents; }
   .ply-workbench #analysis-wdl-chart { grid-column: 1 / -1; grid-row: 3; }
-  .ply-workbench .board-utilities { grid-column: 1; grid-row: 2; }
+  .board-tabs-panel { grid-column: 1; grid-row: 2; }
   .engine-analysis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .game-info-grid, .engine-columns { grid-template-columns: 1fr; }
   .engine-columns.single-engine { grid-template-columns: 1fr; }
@@ -263,7 +264,7 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
   .moves-column { grid-column: 1; grid-row: 2; max-width: none; }
   .ply-workbench { display: contents; }
   .ply-workbench #analysis-wdl-chart { grid-column: 1; grid-row: 4; }
-  .ply-workbench .board-utilities { grid-column: 1; grid-row: 3; }
+  .board-tabs-panel { grid-column: 1; grid-row: 3; }
   .engine-analysis-grid { grid-template-columns: 1fr; }
   .moves-column { max-width: none; }
 }
