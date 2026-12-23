@@ -127,16 +127,20 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 .engine-analysis-grid .engine-meta { grid-template-columns: 70px minmax(0, 1fr); gap: 3px 6px; margin-bottom: 6px; font-size: 11px; }
 .engine-analysis-grid .engine-policy { gap: 4px; }
 .engine-analysis-grid .engine-policy-row { grid-template-columns: 36px minmax(0, 1fr) 38px; gap: 4px; }
-.engine-analysis-grid .ply-analysis { padding: 0; margin: 0; }
-.engine-analysis-grid .analysis-detail-grid { grid-template-columns: 72px minmax(0, 1fr); gap: 3px 6px; font-size: 11px; margin-bottom: 6px; }
-.engine-analysis-grid .analysis-tags { gap: 4px; }
-.engine-analysis-grid .analysis-tag { padding: 5px; font-size: 11px; }
-.engine-analysis-grid .analysis-tag span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.engine-analysis-grid .refutation-line { margin: 6px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.engine-analysis-grid .ply-analysis, .ply-workbench .ply-analysis { padding: 0; margin: 0; }
+.engine-analysis-grid .analysis-detail-grid, .ply-workbench .analysis-detail-grid { grid-template-columns: 72px minmax(0, 1fr); gap: 3px 6px; font-size: 11px; margin-bottom: 6px; }
+.engine-analysis-grid .analysis-tags, .ply-workbench .analysis-tags { gap: 4px; }
+.engine-analysis-grid .analysis-tag, .ply-workbench .analysis-tag { padding: 5px; font-size: 11px; }
+.engine-analysis-grid .analysis-tag span, .ply-workbench .analysis-tag span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.engine-analysis-grid .refutation-line, .ply-workbench .refutation-line { margin: 6px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .engine-columns.single-engine { grid-template-columns: minmax(0, 720px); }
 .engine-tab-note { max-width: 720px; margin: 12px auto 0; }
 .game-layout { display: grid; grid-template-columns: minmax(280px, 620px) minmax(280px, 1fr); gap: 22px; align-items: start; }
 .board-column { grid-column: 2; grid-row: 1; min-width: 0; }
+.ply-workbench { grid-column: 2 / 4; grid-row: 2; display: grid; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr); grid-template-rows: auto auto; gap: 12px; min-width: 0; }
+.ply-workbench .ply-engine { grid-column: 1; grid-row: 1 / span 2; padding: 8px; }
+.ply-workbench #analysis-wdl-chart { grid-column: 2; grid-row: 1; }
+.ply-workbench .board-utilities { grid-column: 2; grid-row: 2; }
 .board-utilities { grid-column: 2 / 4; grid-row: 3; min-width: 0; }
 .board-utilities summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .board-utilities-content { padding-top: 8px; }
@@ -229,8 +233,10 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
   .analysis-sidebar { grid-column: 1 / -1; grid-row: 1; }
   .board-column { grid-column: 1; grid-row: 2; }
   .moves-column { grid-column: 2; grid-row: 2; max-width: 150px; }
-  #analysis-wdl-chart { grid-column: 1 / -1; grid-row: 3; }
-  .board-utilities { grid-column: 1 / -1; grid-row: 4; }
+  .ply-workbench { grid-column: 1 / -1; grid-row: 3; grid-template-columns: minmax(180px, 220px) minmax(0, 1fr); }
+  .ply-workbench .ply-engine { grid-column: 1; grid-row: 1 / span 2; }
+  .ply-workbench #analysis-wdl-chart { grid-column: 2; grid-row: 1; }
+  .ply-workbench .board-utilities { grid-column: 2; grid-row: 2; }
   .engine-analysis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .game-info-grid, .engine-columns { grid-template-columns: 1fr; }
   .engine-columns.single-engine { grid-template-columns: 1fr; }
@@ -243,8 +249,10 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
   .analysis-sidebar { grid-column: 1; grid-row: 1; }
   .board-column { grid-column: 1; grid-row: 2; }
   .moves-column { grid-column: 1; grid-row: 3; }
-  #analysis-wdl-chart { grid-column: 1; grid-row: 4; }
-  .board-utilities { grid-column: 1; grid-row: 5; }
+  .ply-workbench { grid-column: 1; grid-row: 4; grid-template-columns: 1fr; grid-template-rows: auto auto auto; }
+  .ply-workbench .ply-engine { grid-column: 1; grid-row: 1; }
+  .ply-workbench #analysis-wdl-chart { grid-column: 1; grid-row: 2; }
+  .ply-workbench .board-utilities { grid-column: 1; grid-row: 3; }
   .engine-analysis-grid { grid-template-columns: 1fr; }
   .moves-column { max-width: none; }
 }

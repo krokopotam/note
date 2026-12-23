@@ -103,12 +103,6 @@
                 <h2>Maia</h2>
                 <div id="maia-analysis-content"></div>
               </section>
-              <section class="engine-column ply-engine">
-                <div id="analysis-details" class="ply-analysis" hidden>
-                  <h2>Analiza półruchu</h2>
-                  <div id="analysis-details-content"></div>
-                </div>
-              </section>
             </div>
           </aside>
           <div class="board-column">
@@ -118,7 +112,14 @@
             <div class="moves-heading"><h2>Ruchy</h2><span id="move-counter" class="muted"></span></div>
             <div id="moves-list" class="moves-list"></div>
           </aside>
-          <div id="analysis-wdl-chart" class="analysis-wdl-chart" hidden>
+          <div class="ply-workbench">
+            <section class="engine-column ply-engine">
+              <div id="analysis-details" class="ply-analysis" hidden>
+                <h2>Analiza półruchu</h2>
+                <div id="analysis-details-content"></div>
+              </div>
+            </section>
+            <div id="analysis-wdl-chart" class="analysis-wdl-chart" hidden>
           <div class="analysis-chart-toolbar">
             <div>
               <h2>Ocena pozycji</h2>
@@ -153,6 +154,7 @@
               <div class="copy-row"><code id="current-fen"></code><button type="button" id="copy-fen-button" class="button subtle">Kopiuj</button></div>
             </div>
           </details>
+          </div>
         </div>
       </div>
 
