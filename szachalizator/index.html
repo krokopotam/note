@@ -74,7 +74,9 @@
       </div>
 
       <div id="game-tab-board" class="game-tab-panel" data-game-tab-panel="board" role="tabpanel">
-        <div class="analysis-controls card">
+        <details class="analysis-settings">
+          <summary>Ustawienia analizy</summary>
+          <div class="analysis-controls card">
           <label>Tryb analizy
             <select id="analysis-preset"><option value="quick">Szybka</option><option value="deep">Dokładna</option></select>
           </label>
@@ -84,11 +86,35 @@
           <span id="analysis-job-status" class="muted"></span>
           <progress id="analysis-progress" max="100" value="0"></progress>
         </div>
+        </details>
         <div class="board-workspace">
+          <aside class="analysis-sidebar">
+            <div id="engine-analysis-grid" class="engine-analysis-grid" hidden>
+              <section class="engine-column stockfish-engine">
+                <h2>Top Stockfish</h2>
+                <div id="top-stockfish-content"></div>
+              </section>
+              <section class="engine-column lc0-engine">
+                <h2>Lc0</h2>
+                <div id="lc0-analysis-content"></div>
+              </section>
+              <section class="engine-column maia-engine">
+                <h2>Maia</h2>
+                <div id="maia-analysis-content"></div>
+              </section>
+              <section class="engine-column ply-engine">
+                <div id="analysis-details" class="ply-analysis" hidden>
+                  <h2>Analiza półruchu</h2>
+                  <div id="analysis-details-content"></div>
+                </div>
+              </section>
+            </div>
+          </aside>
           <div class="board-column">
             <div id="board-wrap" class="board-wrap"><div id="board"></div></div>
             <div class="board-controls">
               <button type="button" id="flip-board-button" class="button" title="Obróć szachownicę (F)">Obróć (F)</button>
+              <button type="button" id="toggle-analysis-chart-button" class="button subtle">Wykres oceny</button>
               <span id="move-counter" class="muted"></span>
             </div>
             <div class="navigation" aria-label="Nawigacja po ruchach">
@@ -104,26 +130,6 @@
             <h2>Ruchy</h2>
             <div id="moves-list" class="moves-list"></div>
           </aside>
-        </div>
-        <div id="engine-analysis-grid" class="engine-analysis-grid" hidden>
-          <section class="engine-column stockfish-engine">
-            <h2>Top Stockfish</h2>
-            <div id="top-stockfish-content"></div>
-          </section>
-          <section class="engine-column lc0-engine">
-            <h2>Lc0</h2>
-            <div id="lc0-analysis-content"></div>
-          </section>
-          <section class="engine-column maia-engine">
-            <h2>Maia</h2>
-            <div id="maia-analysis-content"></div>
-          </section>
-          <section class="engine-column ply-engine">
-            <div id="analysis-details" class="ply-analysis" hidden>
-              <h2>Analiza półruchu</h2>
-              <div id="analysis-details-content"></div>
-            </div>
-          </section>
         </div>
         <div id="analysis-wdl-chart" class="analysis-wdl-chart" hidden>
           <div class="analysis-chart-toolbar">
@@ -154,7 +160,7 @@
           </section>
         </div>
         <div class="engine-tab-note">
-          <p class="muted">Lc0 i Maia są widoczne w czterech kolumnach pod szachownicą.</p>
+          <p class="muted">Lc0 i Maia są widoczne w kompaktowych boxach po lewej stronie szachownicy.</p>
           <button type="button" class="button small" data-game-tab="board">Pokaż kolumny silników</button>
         </div>
       </div>

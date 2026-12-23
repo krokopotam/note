@@ -32,6 +32,7 @@ const state = {
   analysisChart: null,
   analysisChartObserver: null,
   gameTab: 'board',
+  chartVisible: false,
 };
 
 function element(tag, className, text) {
@@ -168,16 +169,9 @@ function renderEngineAnalysis() {
     const best = engine.multipv?.[0];
     const score = best?.mate != null ? `mat ${best.mate}` : best?.score_cp != null ? `${best.score_cp} cp` : '—';
     addMeta(stockfish, [
-      ['Najlepsza PV', (best?.pv_san || best?.pv_uci || []).join(' ') || '—'],
+      ['PV', (best?.pv_san || best?.pv_uci || []).join(' ') || '—'],
       ['Wynik', score],
-      ['WDL', best?.wdl ? best.wdl.map((value) => `${Math.round(value / 10)}%`).join(' / ') : '—'],
     ]);
-    const otherVariants = engine.multipv?.slice(1, 3) || [];
-    for (const [index, variant] of otherVariants.entries()) {
-      const line = (variant.pv_san || variant.pv_uci || []).join(' ') || '—';
-      const variantScore = variant.mate != null ? `mat ${variant.mate}` : variant.score_cp != null ? `${variant.score_cp} cp` : '—';
-      stockfish.append(element('p', 'stockfish-variant', `${index + 2}. ${line} · ${variantScore}`));
-    }
   }
 
   addMeta(lichess, [
@@ -194,7 +188,7 @@ function renderEngineAnalysis() {
     link.rel = 'noopener noreferrer';
     lichess.append(link);
   }
-  lichess.append(element('p', 'muted', 'Lichess dostarcza PGN. Oceny Stockfisha, Lc0 i Mai są pokazane w osobnych kolumnach.'));
+  lichess.append(element('p', 'muted', 'Lichess dostarcza PGN. Oceny Stockfisha, Lc0 i Mai są widoczne po lewej stronie szachownicy.'));
 
   const renderEngine = (container, engine, kind) => {
     if (!ply) {
@@ -205,18 +199,14 @@ function renderEngineAnalysis() {
     if (kind === 'lc0') {
       const best = engine?.multipv?.[0];
       addMeta(container, [
-        ['Najlepsza PV', (best?.pv_san || best?.pv_uci || []).join(' ') || '—'],
-        ['WDL', best?.wdl ? best.wdl.map((value) => `${Math.round(value / 10)}%`).join(' / ') : '—'],
-        ['Policy', `${Object.keys(engine?.policy || {}).length} ruchów`],
+        ['PV', (best?.pv_san || best?.pv_uci || []).join(' ') || '—'],
       ]);
     } else {
       addMeta(container, [
         ['Wynik białych', percent(engine?.white_expected_score)],
-        ['Model', engine?.model || 'Maia-2'],
-        ['Policy', `${Object.keys(engine?.policy || {}).length} ruchów`],
       ]);
     }
-    const policy = Object.entries(engine?.policy || {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const policy = Object.entries(engine?.policy || {}).sort((a, b) => b[1] - a[1]).slice(0, 3);
     if (!policy.length) {
       container.append(element('p', 'muted', 'Brak danych policy dla tej pozycji.'));
       return;
@@ -663,30 +653,29 @@ function showAnalysisDetails(plyNumber) {
     return;
   }
   $('analysis-details').hidden = false;
+  const percent = (value) => value == null ? '—' : `${(value * 100).toFixed(1)}%`;
   const list = element('dl', 'analysis-detail-grid');
   const rows = [
     ['Półruch', ply.san || 'pozycja'],
-    ['WDL przed', ply.expected_before == null ? '—' : `${(ply.expected_before * 100).toFixed(1)}%`],
-    ['WDL po', ply.expected_after == null ? '—' : `${(ply.expected_after * 100).toFixed(1)}%`],
-    ['Spadek', ply.wdl_drop == null ? '—' : `${(ply.wdl_drop * 100).toFixed(1)} pp`],
-    ['Klasa', ply.error_class || ply.candidate || '—'],
+    ['WDL', `${percent(ply.expected_before)} → ${percent(ply.expected_after)}`],
+    ['Spadek / klasa', (ply.wdl_drop == null ? '—' : `${(ply.wdl_drop * 100).toFixed(1)} pp`) + ' · ' + (ply.error_class || ply.candidate || '—')],
   ];
   for (const [label, value] of rows) list.append(element('dt', '', label), element('dd', '', String(value)));
   container.append(list);
 
   const metrics = ply.refutation_metrics || {};
   const metricsList = element('dl', 'analysis-detail-grid');
-  for (const [label, value] of [
-    ['Maia refutation', metrics.maia_refutation_prob == null ? '—' : `${(metrics.maia_refutation_prob * 100).toFixed(1)}%`],
-    ['Wygrywające odpowiedzi', metrics.winning_replies_count ?? '—'],
-  ]) metricsList.append(element('dt', '', label), element('dd', '', String(value)));
+  metricsList.append(
+    element('dt', '', 'Refutacja'),
+    element('dd', '', `${percent(metrics.maia_refutation_prob)} · ${metrics.winning_replies_count ?? 0} odp.`),
+  );
   container.append(metricsList);
 
   const mistake = state.analysisMistakes.get(plyNumber);
   if (mistake?.tags?.length) {
     container.append(element('h3', '', 'Tagi i uzasadnienie'));
     const tags = element('div', 'analysis-tags');
-    for (const tag of mistake.tags) {
+    for (const tag of mistake.tags.slice(0, 2)) {
       const item = element('div', 'analysis-tag');
       item.append(element('strong', '', tag.tag), element('span', '', tag.evidence || ''));
       tags.append(item);
@@ -694,7 +683,11 @@ function showAnalysisDetails(plyNumber) {
     container.append(tags);
   }
   const bestLine = ply.stockfish_after?.multipv?.[0]?.pv_san || ply.stockfish_after?.multipv?.[0]?.pv_uci || [];
-  if (bestLine.length) container.append(element('p', '', `Linia refutacji: ${bestLine.join(' ')}`));
+  if (bestLine.length) {
+    const line = element('p', 'refutation-line', `Linia refutacji: ${bestLine.join(' ')}`);
+    line.title = line.textContent;
+    container.append(line);
+  }
 }
 
 function renderWdlChart(result) {
@@ -712,8 +705,9 @@ function renderWdlChart(result) {
   clear(container);
 
   const points = buildChartPoints(result);
-  panel.hidden = points.length === 0;
-  if (!points.length) {
+  const shouldShow = state.chartVisible && points.length > 0;
+  panel.hidden = !shouldShow;
+  if (!shouldShow) {
     caption.textContent = '';
     return;
   }
@@ -896,6 +890,7 @@ function renderAnalysis(result) {
   renderWdlChart(result);
   showAnalysisDetails(state.ply);
   renderEngineAnalysis();
+  updateChartToggle();
 }
 
 function updateAnalysisProgress(local) {
@@ -935,6 +930,13 @@ async function cancelAnalysis() {
   } catch (error) { notify(error.message, 'error'); }
 }
 
+function updateChartToggle() {
+  const button = $('toggle-analysis-chart-button');
+  if (!button) return;
+  button.textContent = state.chartVisible ? 'Ukryj wykres' : 'Wykres oceny';
+  button.disabled = !state.analysisResult;
+}
+
 function renderGame() {
   const game = state.game;
   if (!game) return;
@@ -945,6 +947,7 @@ function renderGame() {
     : game.analysis_status || 'Nieprzeanalizowana';
   $('analysis-status').textContent = analysisStatus;
   $('analyze-button').disabled = ['queued', 'running', 'loading', 'analyzing', 'cancelling'].includes(state.analysisStatus);
+  updateChartToggle();
   $('game-note').value = game.note || '';
   const details = $('game-details');
   clear(details);
@@ -985,6 +988,7 @@ async function openGame(id, requestedPly = null) {
     state.analysisJobId = null;
     state.analysisResult = null;
     state.analysisStatus = '';
+    state.chartVisible = false;
     state.analysisMistakes.clear();
     const data = await api(`/chess/games/${id}`);
     state.game = data.game;
@@ -1057,6 +1061,7 @@ async function analyzeGame() {
   state.analysisResult = null;
   state.analysisStatus = '';
   state.analysisMistakes.clear();
+  updateChartToggle();
   renderMoves();
   $('analysis-wdl-chart').hidden = true;
   $('analysis-details').hidden = true;
@@ -1227,6 +1232,15 @@ function bindEvents() {
   $('copy-current-pgn-button').addEventListener('click', () => copyText(pgnUpTo(state.parsed, state.ply), 'PGN do ruchu'));
   $('save-note-button').addEventListener('click', saveNote);
   $('analyze-button').addEventListener('click', analyzeGame);
+  $('toggle-analysis-chart-button').addEventListener('click', () => {
+    if (!state.analysisResult) {
+      notify('Najpierw uruchom analizę.', 'error');
+      return;
+    }
+    state.chartVisible = !state.chartVisible;
+    renderWdlChart(state.analysisResult);
+    updateChartToggle();
+  });
   for (const [id, key] of [['analysis-toggle-maia', 'maia'], ['analysis-toggle-lc0', 'lc0']]) {
     $(id).addEventListener('change', (event) => {
       state.analysisLayers[key] = event.target.checked;
