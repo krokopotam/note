@@ -66,7 +66,14 @@
         <h1 id="game-title"></h1>
         <span id="game-subtitle" class="game-subtitle muted"></span>
         <span id="analysis-status" class="badge"></span>
+        <nav class="game-tabs" role="tablist" aria-label="Widoki partii">
+          <button type="button" class="game-tab active" data-game-tab="board" role="tab" aria-selected="true">Szachownica</button>
+          <button type="button" class="game-tab" data-game-tab="engines" role="tab" aria-selected="false">Lichess</button>
+          <button type="button" class="game-tab" data-game-tab="info" role="tab" aria-selected="false">Szczegóły partii</button>
+        </nav>
+        <span class="game-top-spacer"></span>
         <button type="button" id="edit-game-button" class="button">Edytuj</button>
+        <button type="button" id="analyze-button" class="button primary analyze-button">Uruchom analizę</button>
         <details class="analysis-more">
           <summary class="analysis-more-button" aria-label="Więcej opcji" title="Więcej opcji">•••</summary>
           <div class="analysis-more-menu">
@@ -86,14 +93,6 @@
             <p class="analysis-quality-note muted">Puste = preset/serwer. Maia rapid: Elo, bez depth/nodes.</p>
           </div>
         </details>
-      </div>
-      <div class="game-tabs-row">
-        <div class="game-tabs" role="tablist" aria-label="Widoki partii">
-          <button type="button" class="game-tab active" data-game-tab="board" role="tab" aria-selected="true">Szachownica</button>
-          <button type="button" class="game-tab" data-game-tab="engines" role="tab" aria-selected="false">Lichess</button>
-          <button type="button" class="game-tab" data-game-tab="info" role="tab" aria-selected="false">Szczegóły partii</button>
-        </div>
-        <button type="button" id="analyze-button" class="button primary analyze-button">Uruchom analizę</button>
       </div>
       <div id="analysis-job-strip" class="analysis-job-strip" hidden>
         <span id="analysis-job-status" class="muted"></span>

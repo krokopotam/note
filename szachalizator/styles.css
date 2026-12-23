@@ -106,10 +106,10 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .game-top-row .button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
 .game-top-row .badge { padding: 2px 7px; font-size: 11px; }
 .game-top-row .analysis-more { margin-left: auto; }
-.game-tabs-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.analyze-button { margin-left: auto; min-height: 28px; padding: 3px 10px; font-size: 12px; }
+.game-top-spacer { flex: 1; }
+.analyze-button { min-height: 26px; padding: 2px 10px; font-size: 12px; }
 .analysis-menu-chart { width: 100%; margin-bottom: 6px; min-height: 26px; font-size: 12px; }
-.game-tabs { display: flex; gap: 2px; flex-wrap: wrap; flex: 1; margin: 0; border-bottom: 1px solid var(--line); }
+.game-tabs { display: flex; gap: 2px; margin: 0; border-bottom: 1px solid var(--line); }
 .game-tab { padding: 5px 10px; color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; font-size: 13px; }
 .game-tab:hover, .game-tab.active { color: var(--text); border-bottom-color: var(--accent); }
 .game-tab-panel { min-width: 0; }
@@ -259,8 +259,13 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 @media (max-width: 520px) {
   main { padding: 12px; }
   .section-heading { flex-direction: column; }
-  .game-top-row { gap: 5px; }
-  #game-title { font-size: 15px; }
+  .game-top-row { gap: 4px; }
+  #game-title { font-size: 14px; max-width: 38vw; overflow: hidden; text-overflow: ellipsis; }
+  .game-top-row .button { min-height: 24px; padding: 1px 7px; font-size: 11px; }
+  .game-top-row .badge { padding: 1px 6px; font-size: 10px; }
+  .game-top-spacer { display: none; }
+  .game-top-row .analysis-more { margin-left: auto; }
+  .game-tabs { order: 4; flex-basis: 100%; }
   .game-subtitle { flex-basis: 100%; order: 5; }
   .actions { justify-content: flex-start; }
   .form-grid { grid-template-columns: 1fr; }
