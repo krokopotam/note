@@ -143,19 +143,42 @@ function renderEngineAnalysis() {
   const lichess = $('lichess-analysis-content');
   const lc0 = $('lc0-analysis-content');
   const maia = $('maia-analysis-content');
-  if (!lichess || !lc0 || !maia) return;
+  const stockfish = $('top-stockfish-content');
+  const grid = $('engine-analysis-grid');
+  if (!lichess || !lc0 || !maia || !stockfish || !grid) return;
   clear(lichess);
   clear(lc0);
   clear(maia);
+  clear(stockfish);
   const game = state.game;
   if (!game) return;
   const ply = state.analysisResult?.plies?.find((item) => item.ply === state.ply);
+  grid.hidden = !state.analysisResult || !ply;
   const percent = (value) => Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '—';
   const addMeta = (container, rows) => {
     const list = element('dl', 'engine-meta');
     for (const [label, value] of rows) list.append(element('dt', '', label), element('dd', '', String(value)));
     container.append(list);
   };
+
+  if (!ply) {
+    stockfish.append(element('p', 'empty', 'Wybierz półruch, aby zobaczyć Top Stockfisha.'));
+  } else {
+    const engine = ply.stockfish_after || {};
+    const best = engine.multipv?.[0];
+    const score = best?.mate != null ? `mat ${best.mate}` : best?.score_cp != null ? `${best.score_cp} cp` : '—';
+    addMeta(stockfish, [
+      ['Najlepsza PV', (best?.pv_san || best?.pv_uci || []).join(' ') || '—'],
+      ['Wynik', score],
+      ['WDL', best?.wdl ? best.wdl.map((value) => `${Math.round(value / 10)}%`).join(' / ') : '—'],
+    ]);
+    const otherVariants = engine.multipv?.slice(1, 3) || [];
+    for (const [index, variant] of otherVariants.entries()) {
+      const line = (variant.pv_san || variant.pv_uci || []).join(' ') || '—';
+      const variantScore = variant.mate != null ? `mat ${variant.mate}` : variant.score_cp != null ? `${variant.score_cp} cp` : '—';
+      stockfish.append(element('p', 'stockfish-variant', `${index + 2}. ${line} · ${variantScore}`));
+    }
+  }
 
   addMeta(lichess, [
     ['Źródło', game.source || '—'],
@@ -659,14 +682,6 @@ function showAnalysisDetails(plyNumber) {
   ]) metricsList.append(element('dt', '', label), element('dd', '', String(value)));
   container.append(metricsList);
 
-  const stockfish = ply.stockfish_after || {};
-  container.append(element('h3', '', 'Top Stockfish'));
-  for (const [index, variant] of (stockfish.multipv || []).slice(0, 3).entries()) {
-    const san = (variant.pv_san || variant.pv_uci || []).join(' ');
-    const score = variant.mate != null ? `mat ${variant.mate}` : variant.score_cp == null ? '—' : `${variant.score_cp} cp`;
-    container.append(element('p', '', `${index + 1}. ${san || '—'} · ${score} · WDL ${JSON.stringify(variant.wdl || null)}`));
-  }
-  container.append(button('Pełna analiza Lc0 i Mai →', () => showGameTab('engines'), 'button small'));
   const mistake = state.analysisMistakes.get(plyNumber);
   if (mistake?.tags?.length) {
     container.append(element('h3', '', 'Tagi i uzasadnienie'));
@@ -678,7 +693,7 @@ function showAnalysisDetails(plyNumber) {
     }
     container.append(tags);
   }
-  const bestLine = stockfish.multipv?.[0]?.pv_san || stockfish.multipv?.[0]?.pv_uci || [];
+  const bestLine = ply.stockfish_after?.multipv?.[0]?.pv_san || ply.stockfish_after?.multipv?.[0]?.pv_uci || [];
   if (bestLine.length) container.append(element('p', '', `Linia refutacji: ${bestLine.join(' ')}`));
 }
 

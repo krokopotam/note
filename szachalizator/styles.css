@@ -120,6 +120,19 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 .maia-engine .engine-prob-fill { background: #f6ad55; }
 .engine-prob-value { color: var(--muted); font-size: 11px; text-align: right; }
 .engine-link { display: inline-block; margin: 4px 0 10px; color: var(--accent); }
+.engine-analysis-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; max-width: 1100px; margin: 14px auto 0; }
+.engine-analysis-grid .engine-column { padding: 10px; }
+.engine-analysis-grid h2 { margin-bottom: 6px; font-size: 14px; }
+.engine-analysis-grid .engine-meta { grid-template-columns: 82px minmax(0, 1fr); gap: 4px 8px; margin-bottom: 8px; font-size: 12px; }
+.engine-analysis-grid .engine-policy { gap: 5px; }
+.engine-analysis-grid .engine-policy-row { grid-template-columns: 40px minmax(0, 1fr) 42px; gap: 5px; }
+.engine-analysis-grid .ply-analysis { padding: 0; }
+.engine-analysis-grid .analysis-detail-grid { grid-template-columns: 88px minmax(0, 1fr); gap: 4px 8px; font-size: 12px; }
+.engine-analysis-grid .analysis-tags { gap: 5px; }
+.engine-analysis-grid .analysis-tag { padding: 6px; font-size: 12px; }
+.engine-analysis-grid .stockfish-variant { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+.engine-columns.single-engine { grid-template-columns: minmax(0, 720px); }
+.engine-tab-note { max-width: 720px; margin: 12px auto 0; }
 .game-layout { display: grid; grid-template-columns: minmax(280px, 620px) minmax(280px, 1fr); gap: 22px; align-items: start; }
 .board-column { min-width: 0; }
 .board-wrap { position: relative; width: 100%; max-width: 620px; }
@@ -195,10 +208,12 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 @media (max-width: 1000px) {
   .board-workspace { grid-template-columns: minmax(280px, 620px) minmax(220px, 280px); }
   .engine-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .engine-analysis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lichess-engine { grid-column: 1 / -1; }
 }
 @media (max-width: 700px) {
-  .board-workspace, .game-info-grid, .engine-columns { grid-template-columns: 1fr; }
+  .board-workspace, .game-info-grid, .engine-columns, .engine-analysis-grid { grid-template-columns: 1fr; }
+  .engine-columns.single-engine { grid-template-columns: 1fr; }
   .lichess-engine { grid-column: auto; }
   .moves-column { max-width: 700px; width: 100%; margin: 0 auto; }
   .moves-column .moves-list { max-height: 340px; }

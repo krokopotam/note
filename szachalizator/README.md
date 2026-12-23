@@ -78,8 +78,10 @@ w `vendor/`; podmiana plików statycznych nie wymaga zmiany bundlera.
 
 ## Widok partii i wykres analizy
 
-Widok partii ma trzy zakładki: **Szachownica** (plansza, ruchy i analiza półruchu pod nią),
-**Analiza silników** (Lichess, Lc0 i Maia w osobnych kolumnach) oraz **Szczegóły partii**.
+Widok partii ma trzy zakładki: **Szachownica** (plansza, ruchy oraz cztery równe kolumny
+Top Stockfish / Lc0 / Maia / Analiza półruchu pod nią), **Lichess** (źródło i link do partii)
+oraz **Szczegóły partii**. Karty silników są kompaktowe i mają tę samą szerokość co plansza
+z listą ruchów.
 Wykres pokazuje wynik białych oraz przewagę na osi, linię równej pozycji i osobny punkt dla
 każdego półruchu. Stockfish jest linią główną; przyciski **Maia** i **Lc0** włączają lub wyłączają
 dodatkowe kolorowe serie. Aktywny ruch na szachownicy jest podświetlony na wykresie, a kliknięcie

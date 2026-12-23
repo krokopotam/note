@@ -69,7 +69,7 @@
       </div>
       <div class="game-tabs" role="tablist" aria-label="Widoki partii">
         <button type="button" class="game-tab active" data-game-tab="board" role="tab" aria-selected="true">Szachownica</button>
-        <button type="button" class="game-tab" data-game-tab="engines" role="tab" aria-selected="false">Analiza silników</button>
+        <button type="button" class="game-tab" data-game-tab="engines" role="tab" aria-selected="false">Lichess</button>
         <button type="button" class="game-tab" data-game-tab="info" role="tab" aria-selected="false">Szczegóły partii</button>
       </div>
 
@@ -99,15 +99,31 @@
             </div>
             <label class="fen-label">Aktualny FEN</label>
             <div class="copy-row"><code id="current-fen"></code><button type="button" id="copy-fen-button" class="button subtle">Kopiuj</button></div>
-            <div id="analysis-details" class="panel-section ply-analysis" hidden>
-              <h2>Analiza półruchu</h2>
-              <div id="analysis-details-content"></div>
-            </div>
           </div>
           <aside class="moves-column panel-section">
             <h2>Ruchy</h2>
             <div id="moves-list" class="moves-list"></div>
           </aside>
+        </div>
+        <div id="engine-analysis-grid" class="engine-analysis-grid" hidden>
+          <section class="engine-column stockfish-engine">
+            <h2>Top Stockfish</h2>
+            <div id="top-stockfish-content"></div>
+          </section>
+          <section class="engine-column lc0-engine">
+            <h2>Lc0</h2>
+            <div id="lc0-analysis-content"></div>
+          </section>
+          <section class="engine-column maia-engine">
+            <h2>Maia</h2>
+            <div id="maia-analysis-content"></div>
+          </section>
+          <section class="engine-column ply-engine">
+            <div id="analysis-details" class="ply-analysis" hidden>
+              <h2>Analiza półruchu</h2>
+              <div id="analysis-details-content"></div>
+            </div>
+          </section>
         </div>
         <div id="analysis-wdl-chart" class="analysis-wdl-chart" hidden>
           <div class="analysis-chart-toolbar">
@@ -131,19 +147,15 @@
       </div>
 
       <div id="game-tab-engines" class="game-tab-panel" data-game-tab-panel="engines" role="tabpanel" hidden>
-        <div class="engine-columns">
+        <div class="engine-columns single-engine">
           <section class="engine-column lichess-engine">
             <h2>Lichess</h2>
             <div id="lichess-analysis-content"></div>
           </section>
-          <section class="engine-column lc0-engine">
-            <h2>Lc0</h2>
-            <div id="lc0-analysis-content"></div>
-          </section>
-          <section class="engine-column maia-engine">
-            <h2>Maia</h2>
-            <div id="maia-analysis-content"></div>
-          </section>
+        </div>
+        <div class="engine-tab-note">
+          <p class="muted">Lc0 i Maia są widoczne w czterech kolumnach pod szachownicą.</p>
+          <button type="button" class="button small" data-game-tab="board">Pokaż kolumny silników</button>
         </div>
       </div>
 
