@@ -173,14 +173,26 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 .details { display: grid; grid-template-columns: 90px 1fr; gap: 5px 10px; margin: 0 0 14px; }
 .details dt { color: var(--muted); }
 .details dd { margin: 0; overflow-wrap: anywhere; }
-.analysis-settings { margin-bottom: 10px; }
-.analysis-settings summary { cursor: pointer; color: var(--muted); font-size: 12px; user-select: none; }
-.analysis-settings[open] summary { margin-bottom: 8px; color: var(--text); }
-.analysis-settings .analysis-controls { margin-bottom: 0; }
-.analysis-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: end; margin-bottom: 14px; }
-.analysis-controls progress { grid-column: 1 / -1; width: 100%; }
-.engine-quality-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.analysis-quality-note { grid-column: 1 / -1; margin: 0; font-size: 11px; }
+.analysis-settings-compact { display: grid; gap: 4px; margin: 0 0 8px; padding: 6px 8px; }
+.analysis-settings-row { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 26px; }
+.analysis-settings-primary { flex-wrap: nowrap; }
+.analysis-compact-field { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.analysis-compact-field input, .analysis-compact-field select { width: 62px; min-height: 26px; margin: 0; padding: 2px 4px; font-size: 11px; border-radius: 4px; }
+.analysis-compact-field select { width: 82px; }
+.analysis-more { position: relative; margin-left: auto; flex: 0 0 auto; }
+.analysis-more-button { display: flex; align-items: center; justify-content: center; width: 28px; height: 26px; padding: 0; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 4px; font-size: 14px; line-height: 1; list-style: none; }
+.analysis-more-button::-webkit-details-marker { display: none; }
+.analysis-more-button:hover, .analysis-more[open] .analysis-more-button { color: var(--text); border-color: var(--accent); }
+.analysis-more-menu { position: absolute; z-index: 30; top: calc(100% + 5px); right: 0; width: min(480px, calc(100vw - 48px)); padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 8px 24px #0008; }
+.analysis-more:not([open]) .analysis-more-menu { display: none; }
+.analysis-more[open] .analysis-more-menu { display: block; }
+.analysis-more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.analysis-more-grid label { display: grid; gap: 2px; font-size: 10px; }
+.analysis-more-grid input { min-height: 26px; margin: 0; padding: 2px 4px; font-size: 11px; border-radius: 4px; }
+.analysis-quality-note { margin: 6px 0 0; font-size: 10px; }
+#analysis-job-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
+#cancel-analysis-button { min-height: 24px; padding: 2px 6px; font-size: 11px; }
+.analysis-settings-secondary progress { width: 140px; max-width: 35%; height: 6px; margin: 0 0 0 auto; }
 #analysis-wdl-chart { grid-column: 2 / 4; grid-row: 2; min-width: 0; margin: 0; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .analysis-chart-toolbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
 .analysis-chart-toolbar h2 { margin-bottom: 2px; font-size: 14px; }
@@ -226,8 +238,13 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
   .form-grid { grid-template-columns: 1fr; }
   .list-card { align-items: flex-start; flex-direction: column; }
   .moves-list { max-height: 300px; }
-  .analysis-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .engine-quality-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .analysis-settings-compact { gap: 3px; margin-bottom: 6px; padding: 4px 5px; }
+  .analysis-settings-row { gap: 3px; min-height: 24px; }
+  .analysis-compact-field { gap: 2px; font-size: 10px; }
+  .analysis-compact-field input { width: 46px; min-height: 24px; padding: 1px 2px; }
+  .analysis-compact-field select { width: 64px; }
+  .analysis-more-button { width: 26px; height: 24px; }
+  .analysis-more-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .analysis-chart-toolbar { flex-direction: column; }
   .brand { min-width: 0; }
   .topbar > .button { margin-left: auto; }

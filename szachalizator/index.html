@@ -75,27 +75,37 @@
       </div>
 
       <div id="game-tab-board" class="game-tab-panel" data-game-tab-panel="board" role="tabpanel">
-        <details class="analysis-settings">
-          <summary>Ustawienia analizy i jakości silników</summary>
-          <div class="analysis-controls card">
-            <label>Tryb analizy
-              <select id="analysis-preset"><option value="quick">Szybka — SF 20 tys. / Lc0 2 tys.</option><option value="deep">Dokładna — SF 100 tys. / Lc0 10 tys.</option></select>
+        <section class="analysis-settings-compact card" aria-label="Ustawienia analizy">
+          <div class="analysis-settings-row analysis-settings-primary">
+            <label class="analysis-compact-field">Tryb
+              <select id="analysis-preset"><option value="quick">Szybka</option><option value="deep">Dokładna</option></select>
             </label>
-            <label>Elo białego<input id="analysis-white-elo" type="number" min="100" max="3500" placeholder="domyślne"></label>
-            <label>Elo czarnego<input id="analysis-black-elo" type="number" min="100" max="3500" placeholder="domyślne"></label>
-            <div class="engine-quality-grid">
-              <label>Stockfish — węzły (opcjonalnie)<input id="analysis-stockfish-nodes" type="number" min="1" max="10000000" placeholder="20000 / 100000" title="Nadpisanie limitu preset; dotyczy jednej pozycji"></label>
-              <label>Lc0 — węzły (opcjonalnie)<input id="analysis-lc0-nodes" type="number" min="1" max="10000000" placeholder="2000 / 10000" title="Nadpisanie limitu preset; dotyczy jednej pozycji"></label>
-              <label>Warianty MultiPV (SF + Lc0)<input id="analysis-multipv" type="number" min="1" max="10" placeholder="domyślne: 3"></label>
-              <label>Stockfish Threads<input id="analysis-stockfish-threads" type="number" min="1" max="16" placeholder="domyślne: 1"></label>
-              <label>Stockfish Hash (MB)<input id="analysis-stockfish-hash" type="number" min="16" max="1024" placeholder="domyślne: 16"></label>
-            </div>
-            <p class="analysis-quality-note muted">Limity węzłów dotyczą jednej pozycji; puste pole = limit presetu. Puste pola parametrów = konfiguracja serwera. Maia-2 rapid nie ma depth/nodes — używa Elo białego i czarnego.</p>
-            <button type="button" id="cancel-analysis-button" class="button danger" hidden>Anuluj</button>
+            <label class="analysis-compact-field" title="Elo białego, domyślnie 1500">Biały
+              <input id="analysis-white-elo" type="number" min="100" max="3500" placeholder="Elo" aria-label="Elo białego">
+            </label>
+            <label class="analysis-compact-field" title="Elo czarnego, domyślnie 1500">Czarny
+              <input id="analysis-black-elo" type="number" min="100" max="3500" placeholder="Elo" aria-label="Elo czarnego">
+            </label>
+            <details class="analysis-more">
+              <summary class="analysis-more-button" aria-label="Więcej opcji analizy" title="Więcej opcji analizy">•••</summary>
+              <div class="analysis-more-menu">
+                <div class="analysis-more-grid">
+                  <label>SF węzły<input id="analysis-stockfish-nodes" type="number" min="1" max="10000000" placeholder="preset" title="Opcjonalnie; węzły na jedną pozycję"></label>
+                  <label>Lc0 węzły<input id="analysis-lc0-nodes" type="number" min="1" max="10000000" placeholder="preset" title="Opcjonalnie; węzły na jedną pozycję"></label>
+                  <label>MultiPV<input id="analysis-multipv" type="number" min="1" max="10" placeholder="3"></label>
+                  <label>SF Threads<input id="analysis-stockfish-threads" type="number" min="1" max="16" placeholder="1"></label>
+                  <label>SF Hash MB<input id="analysis-stockfish-hash" type="number" min="16" max="1024" placeholder="16"></label>
+                </div>
+                <p class="analysis-quality-note muted">Puste = preset/serwer. Maia rapid: Elo, bez depth/nodes.</p>
+              </div>
+            </details>
+          </div>
+          <div class="analysis-settings-row analysis-settings-secondary">
             <span id="analysis-job-status" class="muted"></span>
+            <button type="button" id="cancel-analysis-button" class="button danger" hidden>Anuluj</button>
             <progress id="analysis-progress" max="100" value="0"></progress>
           </div>
-        </details>
+        </section>
         <div class="board-workspace">
           <aside class="analysis-sidebar">
             <div id="engine-analysis-grid" class="engine-analysis-grid" hidden>

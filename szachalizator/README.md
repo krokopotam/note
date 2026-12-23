@@ -72,7 +72,7 @@ inaczej API pokazuje komunikat o wymaganym logowaniu zamiast „nie znaleziono p
   `multipart/form-data` do `CHESS_ANALYSIS_GM_PATH` (domyślnie `/api/gm-database/upload`).
   backend `note` nie przetwarza, nie buforuje i nie zapisuje pliku; token i adres pozostają po stronie backendu.
 - `backend/src/domain/chessAnalysis.js` jest jedynym miejscem HTTP do Stockfish/Lc0/Maia i bazy GM.
-- Panel **Ustawienia analizy i jakości silników** wysyła presety `quick`/`deep`, opcjonalne
+- Kompaktowy panel analizy wysyła presety `quick`/`deep`, opcjonalne
   `limits.stockfish`/`limits.lc0` (węzły na pozycję) oraz `engine_options`:
   `multi_pv` (1–10), `stockfish_threads` (1–16) i `stockfish_hash` (16–1024 MB).
   Stockfish i Lc0 domyślnie analizują quick: 20 000/2 000 węzłów, deep: 100 000/10 000.
@@ -86,8 +86,9 @@ w `vendor/`; podmiana plików statycznych nie wymaga zmiany bundlera.
 Widok partii ma trzy zakładki: **Szachownica** (lewy stos wszystkich czterech kompaktowych
 boxów: Top Stockfish / Lc0 / Maia / Analiza półruchu oraz prawa kolumna z planszą, wąską listą
 ruchów, wykresem oraz zakładkami **FEN** i **Opcje planszy**), **Lichess**
-(źródło i link do partii) oraz **Szczegóły partii**. Ustawienia analizy są składane, a wykres jest otwarty domyślnie,
-żeby analiza, plansza i ruchy były widoczne razem bez długiego scrolla.
+(źródło i link do partii) oraz **Szczegóły partii**. Panel analizy zajmuje dwa kompaktowe wiersze;
+zaawansowane opcje są ukryte pod **•••**, a wykres jest otwarty domyślnie, żeby analiza, plansza
+i ruchy były widoczne razem bez długiego scrolla.
 Pod planszą są przyciski zmiany ruchu, a poniżej znajdują się zakładki **FEN**
 (kopiowanie FEN i obrót) oraz **Opcje planszy** (strzałka ostatniego ruchu, domyślnie włączona).
 **Ocena pozycji rozciąga się na szerokość planszy i listy ruchów**, zaczynając się pod listą ruchów. Lewy stos
