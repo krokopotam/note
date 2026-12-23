@@ -59,7 +59,7 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 .button.subtle { background: transparent; }
 .button.danger { color: var(--danger); }
 .button.small { min-height: 28px; padding: 3px 8px; font-size: 12px; }
-.back-button { margin-bottom: 14px; padding-left: 0; border: 0; }
+.back-button { margin-bottom: 6px; padding-left: 0; border: 0; }
 .notice { max-width: 1500px; margin: 12px auto 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
 .notice.error { color: #ffd0d0; border-color: #885252; background: #352125; }
 .notice.success { color: var(--success); border-color: #386648; }
@@ -95,9 +95,14 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 .narrow-view { max-width: 760px; margin: 0 auto; }
 .narrow-view > p { color: var(--muted); }
 .badge { display: inline-block; padding: 4px 8px; border: 1px solid var(--line); border-radius: 20px; color: var(--muted); white-space: nowrap; }
-.game-heading { align-items: center; }
-.game-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; border-bottom: 1px solid var(--line); }
-.game-tab { padding: 8px 12px; color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; }
+#game-view .game-heading { align-items: center; gap: 8px; margin-bottom: 6px; }
+#game-view .game-heading h1 { margin-bottom: 1px; font-size: 18px; }
+#game-view .game-heading p { font-size: 11px; }
+#game-view .game-heading .button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+#game-view .badge { padding: 2px 7px; font-size: 11px; }
+.game-tabs-row { display: flex; align-items: center; gap: 8px; }
+.game-tabs { display: flex; gap: 2px; flex-wrap: wrap; flex: 1; margin: 0; border-bottom: 1px solid var(--line); }
+.game-tab { padding: 5px 10px; color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; font-size: 13px; }
 .game-tab:hover, .game-tab.active { color: var(--text); border-bottom-color: var(--accent); }
 .game-tab-panel { min-width: 0; }
 .board-workspace { display: grid; grid-template-columns: minmax(210px, 250px) minmax(0, 1fr); gap: 12px; align-items: start; justify-content: center; max-width: 1100px; margin: 0 auto; }
@@ -173,26 +178,23 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 .details { display: grid; grid-template-columns: 90px 1fr; gap: 5px 10px; margin: 0 0 14px; }
 .details dt { color: var(--muted); }
 .details dd { margin: 0; overflow-wrap: anywhere; }
-.analysis-settings-compact { display: grid; gap: 4px; margin: 0 0 8px; padding: 6px 8px; }
-.analysis-settings-row { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 26px; }
-.analysis-settings-primary { flex-wrap: nowrap; }
-.analysis-compact-field { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
-.analysis-compact-field input, .analysis-compact-field select { width: 62px; min-height: 26px; margin: 0; padding: 2px 4px; font-size: 11px; border-radius: 4px; }
-.analysis-compact-field select { width: 82px; }
-.analysis-more { position: relative; margin-left: auto; flex: 0 0 auto; }
+.analysis-job-strip { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; min-height: 22px; }
+.analysis-more { position: relative; flex: 0 0 auto; }
 .analysis-more-button { display: flex; align-items: center; justify-content: center; width: 28px; height: 26px; padding: 0; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 4px; font-size: 14px; line-height: 1; list-style: none; }
 .analysis-more-button::-webkit-details-marker { display: none; }
 .analysis-more-button:hover, .analysis-more[open] .analysis-more-button { color: var(--text); border-color: var(--accent); }
 .analysis-more-menu { position: absolute; z-index: 30; top: calc(100% + 5px); right: 0; width: min(480px, calc(100vw - 48px)); padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 8px 24px #0008; }
 .analysis-more:not([open]) .analysis-more-menu { display: none; }
 .analysis-more[open] .analysis-more-menu { display: block; }
-.analysis-more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.analysis-more-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .analysis-more-grid label { display: grid; gap: 2px; font-size: 10px; }
+.analysis-more-basic { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.analysis-more-basic select { width: 100%; min-height: 24px; margin: 0; padding: 2px 4px; font-size: 11px; border-radius: 4px; }
 .analysis-more-grid input { min-height: 26px; margin: 0; padding: 2px 4px; font-size: 11px; border-radius: 4px; }
 .analysis-quality-note { margin: 6px 0 0; font-size: 10px; }
-#analysis-job-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
-#cancel-analysis-button { min-height: 24px; padding: 2px 6px; font-size: 11px; }
-.analysis-settings-secondary progress { width: 140px; max-width: 35%; height: 6px; margin: 0 0 0 auto; }
+#analysis-job-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+#cancel-analysis-button { min-height: 22px; padding: 1px 6px; font-size: 11px; }
+.analysis-job-strip progress { width: 140px; max-width: 35%; height: 5px; margin: 0 0 0 auto; }
 #analysis-wdl-chart { grid-column: 2 / 4; grid-row: 2; min-width: 0; margin: 0; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .analysis-chart-toolbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
 .analysis-chart-toolbar h2 { margin-bottom: 2px; font-size: 14px; }
@@ -238,11 +240,6 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
   .form-grid { grid-template-columns: 1fr; }
   .list-card { align-items: flex-start; flex-direction: column; }
   .moves-list { max-height: 300px; }
-  .analysis-settings-compact { gap: 3px; margin-bottom: 6px; padding: 4px 5px; }
-  .analysis-settings-row { gap: 3px; min-height: 24px; }
-  .analysis-compact-field { gap: 2px; font-size: 10px; }
-  .analysis-compact-field input { width: 46px; min-height: 24px; padding: 1px 2px; }
-  .analysis-compact-field select { width: 64px; }
   .analysis-more-button { width: 26px; height: 24px; }
   .analysis-more-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .analysis-chart-toolbar { flex-direction: column; }

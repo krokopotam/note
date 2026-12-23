@@ -918,9 +918,11 @@ function updateAnalysisProgress(local) {
   const total = local.total_plies || state.analysisResult?.plies?.length || 0;
   const current = local.current_ply || 0;
   $('analysis-status').textContent = local.status || 'Nieprzeanalizowana';
-  $('analysis-job-status').textContent = local.error || (total ? `${current} / ${total}` : local.status || '');
-  $('analysis-progress').value = local.status === 'completed' ? 100 : total ? Math.min(100, (current / total) * 100) : 0;
   const active = ['queued', 'running', 'loading', 'analyzing', 'cancelling'].includes(local.status);
+  const statusText = local.error || (total ? `${current} / ${total}` : local.status || '');
+  $('analysis-job-status').textContent = statusText;
+  $('analysis-job-strip').hidden = !active && !local.error;
+  $('analysis-progress').value = local.status === 'completed' ? 100 : total ? Math.min(100, (current / total) * 100) : 0;
   $('cancel-analysis-button').hidden = !active;
   $('analyze-button').disabled = active;
   if (local.result) renderAnalysis(local.result);
