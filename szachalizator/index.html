@@ -20,7 +20,10 @@
     </nav>
     <button type="button" id="logout-button" class="button subtle">Wyloguj</button>
   </header>
-  <div id="notice" class="notice" role="status" hidden></div>
+  <div id="notice" class="notice" role="status" hidden>
+    <span id="notice-message"></span>
+    <button type="button" id="notice-close" class="notice-close" aria-label="Zamknij komunikat" title="Zamknij">×</button>
+  </div>
 
   <main>
     <section id="login-view" class="login-card" hidden>

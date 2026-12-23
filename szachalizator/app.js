@@ -55,11 +55,25 @@ function clear(node) {
   node.replaceChildren();
 }
 
+let noticeTimer = null;
+
+function dismissNotice() {
+  clearTimeout(noticeTimer);
+  noticeTimer = null;
+  $('notice').hidden = true;
+}
+
 function notify(message, type = '') {
   const box = $('notice');
-  box.textContent = message;
+  clearTimeout(noticeTimer);
+  if (!message) {
+    box.hidden = true;
+    return;
+  }
+  $('notice-message').textContent = message;
   box.className = `notice ${type}`.trim();
-  box.hidden = !message;
+  box.hidden = false;
+  noticeTimer = setTimeout(dismissNotice, 5000);
 }
 
 function replaceHistory(url) {
@@ -1274,6 +1288,7 @@ function bindEvents() {
   $('pgn-file-read-button').addEventListener('click', readPgnFile);
   $('pgn-file-import-button').addEventListener('click', importSelectedPgn);
   document.querySelectorAll('[data-close]').forEach((item) => item.addEventListener('click', () => $(item.dataset.close).close()));
+  $('notice-close').addEventListener('click', dismissNotice);
   $('edit-game-button').addEventListener('click', () => openGameDialog(state.game));
   $('game-back-button').addEventListener('click', () => { if (state.player) openPlayer(state.player.id); });
   $('flip-board-button').addEventListener('click', () => {
