@@ -67,70 +67,99 @@
           <button type="button" id="analyze-button" class="button primary">Uruchom zaawansowaną analizę</button>
         </div>
       </div>
-      <div class="analysis-controls card">
-        <label>Tryb analizy
-          <select id="analysis-preset"><option value="quick">Szybka</option><option value="deep">Dokładna</option></select>
-        </label>
-        <label>Elo białego<input id="analysis-white-elo" type="number" min="100" max="3500" placeholder="domyślne"></label>
-        <label>Elo czarnego<input id="analysis-black-elo" type="number" min="100" max="3500" placeholder="domyślne"></label>
-        <button type="button" id="cancel-analysis-button" class="button danger" hidden>Anuluj</button>
-        <span id="analysis-job-status" class="muted"></span>
-        <progress id="analysis-progress" max="100" value="0"></progress>
+      <div class="game-tabs" role="tablist" aria-label="Widoki partii">
+        <button type="button" class="game-tab active" data-game-tab="board" role="tab" aria-selected="true">Szachownica</button>
+        <button type="button" class="game-tab" data-game-tab="engines" role="tab" aria-selected="false">Analiza silników</button>
+        <button type="button" class="game-tab" data-game-tab="info" role="tab" aria-selected="false">Szczegóły partii</button>
       </div>
-      <div id="analysis-wdl-chart" class="analysis-wdl-chart" hidden>
-        <div class="analysis-chart-toolbar">
-          <div>
-            <h2>Ocena pozycji</h2>
-            <p id="analysis-chart-caption" class="muted"></p>
-          </div>
-          <div class="analysis-layer-toggles" aria-label="Dodatkowe linie analizy">
-            <label class="analysis-layer layer-maia"><input id="analysis-toggle-maia" type="checkbox"> Maia</label>
-            <label class="analysis-layer layer-lc0"><input id="analysis-toggle-lc0" type="checkbox"> Lc0</label>
-          </div>
+
+      <div id="game-tab-board" class="game-tab-panel" data-game-tab-panel="board" role="tabpanel">
+        <div class="analysis-controls card">
+          <label>Tryb analizy
+            <select id="analysis-preset"><option value="quick">Szybka</option><option value="deep">Dokładna</option></select>
+          </label>
+          <label>Elo białego<input id="analysis-white-elo" type="number" min="100" max="3500" placeholder="domyślne"></label>
+          <label>Elo czarnego<input id="analysis-black-elo" type="number" min="100" max="3500" placeholder="domyślne"></label>
+          <button type="button" id="cancel-analysis-button" class="button danger" hidden>Anuluj</button>
+          <span id="analysis-job-status" class="muted"></span>
+          <progress id="analysis-progress" max="100" value="0"></progress>
         </div>
-        <div id="analysis-wdl-plot" class="analysis-wdl-plot"></div>
-        <div class="analysis-chart-legend">
-          <span class="layer-stockfish" data-legend="stockfish">Stockfish</span>
-          <span class="layer-maia" data-legend="maia">Maia</span>
-          <span class="layer-lc0" data-legend="lc0">Lc0</span>
-          <span class="muted">Kliknij punkt, aby przejść do ruchu.</span>
-        </div>
-      </div>
-      <div class="game-layout">
-        <div class="board-column">
-          <div id="board-wrap" class="board-wrap">
-            <div id="board"></div>
+        <div class="board-workspace">
+          <div class="board-column">
+            <div id="board-wrap" class="board-wrap"><div id="board"></div></div>
+            <div class="board-controls">
+              <button type="button" id="flip-board-button" class="button" title="Obróć szachownicę (F)">Obróć (F)</button>
+              <span id="move-counter" class="muted"></span>
+            </div>
+            <div class="navigation" aria-label="Nawigacja po ruchach">
+              <button type="button" data-nav-move="start" title="Początek">|<</button>
+              <button type="button" data-nav-move="previous" title="Poprzedni ruch (strzałka w lewo)"><</button>
+              <button type="button" data-nav-move="next" title="Następny ruch (strzałka w prawo)">></button>
+              <button type="button" data-nav-move="end" title="Koniec">>|</button>
+            </div>
+            <label class="fen-label">Aktualny FEN</label>
+            <div class="copy-row"><code id="current-fen"></code><button type="button" id="copy-fen-button" class="button subtle">Kopiuj</button></div>
+            <div id="analysis-details" class="panel-section ply-analysis" hidden>
+              <h2>Analiza półruchu</h2>
+              <div id="analysis-details-content"></div>
+            </div>
           </div>
-          <div class="board-controls">
-            <button type="button" id="flip-board-button" class="button" title="Obróć szachownicę (F)">Obróć (F)</button>
-            <span id="move-counter" class="muted"></span>
-          </div>
-          <div class="navigation" aria-label="Nawigacja po ruchach">
-            <button type="button" data-nav-move="start" title="Początek">|<</button>
-            <button type="button" data-nav-move="previous" title="Poprzedni ruch (strzałka w lewo)"><</button>
-            <button type="button" data-nav-move="next" title="Następny ruch (strzałka w prawo)">></button>
-            <button type="button" data-nav-move="end" title="Koniec">>|</button>
-          </div>
-          <label class="fen-label">Aktualny FEN</label>
-          <div class="copy-row"><code id="current-fen"></code><button type="button" id="copy-fen-button" class="button subtle">Kopiuj</button></div>
-        </div>
-        <aside class="game-panel">
-          <div class="panel-section">
+          <aside class="moves-column panel-section">
             <h2>Ruchy</h2>
             <div id="moves-list" class="moves-list"></div>
+          </aside>
+        </div>
+        <div id="analysis-wdl-chart" class="analysis-wdl-chart" hidden>
+          <div class="analysis-chart-toolbar">
+            <div>
+              <h2>Ocena pozycji</h2>
+              <p id="analysis-chart-caption" class="muted"></p>
+            </div>
+            <div class="analysis-layer-toggles" aria-label="Dodatkowe linie analizy">
+              <label class="analysis-layer layer-maia"><input id="analysis-toggle-maia" type="checkbox"> Maia</label>
+              <label class="analysis-layer layer-lc0"><input id="analysis-toggle-lc0" type="checkbox"> Lc0</label>
+            </div>
           </div>
-          <div class="panel-section">
-            <h2>Informacje</h2>
+          <div id="analysis-wdl-plot" class="analysis-wdl-plot"></div>
+          <div class="analysis-chart-legend">
+            <span class="layer-stockfish" data-legend="stockfish">Stockfish</span>
+            <span class="layer-maia" data-legend="maia">Maia</span>
+            <span class="layer-lc0" data-legend="lc0">Lc0</span>
+            <span class="muted">Kliknij punkt, aby przejść do ruchu.</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="game-tab-engines" class="game-tab-panel" data-game-tab-panel="engines" role="tabpanel" hidden>
+        <div class="engine-columns">
+          <section class="engine-column lichess-engine">
+            <h2>Lichess</h2>
+            <div id="lichess-analysis-content"></div>
+          </section>
+          <section class="engine-column lc0-engine">
+            <h2>Lc0</h2>
+            <div id="lc0-analysis-content"></div>
+          </section>
+          <section class="engine-column maia-engine">
+            <h2>Maia</h2>
+            <div id="maia-analysis-content"></div>
+          </section>
+        </div>
+      </div>
+
+      <div id="game-tab-info" class="game-tab-panel" data-game-tab-panel="info" role="tabpanel" hidden>
+        <div class="game-info-grid">
+          <section class="panel-section">
+            <h2>Informacje o partii</h2>
             <dl id="game-details" class="details"></dl>
-            <label>Notatka<textarea id="game-note" rows="4"></textarea></label>
+          </section>
+          <section class="panel-section">
+            <h2>Notatka i PGN</h2>
+            <label>Notatka<textarea id="game-note" rows="5"></textarea></label>
             <button type="button" id="save-note-button" class="button">Zapisz notatkę</button>
             <div class="copy-row"><button type="button" id="copy-pgn-button" class="button subtle">Kopiuj PGN</button><button type="button" id="copy-current-pgn-button" class="button subtle">Kopiuj PGN do ruchu</button></div>
-          </div>
-          <div id="analysis-details" class="panel-section" hidden>
-            <h2>Szczegóły półruchu</h2>
-            <div id="analysis-details-content"></div>
-          </div>
-        </aside>
+          </section>
+        </div>
       </div>
     </section>
 

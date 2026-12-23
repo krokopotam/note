@@ -96,6 +96,30 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
 .narrow-view > p { color: var(--muted); }
 .badge { display: inline-block; padding: 4px 8px; border: 1px solid var(--line); border-radius: 20px; color: var(--muted); white-space: nowrap; }
 .game-heading { align-items: center; }
+.game-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; border-bottom: 1px solid var(--line); }
+.game-tab { padding: 8px 12px; color: var(--muted); background: transparent; border: 0; border-bottom: 2px solid transparent; }
+.game-tab:hover, .game-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+.game-tab-panel { min-width: 0; }
+.board-workspace { display: grid; grid-template-columns: minmax(320px, 680px) minmax(240px, 320px); gap: 18px; align-items: start; justify-content: center; max-width: 1100px; margin: 0 auto; }
+.moves-column { min-width: 0; }
+.moves-column .moves-list { max-height: 620px; overflow: auto; }
+.ply-analysis { margin-top: 14px; }
+.game-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 1100px; margin: 0 auto; }
+.engine-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: 1400px; margin: 0 auto; }
+.engine-column { min-width: 0; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.engine-column h2 { margin-bottom: 10px; }
+.engine-move { color: var(--text); font-weight: 650; }
+.engine-meta { display: grid; grid-template-columns: 105px minmax(0, 1fr); gap: 6px 10px; margin: 0 0 14px; }
+.engine-meta dt { color: var(--muted); }
+.engine-meta dd { margin: 0; overflow-wrap: anywhere; }
+.engine-policy { display: grid; gap: 8px; }
+.engine-policy-row { display: grid; grid-template-columns: 46px minmax(0, 1fr) 48px; gap: 8px; align-items: center; }
+.engine-prob-track { height: 6px; overflow: hidden; background: #111722; border-radius: 4px; }
+.engine-prob-fill { height: 100%; background: var(--accent); border-radius: 4px; }
+.lc0-engine .engine-prob-fill { background: #68d391; }
+.maia-engine .engine-prob-fill { background: #f6ad55; }
+.engine-prob-value { color: var(--muted); font-size: 11px; text-align: right; }
+.engine-link { display: inline-block; margin: 4px 0 10px; color: var(--accent); }
 .game-layout { display: grid; grid-template-columns: minmax(280px, 620px) minmax(280px, 1fr); gap: 22px; align-items: start; }
 .board-column { min-width: 0; }
 .board-wrap { position: relative; width: 100%; max-width: 620px; }
@@ -167,4 +191,16 @@ main { max-width: 1500px; margin: 0 auto; padding: 20px; }
   .analysis-chart-toolbar { flex-direction: column; }
   .brand { min-width: 0; }
   .topbar > .button { margin-left: auto; }
+}
+@media (max-width: 1000px) {
+  .board-workspace { grid-template-columns: minmax(280px, 620px) minmax(220px, 280px); }
+  .engine-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lichess-engine { grid-column: 1 / -1; }
+}
+@media (max-width: 700px) {
+  .board-workspace, .game-info-grid, .engine-columns { grid-template-columns: 1fr; }
+  .lichess-engine { grid-column: auto; }
+  .moves-column { max-width: 700px; width: 100%; margin: 0 auto; }
+  .moves-column .moves-list { max-height: 340px; }
+  .engine-meta { grid-template-columns: 90px minmax(0, 1fr); }
 }

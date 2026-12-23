@@ -31,6 +31,7 @@ const state = {
   analysisLayers: { maia: false, lc0: false },
   analysisChart: null,
   analysisChartObserver: null,
+  gameTab: 'board',
 };
 
 function element(tag, className, text) {
@@ -123,6 +124,94 @@ function showLogin(message = '') {
 
 function showApp() {
   showOnly('players');
+}
+
+function showGameTab(name) {
+  state.gameTab = name;
+  document.querySelectorAll('[data-game-tab]').forEach((button) => {
+    const active = button.dataset.gameTab === name;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('[data-game-tab-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.gameTabPanel !== name;
+  });
+  if (name === 'engines') renderEngineAnalysis();
+}
+
+function renderEngineAnalysis() {
+  const lichess = $('lichess-analysis-content');
+  const lc0 = $('lc0-analysis-content');
+  const maia = $('maia-analysis-content');
+  if (!lichess || !lc0 || !maia) return;
+  clear(lichess);
+  clear(lc0);
+  clear(maia);
+  const game = state.game;
+  if (!game) return;
+  const ply = state.analysisResult?.plies?.find((item) => item.ply === state.ply);
+  const percent = (value) => Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '—';
+  const addMeta = (container, rows) => {
+    const list = element('dl', 'engine-meta');
+    for (const [label, value] of rows) list.append(element('dt', '', label), element('dd', '', String(value)));
+    container.append(list);
+  };
+
+  addMeta(lichess, [
+    ['Źródło', game.source || '—'],
+    ['Identyfikator', game.external_id || '—'],
+    ['Typ', game.entry_type || '—'],
+    ['PGN', game.pgn ? `${game.pgn.length} znaków` : 'brak'],
+  ]);
+  if (game.external_id) {
+    const id = String(game.external_id);
+    const link = element('a', 'engine-link', 'Otwórz w Lichess');
+    link.href = id.startsWith('http') ? id : `https://lichess.org/${id}`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    lichess.append(link);
+  }
+  lichess.append(element('p', 'muted', 'Lichess dostarcza PGN. Oceny Stockfisha, Lc0 i Mai są pokazane w osobnych kolumnach.'));
+
+  const renderEngine = (container, engine, kind) => {
+    if (!ply) {
+      container.append(element('p', 'empty', 'Wybierz półruch, aby zobaczyć analizę.'));
+      return;
+    }
+    container.append(element('p', 'engine-move', `${moveLabel(state.ply)} ${ply.san || ''}`));
+    if (kind === 'lc0') {
+      const best = engine?.multipv?.[0];
+      addMeta(container, [
+        ['Najlepsza PV', (best?.pv_san || best?.pv_uci || []).join(' ') || '—'],
+        ['WDL', best?.wdl ? best.wdl.map((value) => `${Math.round(value / 10)}%`).join(' / ') : '—'],
+        ['Policy', `${Object.keys(engine?.policy || {}).length} ruchów`],
+      ]);
+    } else {
+      addMeta(container, [
+        ['Wynik białych', percent(engine?.white_expected_score)],
+        ['Model', engine?.model || 'Maia-2'],
+        ['Policy', `${Object.keys(engine?.policy || {}).length} ruchów`],
+      ]);
+    }
+    const policy = Object.entries(engine?.policy || {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    if (!policy.length) {
+      container.append(element('p', 'muted', 'Brak danych policy dla tej pozycji.'));
+      return;
+    }
+    const list = element('div', 'engine-policy');
+    for (const [uci, probability] of policy) {
+      const row = element('div', 'engine-policy-row');
+      const track = element('div', 'engine-prob-track');
+      const fill = element('div', 'engine-prob-fill');
+      fill.style.width = `${Math.max(0, Math.min(100, probability * 100))}%`;
+      track.append(fill);
+      row.append(element('code', '', uci), track, element('span', 'engine-prob-value', percent(probability)));
+      list.append(row);
+    }
+    container.append(list);
+  };
+  renderEngine(lc0, ply?.lc0_after, 'lc0');
+  renderEngine(maia, ply?.maia_after, 'maia');
 }
 
 function playerCard(player) {
@@ -577,14 +666,7 @@ function showAnalysisDetails(plyNumber) {
     const score = variant.mate != null ? `mat ${variant.mate}` : variant.score_cp == null ? '—' : `${variant.score_cp} cp`;
     container.append(element('p', '', `${index + 1}. ${san || '—'} · ${score} · WDL ${JSON.stringify(variant.wdl || null)}`));
   }
-  for (const [title, data] of [['Policy Lc0', ply.lc0_after], ['Ruchy Mai', ply.maia_after]]) {
-    container.append(element('h3', '', title));
-    const entries = Object.entries(data?.policy || {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
-    if (!entries.length) container.append(element('p', 'muted', 'Brak danych policy.'));
-    for (const [uci, probability] of entries) {
-      container.append(element('p', '', `${uci} · ${(probability * 100).toFixed(2)}%`));
-    }
-  }
+  container.append(button('Pełna analiza Lc0 i Mai →', () => showGameTab('engines'), 'button small'));
   const mistake = state.analysisMistakes.get(plyNumber);
   if (mistake?.tags?.length) {
     container.append(element('h3', '', 'Tagi i uzasadnienie'));
@@ -798,6 +880,7 @@ function renderAnalysis(result) {
   }
   renderWdlChart(result);
   showAnalysisDetails(state.ply);
+  renderEngineAnalysis();
 }
 
 function updateAnalysisProgress(local) {
@@ -857,6 +940,7 @@ function renderGame() {
   $('move-counter').textContent = `Ruch ${state.ply} z ${state.parsed?.moves.length || 0}`;
   renderMoves();
   updateCoordinates();
+  renderEngineAnalysis();
 }
 
 function preparePosition() {
@@ -897,6 +981,7 @@ async function openGame(id, requestedPly = null) {
     const requested = Number.isInteger(requestedPly) ? requestedPly : null;
     state.ply = requested ?? (state.game.start_at_end ? state.parsed.moves.length : 0);
     showOnly('game');
+    showGameTab('board');
     showBoard();
     renderGame();
     if (['http:', 'https:'].includes(location.protocol)) {
@@ -1056,6 +1141,9 @@ function bindEvents() {
     } else showOnly(item.dataset.nav);
     if (item.dataset.nav === 'settings') $('settings-login').value = state.user.username || '';
   }));
+  document.querySelectorAll('[data-game-tab]').forEach((button) => {
+    button.addEventListener('click', () => showGameTab(button.dataset.gameTab));
+  });
   $('logout-button').addEventListener('click', async () => {
     clearTimeout(state.analysisPoll);
     state.analysisJobId = null;

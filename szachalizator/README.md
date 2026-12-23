@@ -76,8 +76,10 @@ inaczej API pokazuje komunikat o wymaganym logowaniu zamiast „nie znaleziono p
 Frontend korzysta lokalnie z `chessboard2` 0.5.0 (API z `chessboardjs.com/v2`) i `chess.js` 1.4.0
 w `vendor/`; podmiana plików statycznych nie wymaga zmiany bundlera.
 
-## Wykres analizy
+## Widok partii i wykres analizy
 
+Widok partii ma trzy zakładki: **Szachownica** (plansza, ruchy i analiza półruchu pod nią),
+**Analiza silników** (Lichess, Lc0 i Maia w osobnych kolumnach) oraz **Szczegóły partii**.
 Wykres pokazuje wynik białych oraz przewagę na osi, linię równej pozycji i osobny punkt dla
 każdego półruchu. Stockfish jest linią główną; przyciski **Maia** i **Lc0** włączają lub wyłączają
 dodatkowe kolorowe serie. Aktywny ruch na szachownicy jest podświetlony na wykresie, a kliknięcie
