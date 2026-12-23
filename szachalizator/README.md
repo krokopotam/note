@@ -83,9 +83,10 @@ boxów: Top Stockfish / Lc0 / Maia / Analiza półruchu oraz prawa kolumna z pla
 ruchów, wykresem i narzędziami), **Lichess**
 (źródło i link do partii) oraz **Szczegóły partii**. Ustawienia analizy są składane, a wykres i narzędzia planszy są otwarte domyślnie,
 żeby analiza, plansza i ruchy były widoczne razem bez długiego scrolla.
-Poniżej planszy znajduje się `ply-workbench` z wykresem i narzędziami. Lewy stos zawiera
-wszystkie cztery boxy w naturalnym pionowym przepływie, a prawa kolumna ma niezależny przepływ:
-plansza → narzędzia → wykres. Wykres uPlot ma wysokość 160 px i kompaktowe paddingi.
+Poniżej planszy znajduje się `ply-workbench` z narzędziami i wykresem. Lewy stos zawiera
+wszystkie cztery boxy w naturalnym pionowym przepływie. W prawej kolumnie plansza, narzędzia
+i wykres mają własny przepływ, a lista ruchów jest niezależna po prawej i może ciągnąć się
+obok nich. Wykres uPlot ma wysokość 160 px i kompaktowe paddingi.
 Wykres pokazuje wynik białych oraz przewagę na osi, linię równej pozycji i osobny punkt dla
 każdego półruchu. Stockfish jest linią główną; przyciski **Maia** i **Lc0** włączają lub wyłączają
 dodatkowe kolorowe serie. Aktywny ruch na szachownicy jest podświetlony na wykresie, a kliknięcie
