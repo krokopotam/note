@@ -1112,7 +1112,7 @@ function updateLastMoveArrow() {
   if (!state.lastMoveArrow || state.ply < 1 || !state.parsed?.moves.length) return;
   const move = state.parsed.moves[state.ply - 1];
   if (!move?.from || !move?.to) return;
-  board.addArrow({ start: move.from, end: move.to, color: '#f6ad55', size: 'small' });
+  board.addArrow({ start: move.from, end: move.to, color: '#f6ad55', size: 'small', opacity: 0.4 });
 }
 
 function updateChartToggle() {
