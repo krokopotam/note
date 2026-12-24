@@ -158,6 +158,14 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .engine-analysis-grid h2 { margin-bottom: 4px; font-size: 13px; }
 .engine-analysis-grid .engine-meta { grid-template-columns: 70px minmax(0, 1fr); gap: 3px 6px; margin-bottom: 6px; font-size: 11px; }
 .engine-analysis-grid .engine-policy { gap: 4px; }
+.engine-analysis-grid .engine-column p.muted { margin: 8px 0 0; font-size: 11px; line-height: 1.4; }
+.engine-analysis-grid .engine-column p.empty { padding: 12px 10px; font-size: 11px; line-height: 1.4; }
+/* stale wysokości boxów = najwyzszy mozliwy stan (3 warianty/policy + notka,
+   zmierzone w headless Chromium dla sidebar 210-250px) — układ nie skacze przy
+   przewijaniu ruchów */
+.engine-analysis-grid .stockfish-engine { min-height: 212px; }
+.engine-analysis-grid .lc0-engine { min-height: 218px; }
+.engine-analysis-grid .maia-engine { min-height: 210px; }
 .engine-analysis-grid .engine-policy-row { grid-template-columns: 36px minmax(0, 1fr) 38px; gap: 4px; }
 .engine-analysis-grid .ply-analysis, .ply-analysis { padding: 0; margin: 0; }
 .engine-analysis-grid .analysis-detail-grid, .ply-analysis .analysis-detail-grid { grid-template-columns: 72px minmax(0, 1fr); gap: 3px 6px; font-size: 11px; margin-bottom: 6px; }
