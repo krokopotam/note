@@ -259,12 +259,18 @@ def analyze_game(engines, config, payload, progress=None, cancelled=None):
             'candidate': candidate,
             'error_class': error_class if candidate == 'mistake' else None,
             'refutation_metrics': metrics,
-            # WDL before/after is kept above. Raw before-engine dumps are omitted
-            # from the API result; the UI and catalog use the after-position data.
+            # WDL before/after is kept above. Raw before-engine dumps are redundant
+            # with the previous ply's after data, so they are omitted from the API
+            # result for every half-move except the first one, which keeps them so
+            # the UI can show the alternatives available before move 1.
             'stockfish_after': after['stockfish'],
             'lc0_after': after['lc0'],
             'maia_after': after['maia'],
         }
+        if index == 1:
+            ply['stockfish_before'] = before['stockfish']
+            ply['lc0_before'] = before['lc0']
+            ply['maia_before'] = before['maia']
         if candidate == 'mistake':
             best_line = after_best.get('pv_san') or []
             ply['tags'] = classify_error(before_board, after_board, position['san'], best_line)

@@ -97,10 +97,16 @@ Szachownica nie wyświetla współrzędnych, a panel ruchów ma wysokość szach
 (synchronizowana przez `ResizeObserver`). Panel pod planszą ma trzy zakładki:
 **Ocena pozycji** (wykres), **FEN** (kopiowanie aktualnego FEN) oraz **Opcje planszy**
 obrót i strzałka ostatniego ruchu, domyślnie włączona. Lewy stos
-zawiera wszystkie cztery boxy w naturalnym pionowym przepływie. Nagłówek każdego boxu ma
-wykonany ruch po prawej stronie; PV jest w jednej linii (zacięciem) z ikoną szachownicy,
-która otwiera okno z drugą szachownicą do prześledzenia wariantu PV. Box Stockfisha pokazuje
-trzy najlepsze posunięcia z ocenami. Wykres uPlot ma wysokość
+zawiera wszystkie cztery boxy w naturalnym pionowym przepływie. Boxy odnoszą się do
+**wyświetlonego ruchu**, a nie do następstwa: pokazują alternatywy dostępne w pozycji
+*przed* zagraniem bieżącego ruchu (analiza `fen_before`, czyli `*_after` poprzedniego
+półruchu; pierwszy półruch nosi surowe `*_before` w sobie, więc serwer analizy musi być
+aktualny, aby alternatywy ruchu 1 były widoczne). Stockfish listuje trzy najlepsze warianty
+z ocenami, Lc0 i Maia — rozkład policy; zagrany ruch jest wyróżniony (przy listach policy
+dołączany nawet poza TOP-3, a gdy silnik w ogóle go nie widział, pada czytelna notka).
+Nagłówek każdego boxu ma wykonany ruch po prawej stronie; PV jest w jednej linii (zacięciem) z ikoną szachownicy,
+która otwiera okno z drugą szachownicą do prześledzenia wariantu PV — śledzenie zaczyna się
+od pozycji przed zgranym ruchem. Wykres uPlot ma wysokość
 160 px i kompaktowe paddingi.
 Wykres pokazuje wynik białych oraz przewagę na osi, linię równej pozycji i osobny punkt dla
 każdego półruchu. Stockfish jest linią główną; przyciski **Maia** i **Lc0** włączają lub wyłączają

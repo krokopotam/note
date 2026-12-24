@@ -220,6 +220,42 @@ function pvRow(label, fen, moves) {
   return row;
 }
 
+function engineViewForPly(plyNumber) {
+  // Lewe boxy opisuja pozycje, z ktorej zagrano wyswietlony ruch.
+  // Analiza fen_before(ply N) to dokladnie analiza fen_after(ply N-1), wiec
+  // dane bierzemy z poprzedniego polruchu; pierwszy polruch trzyma je u siebie
+  // jako *_before (serwer analizy), a pozycja bez ruchu ma analize w sobie.
+  const plies = state.analysisResult?.plies || [];
+  const current = plies.find((item) => item.ply === plyNumber);
+  if (current?.position_only) {
+    return { stockfish: current.stockfish, lc0: current.lc0, maia: current.maia, fen: current.fen, playedUci: null };
+  }
+  const playedUci = plyNumber >= 1 ? state.parsed?.moves?.[plyNumber - 1]?.uci || null : null;
+  const previous = plies.find((item) => item.ply === plyNumber - 1);
+  if (previous) {
+    return {
+      stockfish: previous.stockfish_after,
+      lc0: previous.lc0_after,
+      maia: previous.maia_after,
+      fen: previous.fen_after,
+      playedUci,
+    };
+  }
+  if (plyNumber <= 1) {
+    const first = current || plies.find((item) => item.ply === 1);
+    if (first?.stockfish_before) {
+      return {
+        stockfish: first.stockfish_before,
+        lc0: first.lc0_before,
+        maia: first.maia_before,
+        fen: first.fen_before,
+        playedUci,
+      };
+    }
+  }
+  return null;
+}
+
 function renderEngineAnalysis() {
   const lichess = $('lichess-analysis-content');
   const lc0 = $('lc0-analysis-content');
@@ -236,10 +272,11 @@ function renderEngineAnalysis() {
   const game = state.game;
   if (!game) return;
   const ply = state.analysisResult?.plies?.find((item) => item.ply === state.ply);
-  const showPly = Boolean(state.analysisResult && ply);
-  grid.hidden = !showPly;
-  if (workbench) workbench.hidden = !showPly;
-  if (plyPanel) plyPanel.hidden = !showPly;
+  const view = state.analysisResult ? engineViewForPly(state.ply) : null;
+  const missingViewHint = 'Brak analizy pozycji przed tym ruchem. Uruchom analizę ponownie, aby zobaczyć alternatywy.';
+  grid.hidden = !state.analysisResult;
+  if (workbench) workbench.hidden = !state.analysisResult;
+  if (plyPanel) plyPanel.hidden = !ply;
   const percent = (value) => Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '—';
   const addMeta = (container, rows) => {
     const list = element('dl', 'engine-meta');
@@ -247,23 +284,32 @@ function renderEngineAnalysis() {
     container.append(list);
   };
 
-  const moveText = ply ? `${moveLabel(state.ply)} ${ply.san || ''}` : '';
-  $('stockfish-move').textContent = moveText;
-  $('lc0-move').textContent = moveText;
-  $('maia-move').textContent = moveText;
-  if (!ply) {
-    stockfish.append(element('p', 'empty', 'Wybierz półruch, aby zobaczyć analizę Stockfisha.'));
+  const playedMove = state.parsed?.moves?.[state.ply - 1] || null;
+  const moveText = playedMove
+    ? `${moveLabel(state.ply)} ${playedMove.san}`
+    : ply?.san ? `${moveLabel(state.ply)} ${ply.san}` : 'pozycja';
+  const boxTitle = playedMove
+    ? 'Oceny i alternatywy z pozycji przed tym ruchem'
+    : 'Oceny i alternatywy dla bieżącej pozycji';
+  for (const id of ['stockfish-move', 'lc0-move', 'maia-move']) {
+    $(id).textContent = moveText;
+    $(id).title = boxTitle;
+  }
+  if (!view) {
+    stockfish.append(element('p', 'empty', missingViewHint));
   } else {
-    const engine = ply.stockfish_after || {};
+    const engine = view.stockfish || {};
     const best = engine.multipv?.[0];
     const score = best?.mate != null ? `mat ${best.mate}` : best?.score_cp != null ? `${best.score_cp} cp` : '—';
     const pvMoves = best?.pv_san || best?.pv_uci || [];
-    stockfish.append(pvRow('Stockfish', ply.fen_after, pvMoves));
+    stockfish.append(pvRow('Stockfish', view.fen, pvMoves));
     addMeta(stockfish, [['Wynik', score]]);
     const variants = (engine.multipv || []).slice(0, 3);
     if (variants.length) {
       const list = element('div', 'engine-policy');
+      let playedShown = false;
       for (const variant of variants) {
+        const uci = (variant.pv_uci || [])[0] || null;
         const move = (variant.pv_san || variant.pv_uci || [])[0] || '—';
         const row = element('div', 'engine-policy-row');
         const track = element('div', 'engine-prob-track');
@@ -273,9 +319,19 @@ function renderEngineAnalysis() {
         track.append(fill);
         const value = variant.mate != null ? `mat ${variant.mate}` : variant.score_cp != null ? `${variant.score_cp} cp` : '—';
         row.append(element('code', '', move), track, element('span', 'engine-prob-value', value));
+        if (uci && uci === view.playedUci) {
+          row.classList.add('played');
+          row.title = 'Ten wariant to ruch zagrany w partii';
+          playedShown = true;
+        } else {
+          row.title = 'Alternatywa Stockfisha dla pozycji przed zgranym ruchem';
+        }
         list.append(row);
       }
       stockfish.append(list);
+      if (view.playedUci && !playedShown) {
+        stockfish.append(element('p', 'muted', 'Zagrany ruch jest poza trzema najlepszymi wariantami Stockfisha.'));
+      }
     }
   }
 
@@ -296,26 +352,38 @@ function renderEngineAnalysis() {
   lichess.append(element('p', 'muted', 'Lichess dostarcza PGN. Oceny Stockfisha, Lc0 i Mai są widoczne po lewej stronie szachownicy.'));
 
   const renderEngine = (container, engine, kind) => {
-    if (!ply) {
-      container.append(element('p', 'empty', 'Wybierz półruch, aby zobaczyć analizę.'));
+    if (!view) {
+      container.append(element('p', 'empty', missingViewHint));
       return;
     }
     if (kind === 'lc0') {
       const best = engine?.multipv?.[0];
-      container.append(pvRow('Lc0', ply.fen_after, best?.pv_san || best?.pv_uci || []));
+      const pvMoves = best?.pv_san || best?.pv_uci || [];
+      if (pvMoves.length) container.append(pvRow('Lc0', view.fen, pvMoves));
     } else {
       addMeta(container, [
         ['Wynik białych', percent(engine?.white_expected_score)],
       ]);
     }
-    const policy = Object.entries(engine?.policy || {}).sort((a, b) => b[1] - a[1]).slice(0, 3);
-    if (!policy.length) {
+    const entries = Object.entries(engine?.policy || {}).sort((a, b) => b[1] - a[1]);
+    if (!entries.length) {
       container.append(element('p', 'muted', 'Brak danych policy dla tej pozycji.'));
       return;
     }
+    const rows = entries.slice(0, 3);
+    const playedIndex = view.playedUci ? entries.findIndex(([uci]) => uci === view.playedUci) : -1;
+    const playedExtra = playedIndex >= rows.length;
+    if (playedExtra) rows.push(entries[playedIndex]);
     const list = element('div', 'engine-policy');
-    for (const [uci, probability] of policy) {
+    for (const [uci, probability] of rows) {
       const row = element('div', 'engine-policy-row');
+      if (uci === view.playedUci) {
+        row.classList.add('played');
+        row.title = 'Ruch zagrany w partii';
+        if (playedExtra) row.classList.add('played-extra');
+      } else {
+        row.title = 'Alternatywa w pozycji przed zgranym ruchem';
+      }
       const track = element('div', 'engine-prob-track');
       const fill = element('div', 'engine-prob-fill');
       fill.style.width = `${Math.max(0, Math.min(100, probability * 100))}%`;
@@ -324,9 +392,12 @@ function renderEngineAnalysis() {
       list.append(row);
     }
     container.append(list);
+    if (view.playedUci && playedIndex === -1) {
+      container.append(element('p', 'muted', 'Zagrany ruch ma pomijalne prawdopodobieństwo w policy tego silnika.'));
+    }
   };
-  renderEngine(lc0, ply?.lc0_after, 'lc0');
-  renderEngine(maia, ply?.maia_after, 'maia');
+  renderEngine(lc0, view?.lc0, 'lc0');
+  renderEngine(maia, view?.maia, 'maia');
 }
 
 function playerCard(player) {

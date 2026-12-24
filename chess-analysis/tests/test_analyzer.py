@@ -67,17 +67,22 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(positions[0]['san'], 'e4')
         self.assertEqual(positions[-1]['san'], 'Nf3')
 
-    def test_result_omits_redundant_before_engine_dumps(self):
+    def test_first_ply_keeps_before_dumps_later_plies_omit_them(self):
         result = analyze_game(FakeEngines(), {}, {
-            'game_id': 3, 'pgn': '1. e4 *', 'entry_type': 'game',
+            'game_id': 3, 'pgn': '1. e4 e5 *', 'entry_type': 'game',
         })
-        ply = result['plies'][0]
-        self.assertIn('stockfish_after', ply)
-        self.assertIn('lc0_after', ply)
-        self.assertIn('maia_after', ply)
-        self.assertNotIn('stockfish_before', ply)
-        self.assertNotIn('lc0_before', ply)
-        self.assertNotIn('maia_before', ply)
+        first, second = result['plies'][0], result['plies'][1]
+        self.assertIn('stockfish_after', first)
+        self.assertIn('lc0_after', first)
+        self.assertIn('maia_after', first)
+        # The first half-move keeps raw before-engine data because there is no
+        # previous ply whose after-data describes the position before move 1.
+        self.assertIn('stockfish_before', first)
+        self.assertIn('lc0_before', first)
+        self.assertIn('maia_before', first)
+        self.assertNotIn('stockfish_before', second)
+        self.assertNotIn('lc0_before', second)
+        self.assertNotIn('maia_before', second)
         self.assertAlmostEqual(result['initial']['stockfish_white'], 0.65)
         self.assertAlmostEqual(result['initial']['lc0_white'], 0.65)
         self.assertEqual(result['initial']['maia_white'], 0.5)

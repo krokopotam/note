@@ -148,6 +148,10 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .lc0-engine .engine-prob-fill { background: #68d391; }
 .maia-engine .engine-prob-fill { background: #f6ad55; }
 .engine-prob-value { color: var(--muted); font-size: 11px; text-align: right; }
+.engine-policy-row.played { background: rgba(127, 179, 255, 0.1); border-radius: 4px; }
+.engine-policy-row.played code { color: var(--accent); font-weight: 700; }
+.engine-policy-row.played .engine-prob-value { color: var(--text); font-weight: 650; }
+.engine-policy-row.played-extra { margin-top: 4px; padding-top: 4px; border-top: 1px dashed #344154; }
 .engine-link { display: inline-block; margin: 4px 0 10px; color: var(--accent); }
 .engine-analysis-grid { display: grid; grid-template-columns: 1fr; gap: 8px; max-width: none; margin: 0; }
 .engine-analysis-grid .engine-column { padding: 8px; }
