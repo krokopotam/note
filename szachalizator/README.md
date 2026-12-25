@@ -112,8 +112,10 @@ Nagłówek każdego boxu ma wykonany ruch po prawej stronie; PV jest w jednej li
 która otwiera okno z drugą szachownicą do prześledzenia wariantu PV — śledzenie zaczyna się
 od pozycji przed zgranym ruchem. Wykres uPlot ma wysokość
 160 px i kompaktowe paddingi.
-Wykres pokazuje wynik białych oraz przewagę na osi, linię równej pozycji i osobny punkt dla
-każdego półruchu. Stockfish jest linią główną; przyciski **Maia** i **Lc0** włączają lub wyłączają
+Wykres pokazuje przewagę białych **w centypionach** na osi (lewa oś zachowuje przybliżony wynik
+w %), z nieliniową skalą log, więc duże przewagi nie zlewają się w 100% jak przy WDL; linia
+równej pozycji jest na 0 cp, a mat jest czytany w podpisie („mat białych/czarnych”). Stockfish
+dostarcza `score_cp` z MultiPV, Maia i Lc0 są przeliczane z WDL przez `expectedToCp`. Stockfish jest linią główną; przyciski **Maia** i **Lc0** włączają lub wyłączają
 dodatkowe kolorowe serie. Aktywny ruch na szachownicy jest podświetlony na wykresie, a kliknięcie
 punktu zmienia pozycję na szachownicy. Renderuje **uPlot 1.6.32** (lokalny plik w `vendor/`,
 licencja MIT w `UPLOT-LICENSE`), bez kropek poza aktywnym ruchem i z rzadkimi tickami osi X.

@@ -6,7 +6,16 @@ import {
   payloadFromParsed,
   pgnUpTo,
 } from './pgn.js';
-import { buildChartPoints, expectedFromWdl, moveLabel } from './chart.js';
+import {
+  buildChartPoints,
+  expectedFromWdl,
+  moveLabel,
+  expectedToCp,
+  cpToPlot,
+  plotToCp,
+  CP_PLOT_LIMIT,
+  MATE_CP,
+} from './chart.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -896,12 +905,21 @@ function renderWdlChart(result) {
   const currentIndex = points.findIndex((point) => point.ply === state.ply);
   const current = currentIndex >= 0 ? points[currentIndex] : null;
   const engineLabels = { stockfish: 'Stockfish', maia: 'Maia', lc0: 'Lc0' };
-  const formatValue = (value) => Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '—';
-  const formatAdvantage = (value) => {
-    if (!Number.isFinite(value)) return '—';
-    const advantage = (value * 2 - 1) * 100;
-    return `${advantage > 0 ? '+' : ''}${advantage.toFixed(1)}%`;
+  // Wykres dziala w centypionach z perspektywy bialych: Stockfish daje score_cp,
+  // Maia/Lc0 przechodza z WDL przez expectedToCp. Oś y ma skale log, wiec duze
+  // przewagi nie zlewaja sie w 100%.
+  const cpOf = (point, key) => {
+    if (key === 'stockfish' && Number.isFinite(point.stockfish_cp)) return point.stockfish_cp;
+    return expectedToCp(point[key]);
   };
+  const formatCp = (cp) => {
+    if (!Number.isFinite(cp)) return '—';
+    if (Math.abs(cp) >= MATE_CP) return cp > 0 ? 'mat białych' : 'mat czarnych';
+    const rounded = Math.round(cp);
+    return `${rounded > 0 ? '+' : ''}${rounded} cp`;
+  };
+  const PLOT_MAX = cpToPlot(CP_PLOT_LIMIT);
+  const CP_TICKS = [-1600, -800, -400, -200, 0, 200, 400, 800, 1600];
   if (current) {
     const visible = [
       'stockfish',
@@ -910,8 +928,8 @@ function renderWdlChart(result) {
     ];
     const moveName = current.san && current.san !== 'start' ? ` ${current.san}` : '';
     caption.textContent = `Aktywny: ${moveLabel(current.ply)}${moveName} · ${visible
-      .map((key) => `${engineLabels[key]} ${formatValue(current[key])}`)
-      .join(' · ')}`;
+      .map((key) => `${engineLabels[key]} ${formatCp(cpOf(current, key))}`)
+      .join(' · ')} · oś: przewaga w cp (skala log)`;
   } else {
     caption.textContent = `Aktywny półruch ${state.ply} — poza wynikiem analizy`;
   }
@@ -922,9 +940,9 @@ function renderWdlChart(result) {
 
   const data = [
     points.map((point) => point.ply),
-    points.map((point) => Number.isFinite(point.stockfish) ? point.stockfish : null),
-    points.map((point) => Number.isFinite(point.maia) ? point.maia : null),
-    points.map((point) => Number.isFinite(point.lc0) ? point.lc0 : null),
+    points.map((point) => cpToPlot(cpOf(point, 'stockfish'))),
+    points.map((point) => cpToPlot(cpOf(point, 'maia'))),
+    points.map((point) => cpToPlot(cpOf(point, 'lc0'))),
   ];
   const activePoints = (color) => ({
     show: true,
@@ -937,7 +955,7 @@ function renderWdlChart(result) {
     stroke: '#ffffff',
     fill: color,
   });
-  const seriesValue = (self, raw) => raw == null ? '' : formatValue(raw);
+  const seriesValue = (self, raw) => raw == null ? '' : formatCp(plotToCp(raw));
   const stride = Math.max(1, Math.ceil(points.length / 8));
   const tickPlies = points
     .filter((point, index) => index === 0 || index === points.length - 1 || index % stride === 0 || point.ply === state.ply)
@@ -958,7 +976,7 @@ function renderWdlChart(result) {
       drawAxes: (chart) => {
         const ctx = chart.ctx;
         const { left, width } = chart.bbox;
-        const y = chart.valToPos(0.5, 'y', true);
+        const y = chart.valToPos(0, 'y', true);
         ctx.save();
         ctx.strokeStyle = '#8291a7';
         ctx.lineWidth = 1.2 * ratio;
@@ -976,7 +994,7 @@ function renderWdlChart(result) {
     height: 160,
     scales: {
       x: { min: 0, max: Math.max(1, points.length - 1), auto: false },
-      y: { min: 0, max: 1, auto: false },
+      y: { min: -PLOT_MAX, max: PLOT_MAX, auto: false },
     },
     series: [
       {},
@@ -1000,17 +1018,21 @@ function renderWdlChart(result) {
       },
       {
         side: 3, scale: 'y', size: 52, space: 40,
-        splits: () => [0, 0.25, 0.5, 0.75, 1],
-        values: (self, splits) => splits.map((value) => `${Math.round(value * 100)}%`),
+        splits: () => CP_TICKS.map(cpToPlot),
+        values: (self, splits) => splits.map((value) => {
+          const cp = plotToCp(value) || 0;
+          const p = 1 / (1 + Math.exp(-cp / 400));
+          return `${Math.round(p * 100)}%`;
+        }),
         grid: { show: true, stroke: '#344154', width: 1 },
         ticks: { show: false }, stroke: '#9ba9bc', font: '11px system-ui, sans-serif',
       },
       {
         side: 1, scale: 'y', size: 76, space: 40,
-        splits: () => [0, 0.25, 0.5, 0.75, 1],
+        splits: () => CP_TICKS.map(cpToPlot),
         values: (self, splits) => splits.map((value) => {
-          const advantage = Math.round((value * 2 - 1) * 100);
-          return value === 0.5 ? '0% · równa' : `${advantage > 0 ? '+' : ''}${advantage}%`;
+          const cp = Math.round(plotToCp(value) || 0);
+          return cp === 0 ? '0 · równa' : `${cp > 0 ? '+' : ''}${cp} cp`;
         }),
         grid: { show: false }, ticks: { show: false },
         stroke: '#9ba9bc', font: '11px system-ui, sans-serif',
