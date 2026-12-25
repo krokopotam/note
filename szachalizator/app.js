@@ -203,7 +203,13 @@ function renderPvTrace() {
     }
   }
   if (!trace.board) {
-    trace.board = window.Chessboard2('pv-board', { position: game.fen(), orientation: 'white', draggable: false });
+    // Mala szachownica PV podaza za orientacja glownej planszy (ustawienie partii
+    // albo tymczasowy flip klawiszem F), a nie zawsze bialymi na dole.
+    trace.board = window.Chessboard2('pv-board', {
+      position: game.fen(),
+      orientation: state.orientation || 'white',
+      draggable: false,
+    });
     trace.board.hideCoordinates?.();
   } else {
     trace.board.position(game.fen(), false);
@@ -1468,6 +1474,8 @@ function bindEvents() {
   $('flip-board-button').addEventListener('click', () => {
     state.board?.flip();
     state.orientation = state.board?.orientation() || (state.orientation === 'white' ? 'black' : 'white');
+    // Mala szachownica PV podaza za glowna plansza, takze po odwroceniu.
+    if (pvTrace?.board) pvTrace.board.flip();
     updateLastMoveArrow();
   });
   document.querySelectorAll('[data-nav-move]').forEach((item) => item.addEventListener('click', () => {
