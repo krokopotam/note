@@ -22,7 +22,7 @@ try {
 }
 
 let game = new Chess(startFen);
-const moves = []; // SAN zagranych ruchow w tej sesji
+const moves = []; // { san, uci } zagranych ruchow w tej sesji
 let ply = 0;
 let board = null;
 let analysisSeq = 0;
@@ -30,15 +30,25 @@ let analysisTimer = null;
 
 function positionAt(index) {
   const replay = new Chess(startFen);
-  for (let i = 0; i < index; i += 1) replay.move(moves[i]);
+  for (let i = 0; i < index; i += 1) replay.move(moves[i].san);
   return replay;
+}
+
+// Analiza odnosi sie do ZAGRANEGO ruchu, nie do jego nastepstwa: silniki analizuja
+// pozycje PRZED ostatnim zgranym ruchem i pokazuja alternatywy komputera. Dla ply 0
+// (bez zgranego ruchu) analizujemy bieżącą pozycję.
+function analysisTarget() {
+  if (ply >= 1) {
+    return { fen: positionAt(ply - 1).fen(), played: moves[ply - 1] };
+  }
+  return { fen: game.fen(), played: null };
 }
 
 function renderMoves() {
   const list = $('play-moves');
   clear(list);
   if (!moves.length) {
-    list.append(element('p', 'muted', 'Ruszaj pionkami — analiza odświeża się po każdym ruchu.'));
+    list.append(element('p', 'muted', 'Ruszaj pionkami — analiza pokazuje alternatywy przed każdym ruchem.'));
     return;
   }
   for (let index = 0; index < moves.length; index += 2) {
@@ -49,7 +59,7 @@ function renderMoves() {
         row.append(element('span', 'move-placeholder'));
         continue;
       }
-      const moveButton = element('button', `play-move-button${ply === moveIndex + 1 ? ' active' : ''}`, moves[moveIndex]);
+      const moveButton = element('button', `play-move-button${ply === moveIndex + 1 ? ' active' : ''}`, moves[moveIndex].san);
       moveButton.type = 'button';
       moveButton.addEventListener('click', () => goTo(moveIndex + 1));
       row.append(moveButton);
@@ -58,12 +68,30 @@ function renderMoves() {
   }
 }
 
-function policyRows(container, policy, limit = 3) {
-  const entries = Object.entries(policy || {}).sort((a, b) => b[1] - a[1]).slice(0, limit);
+function setMoveLabels(played) {
+  const text = played ? `${played.san} · przed ruchem` : 'bieżąca pozycja';
+  for (const id of ['play-sf-move', 'play-lc0-move', 'play-maia-move']) {
+    $(id).textContent = text;
+  }
+}
+
+function policyRows(container, policy, played) {
+  const entries = Object.entries(policy || {}).sort((a, b) => b[1] - a[1]);
   if (!entries.length) return;
+  const playedIndex = played ? entries.findIndex(([uci]) => uci === played.uci) : -1;
+  const rows = entries.slice(0, 3);
+  const playedExtra = playedIndex >= rows.length && playedIndex >= 0;
+  if (playedExtra) rows.push(entries[playedIndex]);
   const list = element('div', 'engine-policy');
-  for (const [uci, probability] of entries) {
+  for (const [uci, probability] of rows) {
     const row = element('div', 'engine-policy-row');
+    if (played && uci === played.uci) {
+      row.classList.add('played');
+      row.title = `Zagrany ruch ${played.san}`;
+      if (playedExtra) row.classList.add('played-extra');
+    } else {
+      row.title = 'Alternatywa komputera';
+    }
     const track = element('div', 'engine-prob-track');
     const fill = element('div', 'engine-prob-fill');
     fill.style.width = `${Math.max(0, Math.min(100, probability * 100))}%`;
@@ -76,33 +104,49 @@ function policyRows(container, policy, limit = 3) {
     list.append(row);
   }
   container.append(list);
+  if (played && playedIndex === -1) {
+    container.append(element('p', 'muted', `Zagrany ruch ${played.san} ma pomijalne prawdopodobieństwo w policy tego silnika.`));
+  }
 }
 
-function renderEngines(data) {
+function renderEngines(data, played) {
   const stockfish = $('play-stockfish-content');
   const lc0 = $('play-lc0-content');
   const maia = $('play-maia-content');
   clear(stockfish);
   clear(lc0);
   clear(maia);
+  setMoveLabels(played);
 
   const variants = (data?.stockfish?.multipv || []).slice(0, 3);
   if (!variants.length) {
     stockfish.append(element('p', 'muted', 'Brak wariantów Stockfisha dla tej pozycji.'));
   } else {
     const list = element('div', 'engine-policy');
+    let playedShown = false;
     for (const variant of variants) {
+      const uci = (variant.pv_uci || [])[0] || null;
       const san = (variant.pv_san || variant.pv_uci || [])[0] || '—';
       const value = variant.mate != null
         ? `mat ${variant.mate}`
         : variant.score_cp != null ? `${variant.score_cp > 0 ? '+' : ''}${variant.score_cp} cp` : '—';
       const row = element('div', 'engine-policy-row');
+      if (played && uci === played.uci) {
+        row.classList.add('played');
+        row.title = `Zagrany ruch ${played.san}`;
+        playedShown = true;
+      } else {
+        row.title = 'Alternatywa Stockfisha';
+      }
       const code = element('code', '', san);
       code.title = (variant.pv_san || variant.pv_uci || []).join(' ');
       row.append(code, element('span', 'engine-prob-value', value));
       list.append(row);
     }
     stockfish.append(list);
+    if (played && !playedShown) {
+      stockfish.append(element('p', 'muted', `Zagrany ruch ${played.san} jest poza trzema najlepszymi wariantami Stockfisha.`));
+    }
   }
 
   const lc0Best = data?.lc0?.multipv?.[0];
@@ -112,7 +156,7 @@ function renderEngines(data) {
     line.title = pv;
     lc0.append(line);
   }
-  policyRows(lc0, data?.lc0?.policy);
+  policyRows(lc0, data?.lc0?.policy, played);
   if (!pv && !Object.keys(data?.lc0?.policy || {}).length) {
     lc0.append(element('p', 'muted', 'Brak danych Lc0 dla tej pozycji.'));
   }
@@ -123,24 +167,23 @@ function renderEngines(data) {
     meta.append(element('dt', '', 'Wynik białych'), element('dd', '', `${(expected * 100).toFixed(1)}%`));
     maia.append(meta);
   }
-  policyRows(maia, data?.maia?.policy);
+  policyRows(maia, data?.maia?.policy, played);
   if (!Number.isFinite(expected) && !Object.keys(data?.maia?.policy || {}).length) {
     maia.append(element('p', 'muted', 'Brak danych Mai dla tej pozycji.'));
   }
 }
 
-async function runAnalysis(seq) {
-  const fen = game.fen();
+async function runAnalysis(seq, target) {
   try {
     const response = await fetch('/api/chess/position-analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fen }),
+      body: JSON.stringify({ fen: target.fen }),
     });
     const data = await response.json().catch(() => null);
     if (seq !== analysisSeq) return; // pozycja sie zmienila podczas analizy
     if (!response.ok) throw new Error(data?.error?.message || `Serwer odpowiedział HTTP ${response.status}.`);
-    renderEngines(data);
+    renderEngines(data, target.played);
     $('play-status').textContent = '';
   } catch (error) {
     if (seq !== analysisSeq) return;
@@ -151,8 +194,9 @@ async function runAnalysis(seq) {
 function scheduleAnalysis() {
   clearTimeout(analysisTimer);
   const seq = ++analysisSeq;
+  const target = analysisTarget();
   $('play-status').textContent = 'Analizuję pozycję…';
-  analysisTimer = setTimeout(() => runAnalysis(seq), 350);
+  analysisTimer = setTimeout(() => runAnalysis(seq, target), 350);
 }
 
 function goTo(index) {
@@ -175,7 +219,7 @@ function handleDrop({ source, target } = {}) {
   }
   // Nowy ruch ucina przyszlosc (redo) tak jak w edytorze partii.
   moves.length = ply;
-  moves.push(move.san);
+  moves.push({ san: move.san, uci: `${move.from}${move.to}${move.promotion || ''}` });
   ply = moves.length;
   board.position(game.fen(), false);
   renderMoves();
