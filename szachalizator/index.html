@@ -160,6 +160,7 @@
               <div class="board-tabs" role="tablist" aria-label="Panel pod szachownicą">
                 <button type="button" class="board-tab active" data-board-tab="eval" role="tab" aria-selected="true">Ocena pozycji</button>
                 <button type="button" class="board-tab" data-board-tab="fen" role="tab" aria-selected="false">FEN</button>
+                <button type="button" class="board-tab" data-board-tab="pgn" role="tab" aria-selected="false">PGN</button>
                 <button type="button" class="board-tab" data-board-tab="options" role="tab" aria-selected="false">Opcje planszy</button>
               </div>
               <div id="board-tab-eval" class="board-tab-panel" data-board-tab-panel="eval" role="tabpanel">
@@ -184,6 +185,11 @@
               <div id="board-tab-fen" class="board-tab-panel" data-board-tab-panel="fen" role="tabpanel" hidden>
                 <label class="fen-label">Aktualny FEN</label>
                 <div class="copy-row"><code id="current-fen"></code><button type="button" id="copy-fen-button" class="button subtle">Kopiuj</button></div>
+              </div>
+              <div id="board-tab-pgn" class="board-tab-panel" data-board-tab-panel="pgn" role="tabpanel" hidden>
+                <label class="fen-label" for="current-pgn">Cała partia PGN</label>
+                <textarea id="current-pgn" class="pgn-output" rows="8" readonly spellcheck="false"></textarea>
+                <div class="copy-row"><button type="button" id="copy-full-pgn-button" class="button subtle">Kopiuj cały PGN</button></div>
               </div>
               <div id="board-tab-options" class="board-tab-panel" data-board-tab-panel="options" role="tabpanel" hidden>
                 <div class="board-controls">

@@ -149,3 +149,9 @@ export function pgnUpTo(parsed, ply) {
   game.setHeader('Result', ply >= parsed.moves.length ? parsed.headers?.Result || '*' : '*');
   return game.pgn();
 }
+
+export function fullPgn(parsed, savedPgn = '') {
+  if (savedPgn) return savedPgn;
+  if (!parsed) return '';
+  return pgnUpTo(parsed, parsed.moves.length);
+}

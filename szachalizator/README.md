@@ -99,7 +99,7 @@ analizy partii w głównym oknie.
 
 Widok partii ma trzy zakładki: **Szachownica** (lewy stos wszystkich czterech kompaktowych
 boxów: Stockfish / Lc0 / Maia / Analiza półruchu oraz prawa kolumna z planszą, wąską listą
-ruchów oraz panelem zakładek: Ocena pozycji / FEN / Opcje planszy), **Lichess**
+ruchów oraz panelem zakładek: Ocena pozycji / FEN / PGN / Opcje planszy), **Lichess**
 (źródło i link do partii) oraz **Szczegóły partii**. Nagłówek ma dwa gęste rzędy: nazwy i wynik
 partii w linii z powrotem, statusem, Edytuj i **•••**; zakładki w linii z przyciskiem analizy.
 Ustawienia analizy (tryb, Elo, węzły, MultiPV, Threads i Hash) oraz wykres są schowane pod
@@ -108,8 +108,9 @@ lub przy błędzie, więc plansza jest widoczna w pełni bez przewijania, a wykr
 otwarty domyślnie.
 Pod planszą są przyciski zmiany ruchu ze znakami SVG (styl Lucide, licencja ISC).
 Szachownica nie wyświetla współrzędnych, a panel ruchów ma wysokość szachownicy
-(synchronizowana przez `ResizeObserver`). Panel pod planszą ma trzy zakładki:
-**Ocena pozycji** (wykres), **FEN** (kopiowanie aktualnego FEN) oraz **Opcje planszy**
+(synchronizowana przez `ResizeObserver`). Panel pod planszą ma cztery zakładki:
+**Ocena pozycji** (wykres), **FEN** (kopiowanie aktualnego FEN), **PGN** (podgląd
+i kopiowanie całej partii, również wygenerowany z wpisu z samego FEN) oraz **Opcje planszy**
 obrót, strzałka ostatniego ruchu i **Termometr silników** (domyślnie włączona).
 Termometr to pionowe, cienkie paski po prawej stronie planszy — po jednym dla każdego
 silnika włączonego w „Ocenie pozycji” (Stockfish zawsze, Maia/Lc0 przez checkboxy),

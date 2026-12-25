@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePgnCollection, parsePositionInput, payloadFromParsed, pgnUpTo, splitPgnGames } from '../../../../szachalizator/pgn.js';
+import { fullPgn, parsePgnCollection, parsePositionInput, payloadFromParsed, pgnUpTo, splitPgnGames } from '../../../../szachalizator/pgn.js';
 
 const TWO_GAMES = `[Event "Pierwsza"]\n[White "A"]\n[Black "B"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 1-0\n\n[Event "Druga"]\n[White "C"]\n[Black "D"]\n[Result "0-1"]\n\n1. d4 d5 0-1`;
 
@@ -39,5 +39,19 @@ describe('Szachalizator PGN', () => {
     const fen = parsePositionInput('8/8/8/8/8/8/4K3/4k3 w - - 0 1', '');
     expect(fen.moves).toHaveLength(0);
     expect(payloadFromParsed(fen, { entryType: 'pozycja' }).start_fen).toBe(fen.startFen);
+  });
+
+  it('kopiuje pełny PGN, także gdy zapisany wpis ma tylko FEN', () => {
+    const parsed = parsePgnCollection(TWO_GAMES).games[0];
+    expect(fullPgn(parsed, parsed.pgn)).toBe(parsed.pgn);
+    const generated = fullPgn(parsed);
+    expect(generated).toContain('1. e4 e5 2. Nf3 1-0');
+    expect(generated).toContain('[Result "1-0"]');
+
+    const fen = parsePositionInput('8/8/8/8/8/8/4K3/4k3 w - - 0 1', '');
+    const fenPgn = fullPgn(fen);
+    expect(fenPgn).toContain('[SetUp "1"]');
+    expect(fenPgn).toContain(`[FEN "${fen.startFen}"]`);
+    expect(fenPgn).toContain('[Result "*"]');
   });
 });

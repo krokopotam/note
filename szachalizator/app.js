@@ -4,6 +4,7 @@ import {
   parsePgnCollection,
   parsePositionInput,
   payloadFromParsed,
+  fullPgn,
   pgnUpTo,
 } from './pgn.js';
 import {
@@ -797,6 +798,10 @@ function currentFen() {
   return state.fens[state.ply] || state.parsed?.startFen || '';
 }
 
+function currentFullPgn() {
+  return fullPgn(state.parsed, state.game?.pgn || '');
+}
+
 function syncMovesHeight() {
   const board = $('board-wrap');
   const column = document.querySelector('.moves-column');
@@ -1198,6 +1203,7 @@ function renderGame() {
     details.append(element('dt', '', label), element('dd', '', value || '—'));
   }
   $('current-fen').textContent = currentFen();
+  $('current-pgn').value = currentFullPgn();
   $('move-counter').textContent = `Ruch ${state.ply} z ${state.parsed?.moves.length || 0}`;
   renderMoves();
   syncMovesHeight();
@@ -1519,7 +1525,8 @@ function bindEvents() {
     goToPly(action === 'start' ? 0 : action === 'previous' ? state.ply - 1 : action === 'next' ? state.ply + 1 : state.parsed?.moves.length || 0);
   }));
   $('copy-fen-button').addEventListener('click', () => copyText(currentFen(), 'FEN'));
-  $('copy-pgn-button').addEventListener('click', () => copyText(state.game?.pgn || '', 'PGN'));
+  $('copy-full-pgn-button').addEventListener('click', () => copyText(currentFullPgn(), 'Cały PGN'));
+  $('copy-pgn-button').addEventListener('click', () => copyText(currentFullPgn(), 'PGN'));
   $('copy-current-pgn-button').addEventListener('click', () => copyText(pgnUpTo(state.parsed, state.ply), 'PGN do ruchu'));
   $('save-note-button').addEventListener('click', saveNote);
   $('analyze-button').addEventListener('click', analyzeGame);
