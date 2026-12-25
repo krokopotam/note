@@ -7,25 +7,35 @@ import chess
 import server
 
 
+class FakeUci:
+    def __init__(self, name):
+        self.name = name
+        self.calls = []
+
+    def analyze(self, fen, nodes, multipv=3, options=None):
+        self.calls.append({'fen': fen, 'nodes': nodes, 'multipv': multipv, 'options': options})
+        return {'engine': self.name, 'multipv': [{'score_cp': 25, 'pv_san': ['e4']}], 'policy': {}}
+
+
+class FakeMaia:
+    def __init__(self):
+        self.calls = []
+
+    def predict(self, fen, mover_elo, opponent_elo=None):
+        self.calls.append({'fen': fen, 'mover_elo': mover_elo, 'opponent_elo': opponent_elo})
+        return {'white_expected_score': 0.52, 'policy': {}}
+
+
 class FakeEngineSet:
     def __init__(self, config):
         self.config = config
-        self.calls = []
+        self.stockfish = FakeUci('Stockfish')
+        self.lc0 = FakeUci('Lc0')
+        self.maia = FakeMaia()
         self.started = False
 
     def start(self):
         self.started = True
-
-    def analyze(self, fen, nodes, mover_elo, opponent_elo=None, multipv=None, stockfish_options=None):
-        self.calls.append({
-            'fen': fen, 'nodes': nodes, 'mover_elo': mover_elo,
-            'opponent_elo': opponent_elo, 'multipv': multipv,
-        })
-        return {
-            'stockfish': {'multipv': [{'score_cp': 25, 'pv_san': ['e4']}], 'policy': {}},
-            'lc0': {'multipv': [{'wdl': [500, 300, 200]}], 'policy': {}},
-            'maia': {'white_expected_score': 0.52, 'policy': {}},
-        }
 
     def health(self):
         return {}
@@ -50,18 +60,20 @@ class PositionAnalysisTests(unittest.TestCase):
         self.assertIn('stockfish', result)
         self.assertIn('lc0', result)
         self.assertIn('maia', result)
-        call = manager.engines.calls[0]
-        self.assertEqual(call['nodes'], {'stockfish': 20000, 'lc0': 2000})
-        self.assertEqual(call['multipv'], 3)
+        # Kazdy silnik dostaje wlasny limit nodes jako int — dokladnie jak w jobach.
+        self.assertEqual(manager.engines.stockfish.calls[0]['nodes'], 20000)
+        self.assertEqual(manager.engines.lc0.calls[0]['nodes'], 2000)
+        self.assertEqual(manager.engines.stockfish.calls[0]['multipv'], 3)
 
     def test_analyze_position_deep_preset_and_overrides(self):
         manager = self.make_manager()
         manager.analyze_position(chess.Board().fen(), {'preset': 'deep', 'multi_pv': 5, 'mover_elo': 1800})
-        call = manager.engines.calls[0]
-        self.assertEqual(call['nodes'], {'stockfish': 100000, 'lc0': 10000})
-        self.assertEqual(call['multipv'], 5)
-        self.assertEqual(call['mover_elo'], 1800)
-        self.assertEqual(call['opponent_elo'], 1800)
+        self.assertEqual(manager.engines.stockfish.calls[0]['nodes'], 100000)
+        self.assertEqual(manager.engines.lc0.calls[0]['nodes'], 10000)
+        self.assertEqual(manager.engines.stockfish.calls[0]['multipv'], 5)
+        # Elo trafia do Mai (predict), nie do UCI.
+        self.assertEqual(manager.engines.maia.calls[0]['mover_elo'], 1800)
+        self.assertEqual(manager.engines.maia.calls[0]['opponent_elo'], 1800)
 
     def test_analyze_position_rejects_invalid_fen(self):
         manager = self.make_manager()

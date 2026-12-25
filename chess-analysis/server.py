@@ -11,7 +11,7 @@ from queue import Queue
 
 import chess
 
-from analysis.analyzer import AnalysisCancelled, analyze_game
+from analysis.analyzer import AnalysisCancelled, _analyze_all, analyze_game
 from analysis.engines import EngineSet
 
 
@@ -271,8 +271,11 @@ class JobManager:
             'Hash': int(self.config.get('stockfish_hash', 16)),
         }
         with self.engine_lock:
-            result = self.engines.analyze(
-                board.fen(), nodes, mover_elo, opponent_elo, multipv, stockfish_options,
+            # _analyze_all przekazuje kazdemu silnikowi jego wlasny limit nodes (int),
+            # dokladnie tak jak w zwyklych jobach — EngineSet.analyze przyjmowalby
+            # jeden wspolny nodes i zepsul komende UCI "go nodes".
+            result = _analyze_all(
+                self.engines, board.fen(), nodes, mover_elo, opponent_elo, multipv, stockfish_options,
             )
         return {'fen': board.fen(), **result}
 
