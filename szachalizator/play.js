@@ -1,4 +1,5 @@
 import { Chess } from './vendor/chess.js';
+import { expectedFromWdl, expectedToCp, cpToPlot, CP_PLOT_LIMIT } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -14,6 +15,11 @@ function clear(node) {
 }
 
 const params = new URLSearchParams(location.search);
+// Orientacja i kolor gracza dziedziczone z ustawien partii (przekazane z glownego okna).
+const orientation = params.get('orientation') === 'black' ? 'black' : 'white';
+const playerTurn = orientation === 'white' ? 'w' : 'b';
+let thermometerOn = true;
+
 let startFen = params.get('fen') || '';
 try {
   startFen = new Chess(startFen).fen();
@@ -22,11 +28,14 @@ try {
 }
 
 let game = new Chess(startFen);
-const moves = []; // { san, uci } zagranych ruchow w tej sesji
+const moves = []; // { san, uci, by: 'player' | 'computer' }
 let ply = 0;
 let board = null;
 let analysisSeq = 0;
+let computerSeq = 0;
 let analysisTimer = null;
+let computerTimer = null;
+let lastAnalysis = null; // { data, fen } ostatniej analizy — zasila termometr
 
 function positionAt(index) {
   const replay = new Chess(startFen);
@@ -34,9 +43,8 @@ function positionAt(index) {
   return replay;
 }
 
-// Analiza odnosi sie do ZAGRANEGO ruchu, nie do jego nastepstwa: silniki analizuja
-// pozycje PRZED ostatnim zgranym ruchem i pokazuja alternatywy komputera. Dla ply 0
-// (bez zgranego ruchu) analizujemy bieżącą pozycję.
+// Boxy odnosza sie do ZAGRANEGO ruchu: silniki analizuja pozycje PRZED ostatnim
+// ruchem i pokazuja alternatywy. Dla ply 0 analizujemy bieżącą pozycję.
 function analysisTarget() {
   if (ply >= 1) {
     return { fen: positionAt(ply - 1).fen(), played: moves[ply - 1] };
@@ -48,7 +56,7 @@ function renderMoves() {
   const list = $('play-moves');
   clear(list);
   if (!moves.length) {
-    list.append(element('p', 'muted', 'Ruszaj pionkami — analiza pokazuje alternatywy przed każdym ruchem.'));
+    list.append(element('p', 'muted', `Grasz ${orientation === 'white' ? 'białymi' : 'czarnymi'} — komputer odpowiada sam.`));
     return;
   }
   for (let index = 0; index < moves.length; index += 2) {
@@ -59,8 +67,10 @@ function renderMoves() {
         row.append(element('span', 'move-placeholder'));
         continue;
       }
-      const moveButton = element('button', `play-move-button${ply === moveIndex + 1 ? ' active' : ''}`, moves[moveIndex].san);
+      const move = moves[moveIndex];
+      const moveButton = element('button', `play-move-button${ply === moveIndex + 1 ? ' active' : ''}${move.by === 'computer' ? ' computer' : ''}`, move.san);
       moveButton.type = 'button';
+      moveButton.title = move.by === 'computer' ? 'Ruch komputera' : 'Twój ruch';
       moveButton.addEventListener('click', () => goTo(moveIndex + 1));
       row.append(moveButton);
     }
@@ -173,17 +183,57 @@ function renderEngines(data, played) {
   }
 }
 
+// Termometr: te same paski co w glownym oknie, zasilane ostatnia analiza.
+// score_cp i WDL Lc0 sa z perspektywy strony do ruchu w analizowanej pozycji,
+// wiec obracamy je na perspektywe bialych; Maia podaje wynik bialych wprost.
+function updateThermometer(data, fen) {
+  const panel = $('play-thermometer');
+  if (!panel) return;
+  const turn = new Chess(fen).turn();
+  const toWhite = (value) => (turn === 'b' ? -value : value);
+  const best = data?.stockfish?.multipv?.[0];
+  let stockfishCp = null;
+  if (best && Number.isFinite(best.score_cp)) stockfishCp = toWhite(best.score_cp);
+  else if (best && Number.isFinite(best.mate) && best.mate !== 0) stockfishCp = toWhite(best.mate > 0 ? 30000 : -30000);
+  const lc0Expected = expectedFromWdl(data?.lc0?.multipv?.[0]?.wdl);
+  const cps = {
+    stockfish: stockfishCp,
+    maia: expectedToCp(data?.maia?.white_expected_score),
+    lc0: Number.isFinite(lc0Expected) ? expectedToCp(turn === 'b' ? 1 - lc0Expected : lc0Expected) : null,
+  };
+  panel.hidden = !thermometerOn || !Object.values(cps).some(Number.isFinite);
+  const maxPlot = cpToPlot(CP_PLOT_LIMIT);
+  for (const track of panel.querySelectorAll('.thermo-track')) {
+    const key = track.dataset.engine;
+    const cp = cps[key];
+    const show = thermometerOn && Number.isFinite(cp);
+    track.hidden = !show;
+    if (!show) continue;
+    const ratio = maxPlot > 0 ? Math.min(1, Math.abs(cpToPlot(cp)) / maxPlot) : 0;
+    track.querySelector('.thermo-fill.up').style.height = `${cp > 0 ? ratio * 50 : 0}%`;
+    track.querySelector('.thermo-fill.down').style.height = `${cp < 0 ? ratio * 50 : 0}%`;
+    track.title = `${key}: ${Number.isFinite(cp) ? `${cp > 0 ? '+' : ''}${Math.round(cp)} cp` : '—'}`;
+  }
+}
+
+async function fetchAnalysis(fen) {
+  const response = await fetch('/api/chess/position-analyze', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fen }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.error?.message || `Serwer odpowiedział HTTP ${response.status}.`);
+  return data;
+}
+
 async function runAnalysis(seq, target) {
   try {
-    const response = await fetch('/api/chess/position-analyze', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fen: target.fen }),
-    });
-    const data = await response.json().catch(() => null);
+    const data = await fetchAnalysis(target.fen);
     if (seq !== analysisSeq) return; // pozycja sie zmienila podczas analizy
-    if (!response.ok) throw new Error(data?.error?.message || `Serwer odpowiedział HTTP ${response.status}.`);
+    lastAnalysis = { data, fen: target.fen };
     renderEngines(data, target.played);
+    updateThermometer(data, target.fen);
     $('play-status').textContent = '';
   } catch (error) {
     if (seq !== analysisSeq) return;
@@ -199,18 +249,71 @@ function scheduleAnalysis() {
   analysisTimer = setTimeout(() => runAnalysis(seq, target), 350);
 }
 
+// Odpowiedz komputera: analiza pozycji PO ruchu gracza (tura komputera) wybiera
+// najlepszy ruch Stockfisha. Ten sam wynik zasila potem boxy i termometr, bo opisuje
+// pozycje PRZED ruchem komputera.
+function scheduleComputerReply() {
+  clearTimeout(computerTimer);
+  const seq = ++computerSeq;
+  if (game.isGameOver() || game.turn() === playerTurn) return;
+  computerTimer = setTimeout(() => runComputerReply(seq), 500);
+}
+
+async function runComputerReply(seq) {
+  const fen = game.fen();
+  try {
+    const data = await fetchAnalysis(fen);
+    if (seq !== computerSeq) return;
+    if (game.isGameOver() || game.turn() === playerTurn) return; // pozycja sie zmienila
+    const bestUci = data?.stockfish?.multipv?.[0]?.pv_uci?.[0];
+    if (!bestUci || bestUci.length < 4) {
+      $('play-status').textContent = 'Komputer nie znalazł ruchu.';
+      return;
+    }
+    let move;
+    try {
+      move = game.move({ from: bestUci.slice(0, 2), to: bestUci.slice(2, 4), promotion: bestUci[4] || 'q' });
+    } catch {
+      $('play-status').textContent = 'Komputer nie znalazł legalnego ruchu.';
+      return;
+    }
+    moves.push({ san: move.san, uci: bestUci, by: 'computer' });
+    ply = moves.length;
+    board.position(game.fen(), false);
+    renderMoves();
+    analysisSeq += 1; // uniewaznij oczekujace zapytanie boxow — ten wynik je nadpisze
+    const played = moves[moves.length - 1];
+    lastAnalysis = { data, fen };
+    renderEngines(data, played);
+    updateThermometer(data, fen);
+    $('play-status').textContent = '';
+  } catch (error) {
+    if (seq !== computerSeq) return;
+    $('play-status').textContent = `Komputer: ${error.message}`;
+  }
+}
+
 function goTo(index) {
   ply = Math.max(0, Math.min(moves.length, index));
   game = positionAt(ply);
   board?.position(game.fen(), false);
   renderMoves();
   scheduleAnalysis();
+  if (ply === moves.length) {
+    // Na koncu historii gra toczy sie dalej — komputer moze odpowiadac.
+    scheduleComputerReply();
+  } else {
+    // Przegladanie starszej pozycji anuluje oczekujaca odpowiedz komputera.
+    computerSeq += 1;
+    clearTimeout(computerTimer);
+  }
 }
 
 function handleDrop({ source, target } = {}) {
   // chessboard2 v2 wywoluje onDrop z jednym obiektem {source, target, ...};
   // zwrot 'snapback' cofa pionek przy nielegalnym ruchu.
   if (!source || !target || source === target) return 'snapback';
+  if (game.turn() !== playerTurn) return 'snapback'; // grasz tylko swoja strona
   let move;
   try {
     move = game.move({ from: source, to: target, promotion: 'q' });
@@ -219,18 +322,19 @@ function handleDrop({ source, target } = {}) {
   }
   // Nowy ruch ucina przyszlosc (redo) tak jak w edytorze partii.
   moves.length = ply;
-  moves.push({ san: move.san, uci: `${move.from}${move.to}${move.promotion || ''}` });
+  moves.push({ san: move.san, uci: `${move.from}${move.to}${move.promotion || ''}`, by: 'player' });
   ply = moves.length;
   board.position(game.fen(), false);
   renderMoves();
   scheduleAnalysis();
+  scheduleComputerReply();
   return true;
 }
 
 function init() {
   board = window.Chessboard2('play-board', {
     position: game.fen(),
-    orientation: 'white',
+    orientation,
     draggable: true,
     mouseDraggable: true,
     onDrop: handleDrop,
@@ -238,6 +342,8 @@ function init() {
   board.hideCoordinates?.();
   renderMoves();
   scheduleAnalysis();
+  // Jesli to tura komputera na starcie (gracz gra czarnymi), komputer zaczyna.
+  scheduleComputerReply();
 
   document.querySelectorAll('[data-play-nav]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -247,6 +353,11 @@ function init() {
       else if (action === 'next') goTo(ply + 1);
       else goTo(moves.length);
     });
+  });
+  $('play-toggle-thermometer').addEventListener('change', (event) => {
+    thermometerOn = event.target.checked;
+    if (lastAnalysis) updateThermometer(lastAnalysis.data, lastAnalysis.fen);
+    else $('play-thermometer').hidden = true;
   });
   $('play-close-button').addEventListener('click', () => {
     window.close();

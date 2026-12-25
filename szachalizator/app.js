@@ -1487,12 +1487,13 @@ function bindEvents() {
   document.querySelectorAll('[data-close]').forEach((item) => item.addEventListener('click', () => $(item.dataset.close).close()));
   $('notice-close').addEventListener('click', dismissNotice);
   $('open-play-button').addEventListener('click', () => {
-    // Nowe okno gry startuje od biezacej pozycji glownej planszy.
-    window.open(`/szachalizator/play.html?fen=${encodeURIComponent(currentFen())}`, '_blank');
+    // Nowe okno gry startuje od biezacej pozycji glownej planszy i dziedziczy
+    // orientacje (a wiec kolor gracza) z ustawien partii.
+    window.open(`/szachalizator/play.html?fen=${encodeURIComponent(currentFen())}&orientation=${state.orientation}`, '_blank');
   });
   $('open-pv-play-button').addEventListener('click', () => {
     if (!pvTrace?.currentFen) return;
-    window.open(`/szachalizator/play.html?fen=${encodeURIComponent(pvTrace.currentFen)}`, '_blank');
+    window.open(`/szachalizator/play.html?fen=${encodeURIComponent(pvTrace.currentFen)}&orientation=${state.orientation}`, '_blank');
   });
   document.querySelectorAll('[data-pv-nav]').forEach((item) => item.addEventListener('click', () => {
     if (!pvTrace) return;

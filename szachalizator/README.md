@@ -83,9 +83,13 @@ w `vendor/`; podmiana plików statycznych nie wymaga zmiany bundlera.
 
 ## Okno gry z analizą na żywo
 Ikona komputera w pasku nawigacji pod szachownicą (i ta sama ikona w oknie podglądu PV)
-otwiera nowe okno `/szachalizator/play.html?fen=…` startujące od bieżącej pozycji:
+otwiera nowe okno `/szachalizator/play.html?fen=…&orientation=…` startujące od bieżącej pozycji:
 interaktywna szachownica (przeciąganie pionków), cofanie/ponawianie ruchów, lista ruchów
-sesji i boxy Stockfish / Lc0 / Maia odświeżane po każdym ruchu. Okno korzysta z
+sesji i boxy Stockfish / Lc0 / Maia odświeżane po każdym ruchu. Okno dziedziczy **orientację
+z ustawień partii**, więc gracz rusza tylko swoją stroną (białe u dołu = białe), a **komputer
+odpowiada sam** najlepszym ruchem Stockfisha — przy grze czarnymi komputer zaczyna. Obok
+planszy jest też **termometr silników** (z przełącznikiem w nagłówku okna), zasilany
+ostatnią analizą z poprawną perspektywą cp. Okno korzysta z
 synchronicznego endpointu `POST /api/chess/position-analyze` (proxy note → serwer analizy
 `POST /analyze-position`, który analizuje jedną pozycję trzema silnikami pod wspólną
 blokada silników; presety quick/deep obsługiwane). Zamknięcie okna nie rusza zapisanej

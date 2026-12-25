@@ -11,6 +11,7 @@
 <div class="app">
   <header class="topbar">
     <div class="brand"><strong>Gra z analizą</strong><span>Stockfish · Lc0 · Maia na żywo z serwera</span></div>
+    <label class="board-option play-thermo-toggle"><input id="play-toggle-thermometer" type="checkbox" checked> Termometr</label>
     <button type="button" id="play-close-button" class="button subtle">Zamknij okno</button>
   </header>
   <div id="notice" class="notice" role="status" hidden>
@@ -34,7 +35,14 @@
           </section>
         </aside>
         <div class="play-board-column">
-          <div id="play-board-wrap" class="board-wrap"><div id="play-board"></div></div>
+          <div class="board-with-thermometer">
+            <div id="play-board-wrap" class="board-wrap"><div id="play-board"></div></div>
+            <div id="play-thermometer" class="board-thermometer" hidden aria-label="Termometr silników">
+              <div class="thermo-track thermo-stockfish" data-engine="stockfish" title="Stockfish"><div class="thermo-fill up"></div><div class="thermo-fill down"></div></div>
+              <div class="thermo-track thermo-maia" data-engine="maia" title="Maia" hidden><div class="thermo-fill up"></div><div class="thermo-fill down"></div></div>
+              <div class="thermo-track thermo-lc0" data-engine="lc0" title="Lc0" hidden><div class="thermo-fill up"></div><div class="thermo-fill down"></div></div>
+            </div>
+          </div>
           <div class="navigation" aria-label="Nawigacja w grze">
             <button type="button" data-play-nav="start" title="Początek pozycji" aria-label="Początek">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
