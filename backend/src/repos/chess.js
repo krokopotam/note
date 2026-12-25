@@ -61,7 +61,7 @@ export function deletePlayer(db, userId, playerId) {
 
 const GAME_LIST_FIELDS = `
   g.id, g.player_id, g.white, g.black, g.result, g.date, g.event, g.entry_type,
-  g.source, g.external_id, g.start_fen, g.start_at_end, g.analysis_status,
+  g.source, g.external_id, g.start_fen, g.start_at_end, g.board_orientation, g.analysis_status,
   g.external_job_id, g.created_at, g.updated_at, p.name AS player_name
 `;
 
@@ -91,9 +91,9 @@ export function createGame(db, userId, playerId, input) {
   const info = db.prepare(
     `INSERT INTO games (
        player_id, white, black, result, date, event, entry_type, source, external_id,
-       pgn, start_fen, start_at_end, note, analysis_status, external_job_id,
+       pgn, start_fen, start_at_end, board_orientation, note, analysis_status, external_job_id,
        analysis_summary, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     playerId,
     input.white,
@@ -107,6 +107,7 @@ export function createGame(db, userId, playerId, input) {
     input.pgn,
     input.start_fen || null,
     input.start_at_end ? 1 : 0,
+    input.board_orientation || 'white',
     input.note || '',
     input.analysis_status,
     input.external_job_id || null,
@@ -123,7 +124,7 @@ export function updateGame(db, userId, gameId, input) {
   db.prepare(
     `UPDATE games SET
        white = ?, black = ?, result = ?, date = ?, event = ?, entry_type = ?, source = ?,
-       external_id = ?, pgn = ?, start_fen = ?, start_at_end = ?, note = ?,
+       external_id = ?, pgn = ?, start_fen = ?, start_at_end = ?, board_orientation = ?, note = ?,
        analysis_status = ?, external_job_id = ?, analysis_summary = ?, updated_at = ?
      WHERE id = ?`,
   ).run(
@@ -138,6 +139,7 @@ export function updateGame(db, userId, gameId, input) {
     value('pgn'),
     value('start_fen') || null,
     value('start_at_end') ? 1 : 0,
+    value('board_orientation') || 'white',
     value('note') || '',
     value('analysis_status'),
     value('external_job_id') || null,

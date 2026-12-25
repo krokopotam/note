@@ -232,6 +232,7 @@ describe('database bootstrap', () => {
       { version: '032_szachalizator.sql' },
       { version: '033_lichess_oauth.sql' },
       { version: '034_game_analysis.sql' },
+      { version: '035_game_board_orientation.sql' },
     ]);
     second.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -310,6 +311,7 @@ describe('upgrading a database that predates accounts', () => {
       '032_szachalizator.sql',
       '033_lichess_oauth.sql',
       '034_game_analysis.sql',
+      '035_game_board_orientation.sql',
     ]);
 
     const owner = findByUsername(db, 'wincyj');

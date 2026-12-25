@@ -503,6 +503,7 @@ function gameFormValues() {
     event: $('game-event').value.trim(),
     source: $('game-source').value.trim() || 'reczne',
     entryType: $('game-entry-type').value,
+    boardOrientation: $('game-board-orientation').value === 'black' ? 'black' : 'white',
     note: $('game-note-input').value,
   };
 }
@@ -515,6 +516,7 @@ function fillGameForm(game) {
   $('game-event').value = game.event ?? '';
   $('game-source').value = game.source ?? 'reczne';
   $('game-entry-type').value = game.entry_type ?? 'partia';
+  $('game-board-orientation').value = game.board_orientation === 'black' ? 'black' : 'white';
   $('game-pgn').value = game.pgn ?? '';
   $('game-start-fen').value = game.start_fen ?? '';
   $('game-note-input').value = game.note ?? '';
@@ -559,6 +561,7 @@ async function openGameDialog(game = null) {
   else {
     $('game-source').value = 'reczne';
     $('game-entry-type').value = 'partia';
+    $('game-board-orientation').value = 'white';
     $('game-result').dataset.touched = 'false';
   }
   updateModePanels();
@@ -594,6 +597,7 @@ async function saveGame(event) {
       event: values.event || undefined,
       note: values.note,
       external_id: state.lichessGame?.id ?? null,
+      board_orientation: values.boardOrientation,
       analysis_status: editing ? state.game?.analysis_status : 'Nieprzeanalizowana',
     });
     const path = editing ? `/chess/games/${state.game.id}` : `/chess/players/${state.player.id}/games`;
@@ -1178,6 +1182,7 @@ async function openGame(id, requestedPly = null) {
     state.analysisMistakes.clear();
     const data = await api(`/chess/games/${id}`);
     state.game = data.game;
+    state.orientation = data.game.board_orientation === 'black' ? 'black' : 'white';
     state.player = state.players.find((player) => player.id === data.game.player_id) || state.player;
     if (state.game.pgn) state.parsed = parsePgn(state.game.pgn);
     else if (state.game.start_fen) state.parsed = parsePositionInput('', state.game.start_fen);

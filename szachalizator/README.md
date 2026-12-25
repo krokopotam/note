@@ -96,7 +96,11 @@ Pod planszą są przyciski zmiany ruchu ze znakami SVG (styl Lucide, licencja IS
 Szachownica nie wyświetla współrzędnych, a panel ruchów ma wysokość szachownicy
 (synchronizowana przez `ResizeObserver`). Panel pod planszą ma trzy zakładki:
 **Ocena pozycji** (wykres), **FEN** (kopiowanie aktualnego FEN) oraz **Opcje planszy**
-obrót i strzałka ostatniego ruchu, domyślnie włączona. Lewy stos
+obrót i strzałka ostatniego ruchu, domyślnie włączona. Przy dodawaniu i edycji wpisu
+formularz ma pole **Orientacja szachownicy** (białe/czarne u dołu); zapisuje się w kolumnie
+`games.board_orientation` (migracja `035_game_board_orientation.sql`, domyślnie `white` dla
+starszych wpisów) i przy otwarciu partii plansza startuje z tą orientacją. Przycisk „Obróć (F)”
+obróca tylko bieżący widok — zapamiętany wybór zmienia się w oknie edycji. Lewy stos
 zawiera wszystkie cztery boxy w naturalnym pionowym przepływie. Boxy odnoszą się do
 **wyświetlonego ruchu**, a nie do następstwa: pokazują alternatywy dostępne w pozycji
 *przed* zagraniem bieżącego ruchu (analiza `fen_before`, czyli `*_after` poprzedniego

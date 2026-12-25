@@ -128,6 +128,7 @@ export function payloadFromParsed(parsed, { entryType = 'partia', source = 'recz
     pgn: parsed.pgn || '',
     start_fen: explicitFen || (parsed.startFen !== DEFAULT_POSITION ? parsed.startFen : null),
     start_at_end: entryType === 'pozycja' && !explicitFen && parsed.moves.length > 0,
+    board_orientation: overrides.board_orientation ?? 'white',
     note: overrides.note ?? '',
     analysis_status: overrides.analysis_status ?? 'Nieprzeanalizowana',
   };

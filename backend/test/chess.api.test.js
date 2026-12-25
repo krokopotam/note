@@ -157,6 +157,27 @@ describe('Szachalizator players and games CRUD', () => {
     expect(empty.status).toBe(400);
   });
 
+  it('stores the board orientation per game and validates it', async () => {
+    const { api } = await makeChessApp();
+    const player = await addPlayer(api);
+    const created = await api.post(`/api/chess/players/${player.id}/games`).send({
+      white: 'Alicja', black: 'Borys', pgn: PGN, board_orientation: 'black',
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.game.board_orientation).toBe('black');
+    const fallback = await addGame(api, player.id);
+    expect(fallback.board_orientation).toBe('white');
+    const patched = await api.patch(`/api/chess/games/${fallback.id}`).send({ board_orientation: 'black' });
+    expect(patched.status).toBe(200);
+    expect(patched.body.game.board_orientation).toBe('black');
+    const invalid = await api.patch(`/api/chess/games/${fallback.id}`).send({ board_orientation: 'diagonal' });
+    expect(invalid.status).toBe(400);
+    const detail = await api.get(`/api/chess/games/${fallback.id}`);
+    expect(detail.body.game.board_orientation).toBe('black');
+    const list = await api.get(`/api/chess/players/${player.id}/games`);
+    expect(list.body.items.find((game) => game.id === fallback.id).board_orientation).toBe('black');
+  });
+
   it('reports and cascades the number of games when deleting a player', async () => {
     const { api } = await makeChessApp();
     const player = await addPlayer(api);
