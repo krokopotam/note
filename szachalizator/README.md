@@ -81,6 +81,16 @@ inaczej API pokazuje komunikat o wymaganym logowaniu zamiast „nie znaleziono p
 Frontend korzysta lokalnie z `chessboard2` 0.5.0 (API z `chessboardjs.com/v2`) i `chess.js` 1.4.0
 w `vendor/`; podmiana plików statycznych nie wymaga zmiany bundlera.
 
+## Okno gry z analizą na żywo
+Ikona komputera w pasku nawigacji pod szachownicą (i ta sama ikona w oknie podglądu PV)
+otwiera nowe okno `/szachalizator/play.html?fen=…` startujące od bieżącej pozycji:
+interaktywna szachownica (przeciąganie pionków), cofanie/ponawianie ruchów, lista ruchów
+sesji i boxy Stockfish / Lc0 / Maia odświeżane po każdym ruchu. Okno korzysta z
+synchronicznego endpointu `POST /api/chess/position-analyze` (proxy note → serwer analizy
+`POST /analyze-position`, który analizuje jedną pozycję trzema silnikami pod wspólną
+blokada silników; presety quick/deep obsługiwane). Zamknięcie okna nie rusza zapisanej
+analizy partii w głównym oknie.
+
 ## Widok partii i wykres analizy
 
 Widok partii ma trzy zakładki: **Szachownica** (lewy stos wszystkich czterech kompaktowych

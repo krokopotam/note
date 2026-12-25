@@ -13,6 +13,7 @@ export function chessAnalysisConfig(env = process.env) {
     gamePath: String(env.CHESS_ANALYSIS_GAME_PATH || '/jobs/analyze'),
     jobPath: String(env.CHESS_ANALYSIS_JOB_PATH || '/jobs'),
     gmPath: String(env.CHESS_ANALYSIS_GM_PATH || '/api/gm-database/upload'),
+    positionPath: String(env.CHESS_ANALYSIS_POSITION_PATH || '/analyze-position'),
   };
 }
 
@@ -189,6 +190,10 @@ export function createChessAnalysisClient(config = chessAnalysisConfig(), fetchI
         entry_type: entryType,
         ...options,
       });
+    },
+    // Synchroniczna analiza jednej pozycji dla okna gry na zywo (nie kolejka jobow).
+    analyzePosition(fen, options = {}) {
+      return sendJson(config.positionPath, { fen, ...options });
     },
     uploadGmDatabase({ stream, contentType, contentLength } = {}) {
       return sendStream(config.gmPath, { stream, contentType, contentLength });

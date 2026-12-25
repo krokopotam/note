@@ -30,6 +30,13 @@ const route = (handler) => (req, res, next) => {
   Promise.resolve(handler(req, res, next)).catch(next);
 };
 
+function unwrapAnalysisResponse(response) {
+  if (response && typeof response.status === 'number' && Object.hasOwn(response, 'data')) {
+    return { httpStatus: response.status, data: response.data };
+  }
+  return { httpStatus: 200, data: response };
+}
+
 function idParam(value, label = 'id') {
   const id = Number(value);
   if (!Number.isInteger(id) || id < 1) {
@@ -63,6 +70,18 @@ export function chessRouter(
     const input = parseOrThrow(ChessSettingsSchema, req.body, 'validation_error');
     res.json({ user: updateChessSettings(db, req.userId, input) });
   });
+
+  // Synchroniczna analiza pozycji dla okna gry (play.html): proxy do serwera analizy,
+  // token i adres pozostaja po stronie backendu.
+  router.post('/position-analyze', route(async (req, res) => {
+    const fen = String(req.body?.fen || '').trim();
+    if (!fen || fen.length > 200) {
+      throw new HttpError(400, 'invalid_fen', 'wymagany jest prawidłowy FEN');
+    }
+    const response = await analysis.analyzePosition(fen);
+    const { httpStatus, data } = unwrapAnalysisResponse(response);
+    res.status(httpStatus).json(data ?? {});
+  }));
 
   router.get('/players', (req, res) => {
     res.json({ items: listPlayers(db, req.userId) });

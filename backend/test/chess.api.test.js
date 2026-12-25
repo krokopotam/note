@@ -188,6 +188,34 @@ describe('Szachalizator players and games CRUD', () => {
     expect((await api.get(`/api/chess/players/${player.id}/games`)).status).toBe(404);
   });
 
+  it('proxies a synchronous position analysis for the play window', async () => {
+    const calls = [];
+    const chessAnalysis = {
+      analyzePosition: async (fen) => {
+        calls.push(fen);
+        return {
+          status: 200,
+          data: {
+            fen,
+            stockfish: { multipv: [{ score_cp: 25, pv_san: ['e4'] }] },
+            lc0: { multipv: [{ wdl: [500, 300, 200] }] },
+            maia: { white_expected_score: 0.52 },
+          },
+        };
+      },
+    };
+    const { api } = await makeChessApp({ chessAnalysis });
+    const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const response = await api.post('/api/chess/position-analyze').send({ fen });
+    expect(response.status).toBe(200);
+    expect(calls).toEqual([fen]);
+    expect(response.body.stockfish.multipv[0].score_cp).toBe(25);
+    expect(response.body.maia.white_expected_score).toBe(0.52);
+    const missing = await api.post('/api/chess/position-analyze').send({});
+    expect(missing.status).toBe(400);
+    expect(missing.body.error.code).toBe('invalid_fen');
+  });
+
   it('starts a job and polls its progress through the analysis router', async () => {
     const calls = [];
     const chessAnalysis = {

@@ -215,6 +215,8 @@ function renderPvTrace() {
   } else {
     trace.board.position(game.fen(), false);
   }
+  // Biezaca pozycja wariantu — okno gry startuje od niej po kliknieciu ikony komputera.
+  pvTrace.currentFen = game.fen();
   const total = trace.moves.length;
   $('pv-dialog-move').textContent = trace.index === 0
     ? `Pozycja startowa wariantu · ${total} ${total === 1 ? 'półruch' : total < 5 ? 'półruchy' : 'półruchów'}`
@@ -1484,6 +1486,14 @@ function bindEvents() {
   $('pgn-file-import-button').addEventListener('click', importSelectedPgn);
   document.querySelectorAll('[data-close]').forEach((item) => item.addEventListener('click', () => $(item.dataset.close).close()));
   $('notice-close').addEventListener('click', dismissNotice);
+  $('open-play-button').addEventListener('click', () => {
+    // Nowe okno gry startuje od biezacej pozycji glownej planszy.
+    window.open(`/szachalizator/play.html?fen=${encodeURIComponent(currentFen())}`, '_blank');
+  });
+  $('open-pv-play-button').addEventListener('click', () => {
+    if (!pvTrace?.currentFen) return;
+    window.open(`/szachalizator/play.html?fen=${encodeURIComponent(pvTrace.currentFen)}`, '_blank');
+  });
   document.querySelectorAll('[data-pv-nav]').forEach((item) => item.addEventListener('click', () => {
     if (!pvTrace) return;
     const action = item.dataset.pvNav;

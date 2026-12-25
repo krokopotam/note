@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gra z analizą — Szachalizator</title>
+  <link rel="stylesheet" href="/szachalizator/vendor/chessboard2.min.css">
+  <link rel="stylesheet" href="/szachalizator/styles.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><strong>Gra z analizą</strong><span>Stockfish · Lc0 · Maia na żywo z serwera</span></div>
+    <button type="button" id="play-close-button" class="button subtle">Zamknij okno</button>
+  </header>
+  <div id="notice" class="notice" role="status" hidden>
+    <span id="notice-message"></span>
+  </div>
+  <main>
+    <section class="view play-view">
+      <div class="play-workspace">
+        <aside class="play-engines">
+          <section class="engine-column stockfish-engine">
+            <div class="engine-head"><h2>Stockfish</h2><span class="engine-move-label">pozycja</span></div>
+            <div id="play-stockfish-content"><p class="empty">Analizuję pozycję…</p></div>
+          </section>
+          <section class="engine-column lc0-engine">
+            <div class="engine-head"><h2>Lc0</h2><span class="engine-move-label">pozycja</span></div>
+            <div id="play-lc0-content"><p class="empty">Analizuję pozycję…</p></div>
+          </section>
+          <section class="engine-column maia-engine">
+            <div class="engine-head"><h2>Maia</h2><span class="engine-move-label">pozycja</span></div>
+            <div id="play-maia-content"><p class="empty">Analizuję pozycję…</p></div>
+          </section>
+        </aside>
+        <div class="play-board-column">
+          <div id="play-board-wrap" class="board-wrap"><div id="play-board"></div></div>
+          <div class="navigation" aria-label="Nawigacja w grze">
+            <button type="button" data-play-nav="start" title="Początek pozycji" aria-label="Początek">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
+            </button>
+            <button type="button" data-play-nav="previous" title="Cofnij ruch (strzałka w lewo)" aria-label="Cofnij">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            </button>
+            <button type="button" data-play-nav="next" title="Ponów ruch (strzałka w prawo)" aria-label="Dalej">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+            <button type="button" data-play-nav="end" title="Koniec ruchów" aria-label="Koniec">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+            </button>
+          </div>
+          <div id="play-moves" class="play-moves" aria-label="Ruchy w tej sesji"></div>
+          <p id="play-status" class="muted play-status"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/szachalizator/vendor/chessboard2.min.js"></script>
+<script type="module" src="/szachalizator/play.js"></script>
+</body>
+</html>

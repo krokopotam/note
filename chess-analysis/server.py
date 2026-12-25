@@ -9,6 +9,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from queue import Queue
 
+import chess
+
 from analysis.analyzer import AnalysisCancelled, analyze_game
 from analysis.engines import EngineSet
 
@@ -215,6 +217,9 @@ class JobManager:
         self.queue = Queue()
         self.started = False
         self.start_lock = threading.Lock()
+        # Silniki UCI/Maia sa jednowatkowe: kolejka w tle i endpoint /analyze-position
+        # musza czekac na siebie nawzajem, inaczej dwa watki pisałyby do tego samego procesu.
+        self.engine_lock = threading.Lock()
         for job_id in self.store.recover():
             self.queue.put(job_id)
         self.worker = threading.Thread(target=self._work, daemon=True)
@@ -246,6 +251,31 @@ class JobManager:
                 self.engines.start()
                 self.started = True
 
+    def analyze_position(self, fen, payload):
+        """Synchroniczna analiza jednej pozycji trzema silnikami (bez kolejki).
+
+        Uzywane przez endpoint /analyze-position dla okna gry na zywo.
+        """
+        board = chess.Board(str(fen or '').strip())  # ValueError przy zlym FEN
+        self._start_engines()
+        preset = payload.get('preset') if payload.get('preset') in ('quick', 'deep') else 'quick'
+        nodes = {
+            'stockfish': int(payload.get('stockfish_nodes') or self.config.get(f'stockfish_nodes_{preset}', 20000 if preset == 'quick' else 100000)),
+            'lc0': int(payload.get('lc0_nodes') or self.config.get(f'lc0_nodes_{preset}', 2000 if preset == 'quick' else 10000)),
+        }
+        multipv = int(payload.get('multi_pv') or self.config.get('multi_pv', 3))
+        mover_elo = int(payload.get('mover_elo') or self.config.get('maia_default_elo', 1500))
+        opponent_elo = int(payload.get('opponent_elo') or mover_elo)
+        stockfish_options = {
+            'Threads': int(self.config.get('stockfish_threads', 1)),
+            'Hash': int(self.config.get('stockfish_hash', 16)),
+        }
+        with self.engine_lock:
+            result = self.engines.analyze(
+                board.fen(), nodes, mover_elo, opponent_elo, multipv, stockfish_options,
+            )
+        return {'fen': board.fen(), **result}
+
     def _work(self):
         while True:
             job_id = self.queue.get()
@@ -258,13 +288,14 @@ class JobManager:
             try:
                 self._start_engines()
                 self.store.update(job_id, status='running', stage='loading')
-                result = analyze_game(
-                    self.engines,
-                    self.config,
-                    job['payload'],
-                    progress=lambda progress: self.store.update(job_id, **progress),
-                    cancelled=lambda: bool(self.store.get(job_id)['cancel_requested']),
-                )
+                with self.engine_lock:
+                    result = analyze_game(
+                        self.engines,
+                        self.config,
+                        job['payload'],
+                        progress=lambda progress: self.store.update(job_id, **progress),
+                        cancelled=lambda: bool(self.store.get(job_id)['cancel_requested']),
+                    )
                 self.store.update(job_id, status='completed', stage='completed', result_json=json.dumps(result, ensure_ascii=False))
             except AnalysisCancelled:
                 self.store.update(job_id, status='cancelled', stage='cancelled')
@@ -316,6 +347,11 @@ class ChessHandler(BaseHTTPRequestHandler):
                 self._error(413, 'payload_too_large', 'żądanie jest za duże')
                 return
             payload = json.loads(self.rfile.read(length) or b'{}')
+            if self.path == '/analyze-position':
+                if not payload.get('fen'):
+                    raise ValueError('wymagany jest FEN')
+                self._json(200, self.manager.analyze_position(payload['fen'], payload))
+                return
             if self.path == '/jobs/analyze':
                 self._json(202, self.manager.submit(payload))
                 return

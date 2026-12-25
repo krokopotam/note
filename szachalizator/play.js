@@ -1,0 +1,219 @@
+import { Chess } from './vendor/chess.js';
+
+const $ = (id) => document.getElementById(id);
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function clear(node) {
+  node.replaceChildren();
+}
+
+const params = new URLSearchParams(location.search);
+let startFen = params.get('fen') || '';
+try {
+  startFen = new Chess(startFen).fen();
+} catch {
+  startFen = new Chess().fen();
+}
+
+let game = new Chess(startFen);
+const moves = []; // SAN zagranych ruchow w tej sesji
+let ply = 0;
+let board = null;
+let analysisSeq = 0;
+let analysisTimer = null;
+
+function positionAt(index) {
+  const replay = new Chess(startFen);
+  for (let i = 0; i < index; i += 1) replay.move(moves[i]);
+  return replay;
+}
+
+function renderMoves() {
+  const list = $('play-moves');
+  clear(list);
+  if (!moves.length) {
+    list.append(element('p', 'muted', 'Ruszaj pionkami — analiza odświeża się po każdym ruchu.'));
+    return;
+  }
+  for (let index = 0; index < moves.length; index += 2) {
+    const row = element('div', 'play-move-row');
+    row.append(element('span', 'move-number', `${Math.floor(index / 2) + 1}.`));
+    for (const moveIndex of [index, index + 1]) {
+      if (moveIndex >= moves.length) {
+        row.append(element('span', 'move-placeholder'));
+        continue;
+      }
+      const moveButton = element('button', `play-move-button${ply === moveIndex + 1 ? ' active' : ''}`, moves[moveIndex]);
+      moveButton.type = 'button';
+      moveButton.addEventListener('click', () => goTo(moveIndex + 1));
+      row.append(moveButton);
+    }
+    list.append(row);
+  }
+}
+
+function policyRows(container, policy, limit = 3) {
+  const entries = Object.entries(policy || {}).sort((a, b) => b[1] - a[1]).slice(0, limit);
+  if (!entries.length) return;
+  const list = element('div', 'engine-policy');
+  for (const [uci, probability] of entries) {
+    const row = element('div', 'engine-policy-row');
+    const track = element('div', 'engine-prob-track');
+    const fill = element('div', 'engine-prob-fill');
+    fill.style.width = `${Math.max(0, Math.min(100, probability * 100))}%`;
+    track.append(fill);
+    row.append(
+      element('code', '', uci),
+      track,
+      element('span', 'engine-prob-value', `${(probability * 100).toFixed(1)}%`),
+    );
+    list.append(row);
+  }
+  container.append(list);
+}
+
+function renderEngines(data) {
+  const stockfish = $('play-stockfish-content');
+  const lc0 = $('play-lc0-content');
+  const maia = $('play-maia-content');
+  clear(stockfish);
+  clear(lc0);
+  clear(maia);
+
+  const variants = (data?.stockfish?.multipv || []).slice(0, 3);
+  if (!variants.length) {
+    stockfish.append(element('p', 'muted', 'Brak wariantów Stockfisha dla tej pozycji.'));
+  } else {
+    const list = element('div', 'engine-policy');
+    for (const variant of variants) {
+      const san = (variant.pv_san || variant.pv_uci || [])[0] || '—';
+      const value = variant.mate != null
+        ? `mat ${variant.mate}`
+        : variant.score_cp != null ? `${variant.score_cp > 0 ? '+' : ''}${variant.score_cp} cp` : '—';
+      const row = element('div', 'engine-policy-row');
+      const code = element('code', '', san);
+      code.title = (variant.pv_san || variant.pv_uci || []).join(' ');
+      row.append(code, element('span', 'engine-prob-value', value));
+      list.append(row);
+    }
+    stockfish.append(list);
+  }
+
+  const lc0Best = data?.lc0?.multipv?.[0];
+  const pv = (lc0Best?.pv_san || lc0Best?.pv_uci || []).join(' ');
+  if (pv) {
+    const line = element('p', 'muted play-pv', pv);
+    line.title = pv;
+    lc0.append(line);
+  }
+  policyRows(lc0, data?.lc0?.policy);
+  if (!pv && !Object.keys(data?.lc0?.policy || {}).length) {
+    lc0.append(element('p', 'muted', 'Brak danych Lc0 dla tej pozycji.'));
+  }
+
+  const expected = data?.maia?.white_expected_score;
+  if (Number.isFinite(expected)) {
+    const meta = element('dl', 'engine-meta');
+    meta.append(element('dt', '', 'Wynik białych'), element('dd', '', `${(expected * 100).toFixed(1)}%`));
+    maia.append(meta);
+  }
+  policyRows(maia, data?.maia?.policy);
+  if (!Number.isFinite(expected) && !Object.keys(data?.maia?.policy || {}).length) {
+    maia.append(element('p', 'muted', 'Brak danych Mai dla tej pozycji.'));
+  }
+}
+
+async function runAnalysis(seq) {
+  const fen = game.fen();
+  try {
+    const response = await fetch('/api/chess/position-analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fen }),
+    });
+    const data = await response.json().catch(() => null);
+    if (seq !== analysisSeq) return; // pozycja sie zmienila podczas analizy
+    if (!response.ok) throw new Error(data?.error?.message || `Serwer odpowiedział HTTP ${response.status}.`);
+    renderEngines(data);
+    $('play-status').textContent = '';
+  } catch (error) {
+    if (seq !== analysisSeq) return;
+    $('play-status').textContent = `Analiza niedostępna: ${error.message}`;
+  }
+}
+
+function scheduleAnalysis() {
+  clearTimeout(analysisTimer);
+  const seq = ++analysisSeq;
+  $('play-status').textContent = 'Analizuję pozycję…';
+  analysisTimer = setTimeout(() => runAnalysis(seq), 350);
+}
+
+function goTo(index) {
+  ply = Math.max(0, Math.min(moves.length, index));
+  game = positionAt(ply);
+  board?.position(game.fen(), false);
+  renderMoves();
+  scheduleAnalysis();
+}
+
+function handleDrop({ source, target } = {}) {
+  // chessboard2 v2 wywoluje onDrop z jednym obiektem {source, target, ...};
+  // zwrot 'snapback' cofa pionek przy nielegalnym ruchu.
+  if (!source || !target || source === target) return 'snapback';
+  let move;
+  try {
+    move = game.move({ from: source, to: target, promotion: 'q' });
+  } catch {
+    return 'snapback';
+  }
+  // Nowy ruch ucina przyszlosc (redo) tak jak w edytorze partii.
+  moves.length = ply;
+  moves.push(move.san);
+  ply = moves.length;
+  board.position(game.fen(), false);
+  renderMoves();
+  scheduleAnalysis();
+  return true;
+}
+
+function init() {
+  board = window.Chessboard2('play-board', {
+    position: game.fen(),
+    orientation: 'white',
+    draggable: true,
+    mouseDraggable: true,
+    onDrop: handleDrop,
+  });
+  board.hideCoordinates?.();
+  renderMoves();
+  scheduleAnalysis();
+
+  document.querySelectorAll('[data-play-nav]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const action = button.dataset.playNav;
+      if (action === 'start') goTo(0);
+      else if (action === 'previous') goTo(ply - 1);
+      else if (action === 'next') goTo(ply + 1);
+      else goTo(moves.length);
+    });
+  });
+  $('play-close-button').addEventListener('click', () => {
+    window.close();
+    // Niektore przegladarki blokaja window.close() dla okien nieotwartych skryptem.
+    $('play-status').textContent = 'Możesz teraz zamknąć tę kartę — analiza partii w głównym oknie została nietknięta.';
+  });
+  document.addEventListener('keydown', (event) => {
+    if (/INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;
+    if (event.key === 'ArrowLeft') { event.preventDefault(); goTo(ply - 1); }
+    else if (event.key === 'ArrowRight') { event.preventDefault(); goTo(ply + 1); }
+  });
+}
+
+init();
