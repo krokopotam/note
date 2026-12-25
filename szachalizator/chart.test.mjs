@@ -3,10 +3,12 @@ import test from 'node:test';
 import {
   buildChartPoints,
   chartPointCp,
+  cpToWinPct,
   cpToPlot,
   expectedFromWdl,
   expectedToCp,
   formatCp,
+  lc0WhiteAfter,
   moveLabel,
   plotToCp,
   stockfishCpAfter,
@@ -70,6 +72,24 @@ test('expectedToCp is symmetric, monotonic and null-safe', () => {
   // Saturacja WDL nie daje Infinity: skrajne p sa clippowane.
   assert.ok(Math.abs(expectedToCp(1)) < 5000);
   assert.ok(Math.abs(expectedToCp(0)) < 5000);
+});
+
+test('new analysis results use the same CP to Win% scale as the panel', () => {
+  assert.equal(cpToWinPct(0), 0.5);
+  assert.ok(Math.abs(cpToWinPct(400) - 1 / (1 + Math.exp(-1))) < 1e-12);
+  const ply = {
+    ply: 1, san: 'e4', mover: 'white', score_scale: 'cp_logistic_400', expected_after: 0.6,
+    stockfish_after: { multipv: [{ score_cp: 999, wdl: [999, 1, 0] }] },
+  };
+  assert.equal(stockfishCpAfter(ply), expectedToCp(0.6));
+});
+
+test('Lc0 uses CP when it is available instead of mixing raw WDL', () => {
+  const ply = {
+    ply: 1, mover: 'white',
+    lc0_after: { multipv: [{ score_cp: 400, wdl: [0, 0, 1000] }] },
+  };
+  assert.equal(lc0WhiteAfter(ply), cpToWinPct(-400));
 });
 
 test('cp plot scale round-trips and expands the extremes', () => {

@@ -86,7 +86,7 @@
               <label title="Domyślnie 1500">Elo czarnego<input id="analysis-black-elo" type="number" min="100" max="3500" placeholder="1500"></label>
               <label title="Opcjonalnie; węzły na jedną pozycję">SF węzły<input id="analysis-stockfish-nodes" type="number" min="1" max="10000000" placeholder="preset"></label>
               <label title="Opcjonalnie; węzły na jedną pozycję">Lc0 węzły<input id="analysis-lc0-nodes" type="number" min="1" max="10000000" placeholder="preset"></label>
-              <label>MultiPV<input id="analysis-multipv" type="number" min="1" max="10" placeholder="3"></label>
+              <label>MultiPV<input id="analysis-multipv" type="number" min="1" max="10" placeholder="5"></label>
               <label>SF Threads<input id="analysis-stockfish-threads" type="number" min="1" max="16" placeholder="1"></label>
               <label>SF Hash MB<input id="analysis-stockfish-hash" type="number" min="16" max="1024" placeholder="16"></label>
             </div>
@@ -155,6 +155,12 @@
             <aside class="moves-column panel-section">
               <div class="moves-heading"><h2>Ruchy</h2><span id="move-counter" class="muted"></span></div>
               <div id="moves-list" class="moves-list"></div>
+              <div class="move-legend" aria-label="Legenda kolorów ruchów">
+                <span class="legend-out_of_control">utrata kontroli</span>
+                <span class="legend-risky_trap">ryzykowna pułapka</span>
+                <span class="legend-unclear_mistake">niejednoznaczny</span>
+                <span class="legend-inaccuracy">niedokładność</span>
+              </div>
             </aside>
             <div class="board-tabs-panel">
               <div class="board-tabs" role="tablist" aria-label="Panel pod szachownicą">
@@ -196,6 +202,7 @@
                   <button type="button" id="flip-board-button" class="button" title="Obróć szachownicę (F)">Obróć (F)</button>
                 </div>
                 <label class="board-option"><input id="toggle-last-move-arrow" type="checkbox" checked> Strzałka ostatniego ruchu</label>
+                <label class="board-option"><input id="toggle-best-move-arrow" type="checkbox" checked> Strzałka najlepszego ruchu Stockfisha</label>
                 <label class="board-option"><input id="toggle-thermometer" type="checkbox" checked> Termometr silników</label>
               </div>
             </div>

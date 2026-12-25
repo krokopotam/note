@@ -21,19 +21,32 @@ DEFAULTS = {
     'lc0_weights_path': 'engines/t1-256x10-distilled-swa-2432500.pb.gz',
     'lc0_backend': 'hip-fp16',
     'lc0_minibatch_size': 1,
-    'multi_pv': 3,
+    'multi_pv': 5,
     'stockfish_threads': 1,
     'stockfish_hash': 16,
     'maia2_model_type': 'rapid',
     'maia2_model_dir': 'models',
     'maia2_device': 'cpu',
     'maia_default_elo': 1500,
-    'stockfish_nodes_quick': 20000,
-    'stockfish_nodes_deep': 100000,
-    'lc0_nodes_quick': 2000,
-    'lc0_nodes_deep': 10000,
+    'stockfish_nodes_quick': 300000,
+    'stockfish_nodes_deep': 500000,
+    'lc0_nodes_quick': 30000,
+    'lc0_nodes_deep': 50000,
     'wdl_drop_threshold': 0.12,
     'inaccuracy_threshold': 0.06,
+    'min_cp_loss': 30,
+    'min_win_pct_drop': 0.025,
+    'mistake_min_cp_loss': 160,
+    'mistake_min_win_pct_drop': 0.08,
+    'blunder_min_cp_loss': 120,
+    'blunder_min_win_pct_drop': 0.07,
+    'blunder_high_confidence_cp_loss': 180,
+    'blunder_maia_refutation_min_prob': 0.15,
+    'winning_position_cp_margin': 25,
+    'winning_position_max_cp_loss': 120,
+    'lc0_consensus_max_cp_loss': 60,
+    'lc0_consensus_rank': 4,
+    'lc0_consensus_min_prob': 0.05,
     'maia_obvious_threshold': 0.40,
     'trap_maia_max_prob': 0.15,
     'multipv_spread_tolerance': 0.05,
@@ -58,6 +71,19 @@ ENV_MAP = {
     'lc0_nodes_deep': 'LC0_NODES_DEEP',
     'wdl_drop_threshold': 'WDL_DROP_THRESHOLD',
     'inaccuracy_threshold': 'INACCURACY_THRESHOLD',
+    'min_cp_loss': 'MIN_CP_LOSS',
+    'min_win_pct_drop': 'MIN_WIN_PCT_DROP',
+    'mistake_min_cp_loss': 'MISTAKE_MIN_CP_LOSS',
+    'mistake_min_win_pct_drop': 'MISTAKE_MIN_WIN_PCT_DROP',
+    'blunder_min_cp_loss': 'BLUNDER_MIN_CP_LOSS',
+    'blunder_min_win_pct_drop': 'BLUNDER_MIN_WIN_PCT_DROP',
+    'blunder_high_confidence_cp_loss': 'BLUNDER_HIGH_CONFIDENCE_CP_LOSS',
+    'blunder_maia_refutation_min_prob': 'BLUNDER_MAIA_REFUTATION_MIN_PROB',
+    'winning_position_cp_margin': 'WINNING_POSITION_CP_MARGIN',
+    'winning_position_max_cp_loss': 'WINNING_POSITION_MAX_CP_LOSS',
+    'lc0_consensus_max_cp_loss': 'LC0_CONSENSUS_MAX_CP_LOSS',
+    'lc0_consensus_rank': 'LC0_CONSENSUS_RANK',
+    'lc0_consensus_min_prob': 'LC0_CONSENSUS_MIN_PROB',
     'maia_obvious_threshold': 'MAIA_OBVIOUS_THRESHOLD',
     'trap_maia_max_prob': 'TRAP_MAIA_MAX_PROB',
     'multipv_spread_tolerance': 'MULTIPV_SPREAD_TOLERANCE',
@@ -73,12 +99,17 @@ def load_config():
     for key in (
         'lc0_minibatch_size', 'multi_pv', 'stockfish_threads', 'stockfish_hash', 'maia_default_elo',
         'stockfish_nodes_quick', 'stockfish_nodes_deep',
-        'lc0_nodes_quick', 'lc0_nodes_deep',
+        'lc0_nodes_quick', 'lc0_nodes_deep', 'lc0_consensus_rank',
     ):
         config[key] = int(config[key])
     for key in (
-        'wdl_drop_threshold', 'inaccuracy_threshold', 'maia_obvious_threshold',
-        'trap_maia_max_prob', 'multipv_spread_tolerance',
+        'wdl_drop_threshold', 'inaccuracy_threshold', 'min_cp_loss', 'min_win_pct_drop',
+        'mistake_min_cp_loss', 'mistake_min_win_pct_drop', 'blunder_min_cp_loss',
+        'blunder_min_win_pct_drop', 'blunder_high_confidence_cp_loss',
+        'blunder_maia_refutation_min_prob', 'winning_position_cp_margin',
+        'winning_position_max_cp_loss', 'lc0_consensus_max_cp_loss',
+        'lc0_consensus_min_prob', 'maia_obvious_threshold', 'trap_maia_max_prob',
+        'multipv_spread_tolerance',
     ):
         config[key] = float(config[key])
     config['data_dir'] = os.getenv('DATA_DIR', './data')
@@ -102,16 +133,29 @@ def validate_payload(payload):
     for section in ('thresholds', 'limits', 'engine_options'):
         if section in payload and not isinstance(payload[section], dict):
             raise ValueError(f'{section} musi być obiektem')
-    threshold_ranges = {
-        'wdl_drop_threshold', 'inaccuracy_threshold', 'maia_obvious_threshold',
-        'trap_maia_max_prob', 'multipv_spread_tolerance',
+    probability_thresholds = {
+        'wdl_drop_threshold', 'inaccuracy_threshold', 'min_win_pct_drop',
+        'mistake_min_win_pct_drop', 'blunder_min_win_pct_drop',
+        'blunder_maia_refutation_min_prob', 'maia_obvious_threshold',
+        'trap_maia_max_prob', 'multipv_spread_tolerance', 'lc0_consensus_min_prob',
+    }
+    cp_thresholds = {
+        'min_cp_loss', 'mistake_min_cp_loss', 'blunder_min_cp_loss',
+        'blunder_high_confidence_cp_loss', 'winning_position_cp_margin',
+        'winning_position_max_cp_loss', 'lc0_consensus_max_cp_loss',
     }
     for key, value in payload.get('thresholds', {}).items():
         if (
-            key not in threshold_ranges or isinstance(value, bool)
-            or not isinstance(value, (int, float)) or not math.isfinite(value)
-            or not 0 <= value <= 1
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value)
         ):
+            raise ValueError(f'nieprawidłowy próg: {key}')
+        valid = (
+            key in probability_thresholds and 0 <= value <= 1
+            or key in cp_thresholds and 0 <= value <= 100000
+            or key == 'lc0_consensus_rank' and 1 <= value <= 10
+        )
+        if not valid or key == 'lc0_consensus_rank' and int(value) != value:
             raise ValueError(f'nieprawidłowy próg: {key}')
     for key, value in payload.get('limits', {}).items():
         if (
@@ -260,10 +304,10 @@ class JobManager:
         self._start_engines()
         preset = payload.get('preset') if payload.get('preset') in ('quick', 'deep') else 'quick'
         nodes = {
-            'stockfish': int(payload.get('stockfish_nodes') or self.config.get(f'stockfish_nodes_{preset}', 20000 if preset == 'quick' else 100000)),
-            'lc0': int(payload.get('lc0_nodes') or self.config.get(f'lc0_nodes_{preset}', 2000 if preset == 'quick' else 10000)),
+            'stockfish': int(payload.get('stockfish_nodes') or self.config.get(f'stockfish_nodes_{preset}', 300000 if preset == 'quick' else 500000)),
+            'lc0': int(payload.get('lc0_nodes') or self.config.get(f'lc0_nodes_{preset}', 30000 if preset == 'quick' else 50000)),
         }
-        multipv = int(payload.get('multi_pv') or self.config.get('multi_pv', 3))
+        multipv = int(payload.get('multi_pv') or self.config.get('multi_pv', 5))
         mover_elo = int(payload.get('mover_elo') or self.config.get('maia_default_elo', 1500))
         opponent_elo = int(payload.get('opponent_elo') or mover_elo)
         stockfish_options = {

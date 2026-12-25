@@ -8,13 +8,19 @@ export function expectedFromWdl(wdl) {
   return (win + 0.5 * draw) / total;
 }
 
+function engineVariantWinPct(variant) {
+  if (Number.isFinite(variant?.score_cp)) return cpToWinPct(variant.score_cp);
+  if (Number.isFinite(variant?.mate)) return variant.mate > 0 ? 1 : 0;
+  return expectedFromWdl(variant?.wdl);
+}
+
 function bestEngineScore(engineResult) {
   let best = null;
   for (const variant of engineResult?.multipv || []) {
-    const value = expectedFromWdl(variant.wdl);
+    const value = engineVariantWinPct(variant);
     if (value != null && (best == null || value > best)) best = value;
   }
-  return best == null ? expectedFromWdl(engineResult?.wdl) : best;
+  return best == null ? engineVariantWinPct(engineResult) : best;
 }
 
 function whiteFromSideToMove(value, turn) {
@@ -72,12 +78,20 @@ export function expectedToCp(value) {
   return Math.round(400 * Math.log(p / (1 - p)));
 }
 
+export function cpToWinPct(cp) {
+  if (!Number.isFinite(cp)) return null;
+  if (cp >= MATE_CP) return 1;
+  if (cp <= -MATE_CP) return 0;
+  return 1 / (1 + Math.exp(-cp / 400));
+}
+
 function sideToMoveCpToWhite(cp, turn) {
   if (!Number.isFinite(cp)) return null;
   return turn === 'black' ? -cp : cp;
 }
 
 export function stockfishCpAfter(ply) {
+  if (ply?.score_scale === 'cp_logistic_400') return expectedToCp(stockfishWhiteAfter(ply));
   if (ply?.position_only) return expectedToCp(stockfishWhiteAfter(ply));
   const best = ply?.stockfish_after?.multipv?.[0];
   const turn = afterTurn(ply);

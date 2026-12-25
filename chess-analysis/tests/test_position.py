@@ -61,15 +61,15 @@ class PositionAnalysisTests(unittest.TestCase):
         self.assertIn('lc0', result)
         self.assertIn('maia', result)
         # Kazdy silnik dostaje wlasny limit nodes jako int — dokladnie jak w jobach.
-        self.assertEqual(manager.engines.stockfish.calls[0]['nodes'], 20000)
-        self.assertEqual(manager.engines.lc0.calls[0]['nodes'], 2000)
-        self.assertEqual(manager.engines.stockfish.calls[0]['multipv'], 3)
+        self.assertEqual(manager.engines.stockfish.calls[0]['nodes'], 300000)
+        self.assertEqual(manager.engines.lc0.calls[0]['nodes'], 30000)
+        self.assertEqual(manager.engines.stockfish.calls[0]['multipv'], 5)
 
     def test_analyze_position_deep_preset_and_overrides(self):
         manager = self.make_manager()
         manager.analyze_position(chess.Board().fen(), {'preset': 'deep', 'multi_pv': 5, 'mover_elo': 1800})
-        self.assertEqual(manager.engines.stockfish.calls[0]['nodes'], 100000)
-        self.assertEqual(manager.engines.lc0.calls[0]['nodes'], 10000)
+        self.assertEqual(manager.engines.stockfish.calls[0]['nodes'], 500000)
+        self.assertEqual(manager.engines.lc0.calls[0]['nodes'], 50000)
         self.assertEqual(manager.engines.stockfish.calls[0]['multipv'], 5)
         # Elo trafia do Mai (predict), nie do UCI.
         self.assertEqual(manager.engines.maia.calls[0]['mover_elo'], 1800)

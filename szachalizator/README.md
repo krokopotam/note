@@ -75,7 +75,7 @@ inaczej API pokazuje komunikat o wymaganym logowaniu zamiast „nie znaleziono p
 - Menu **•••** w nagłówku partii zawiera przełącznik wykresu oraz presety `quick`/`deep`,
   `limits.stockfish`/`limits.lc0` (węzły na pozycję) oraz `engine_options`:
   `multi_pv` (1–10), `stockfish_threads` (1–16) i `stockfish_hash` (16–1024 MB).
-  Stockfish i Lc0 domyślnie analizują quick: 20 000/2 000 węzłów, deep: 100 000/10 000.
+  Stockfish i Lc0 domyślnie analizują quick: 300 000/30 000 węzłów, deep: 500 000/50 000; MultiPV: 5.
   Maia-2 `rapid` nie ma depth/nodes; jej parametry to model i Elo białego/czarnego.
 
 Frontend korzysta lokalnie z `chessboard2` 0.5.0 (API z `chessboardjs.com/v2`) i `chess.js` 1.4.0
@@ -122,19 +122,20 @@ starszych wpisów) i przy otwarciu partii plansza startuje z tą orientacją. Pr
 obróca tylko bieżący widok — zapamiętany wybór zmienia się w oknie edycji. Lewy stos
 zawiera wszystkie cztery boxy w naturalnym pionowym przepływie. Boxy odnoszą się do
 **wyświetlonego ruchu**, a nie do następstwa: pokazują alternatywy dostępne w pozycji
-*przed* zagraniem bieżącego ruchu (analiza `fen_before`, czyli `*_after` poprzedniego
-półruchu; pierwszy półruch nosi surowe `*_before` w sobie, więc serwer analizy musi być
-aktualny, aby alternatywy ruchu 1 były widoczne). Stockfish listuje trzy najlepsze warianty
+*przed* zagraniem bieżącego ruchu (z zapisanych `*_before` dla każdego półruchu; starsze
+wyniki korzystają z fallbacku do `*_after` poprzedniego półruchu). Stockfish listuje trzy najlepsze warianty
 z ocenami, Lc0 i Maia — rozkład policy; zagrany ruch jest wyróżniony (przy listach policy
 dołączany nawet poza TOP-3, a gdy silnik w ogóle go nie widział, pada czytelna notka).
 Nagłówek każdego boxu ma wykonany ruch po prawej stronie; PV jest w jednej linii (zacięciem) z ikoną szachownicy,
 która otwiera okno z drugą szachownicą do prześledzenia wariantu PV — śledzenie zaczyna się
 od pozycji przed zgranym ruchem. Wykres uPlot ma wysokość
 160 px i kompaktowe paddingi.
-Wykres pokazuje przewagę białych **w centypionach** na osi (lewa oś zachowuje przybliżony wynik
-w %), z nieliniową skalą log, więc duże przewagi nie zlewają się w 100% jak przy WDL; linia
-równej pozycji jest na 0 cp, a mat jest czytany w podpisie („mat białych/czarnych”). Stockfish
-dostarcza `score_cp` z MultiPV, Maia i Lc0 są przeliczane z WDL przez `expectedToCp`. Stockfish jest linią główną; przyciski **Maia** i **Lc0** włączają lub wyłączają
+Wykres używa wspólnej skali **CP→Win%**: `Win% = 1 / (1 + exp(-cp / 400))`, a oś CP ma
+nieliniową skalę log. Panel pokazuje osobno `przed ruchem` i `po ruchu`; surowy WDL jest
+etykietowany jako diagnostyka. Lc0 używa CP, gdy jest dostępne, a Maia jest podpisana jako
+osobny model. Pod listą ruchów jest legenda kolorów, aktywny półruch jest automatycznie
+przewijany, a w **Opcjach planszy** można włączyć kontrastową strzałkę najlepszego ruchu
+Stockfisha. Stockfish jest linią główną; przyciski **Maia** i **Lc0** włączają lub wyłączają
 dodatkowe kolorowe serie. Aktywny ruch na szachownicy jest podświetlony na wykresie, a kliknięcie
 punktu zmienia pozycję na szachownicy. Renderuje **uPlot 1.6.32** (lokalny plik w `vendor/`,
 licencja MIT w `UPLOT-LICENSE`), bez kropek poza aktywnym ruchem i z rzadkimi tickami osi X.

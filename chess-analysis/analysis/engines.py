@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import re
 import select
@@ -153,7 +154,7 @@ class UciEngine:
     def _fallback_wdl(score_cp):
         if score_cp is None:
             return None
-        expected = 1.0 / (1.0 + 10.0 ** (-score_cp / 400.0))
+        expected = 1.0 / (1.0 + math.exp(-score_cp / 400.0))
         draw = 0.2
         win = max(0.0, min(0.8, expected * 0.8))
         loss = max(0.0, 1.0 - draw - win)
@@ -174,6 +175,8 @@ class UciEngine:
                 'wdl_fallback': False,
                 'terminal': True,
                 'termination': board.result(),
+                'score_cp': -30000 if board.is_checkmate() else 0,
+                'mate': 0 if board.is_checkmate() else None,
                 'wdl': wdl,
             }
         self.start()
@@ -210,6 +213,7 @@ class UciEngine:
                         current['mate'] = int(parts[index + 2])
                 elif part == 'wdl' and index + 3 < len(parts):
                     current['wdl'] = [int(parts[index + 1]), int(parts[index + 2]), int(parts[index + 3])]
+                    current['wdl_source'] = 'uci_showwdl'
                 elif part == 'pv':
                     current['pv_uci'] = parts[index + 1:]
                     current['pv_san'] = self._san_pv(fen, current['pv_uci'])
@@ -223,6 +227,7 @@ class UciEngine:
         for variant in ordered:
             if 'wdl' not in variant:
                 variant['wdl'] = self._fallback_wdl(variant.get('score_cp'))
+                variant['wdl_source'] = 'cp_logistic_400'
                 fallback = True
         return {
             'engine': self.name,

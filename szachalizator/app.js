@@ -9,6 +9,7 @@ import {
 } from './pgn.js';
 import {
   buildChartPoints,
+  cpToWinPct,
   expectedFromWdl,
   moveLabel,
   cpToPlot,
@@ -46,7 +47,73 @@ const state = {
   chartVisible: true,
   boardTab: 'eval',
   lastMoveArrow: true,
+  bestMoveArrow: true,
 };
+
+const ERROR_CLASS_LABELS = {
+  ok: 'OK',
+  inaccuracy: 'niedokładność',
+  mistake: 'błąd',
+  blunder: 'gruby błąd',
+  out_of_control: 'utrata kontroli',
+  risky_trap: 'ryzykowna pułapka',
+  unclear_mistake: 'niejednoznaczny błąd',
+};
+const TAG_LABELS = {
+  oslabienie_krola: 'osłabienie króla',
+  przeoczenie_taktyki: 'przeoczenie taktyki',
+  oddanie_inicjatywy: 'oddanie inicjatywy',
+  bledna_wymiana: 'błędna wymiana',
+  zbyt_szybka_wymiana: 'zbyt szybka wymiana',
+  pogorszenie_struktury: 'pogorszenie struktury',
+  inny_blad_pozycyjny: 'inny błąd pozycyjny',
+  inaccuracy: 'niedokładność',
+  mistake: 'błąd',
+  blunder: 'gruby błąd',
+  ok: 'OK',
+};
+const PHASE_LABELS = { opening: 'debiut', middlegame: 'środkowa gra', endgame: 'koncówka' };
+
+function errorLabel(value) {
+  return ERROR_CLASS_LABELS[value] || value || '—';
+}
+
+function tagLabel(value) {
+  return TAG_LABELS[value] || value || '—';
+}
+
+function formatPercent(value) {
+  return Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '—';
+}
+
+function variantWinPct(variant) {
+  if (Number.isFinite(variant?.score_cp)) return cpToWinPct(variant.score_cp);
+  if (Number.isFinite(variant?.mate)) return variant.mate > 0 ? 1 : 0;
+  return expectedFromWdl(variant?.wdl);
+}
+
+function sanPv(fen, moves) {
+  const result = [];
+  try {
+    const board = new Chess(fen);
+    for (const uci of moves || []) {
+      try {
+        const move = board.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+        result.push(move.san);
+      } catch {
+        result.push(uci);
+        break;
+      }
+    }
+  } catch {
+    return (moves || []).slice();
+  }
+  return result;
+}
+
+function sanMove(fen, uci) {
+  return sanPv(fen, [uci])[0] || uci;
+}
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -240,16 +307,21 @@ function pvRow(label, fen, moves) {
 }
 
 function engineViewForPly(plyNumber) {
-  // Lewe boxy opisuja pozycje, z ktorej zagrano wyswietlony ruch.
-  // Analiza fen_before(ply N) to dokladnie analiza fen_after(ply N-1), wiec
-  // dane bierzemy z poprzedniego polruchu; pierwszy polruch trzyma je u siebie
-  // jako *_before (serwer analizy), a pozycja bez ruchu ma analize w sobie.
   const plies = state.analysisResult?.plies || [];
   const current = plies.find((item) => item.ply === plyNumber);
+  const playedUci = plyNumber >= 1 ? state.parsed?.moves?.[plyNumber - 1]?.uci || null : null;
   if (current?.position_only) {
     return { stockfish: current.stockfish, lc0: current.lc0, maia: current.maia, fen: current.fen, playedUci: null };
   }
-  const playedUci = plyNumber >= 1 ? state.parsed?.moves?.[plyNumber - 1]?.uci || null : null;
+  if (current?.stockfish_before) {
+    return {
+      stockfish: current.stockfish_before,
+      lc0: current.lc0_before,
+      maia: current.maia_before,
+      fen: current.fen_before,
+      playedUci,
+    };
+  }
   const previous = plies.find((item) => item.ply === plyNumber - 1);
   if (previous) {
     return {
@@ -307,8 +379,9 @@ function renderEngineAnalysis() {
   const moveText = playedMove
     ? `${moveLabel(state.ply)} ${playedMove.san}`
     : ply?.san ? `${moveLabel(state.ply)} ${ply.san}` : 'pozycja';
+  const positionLabel = playedMove ? 'przed ruchem' : 'bieżąca pozycja';
   const boxTitle = playedMove
-    ? 'Oceny i alternatywy z pozycji przed tym ruchem'
+    ? 'Oceny i alternatywy przed ruchem'
     : 'Oceny i alternatywy dla bieżącej pozycji';
   for (const id of ['stockfish-move', 'lc0-move', 'maia-move']) {
     $(id).textContent = moveText;
@@ -320,20 +393,24 @@ function renderEngineAnalysis() {
     const engine = view.stockfish || {};
     const best = engine.multipv?.[0];
     const score = best?.mate != null ? `mat ${best.mate}` : best?.score_cp != null ? `${best.score_cp} cp` : '—';
-    const pvMoves = best?.pv_san || best?.pv_uci || [];
+    const pvMoves = best?.pv_san || sanPv(view.fen, best?.pv_uci || []);
     stockfish.append(pvRow('Stockfish', view.fen, pvMoves));
-    addMeta(stockfish, [['Wynik', score]]);
+    addMeta(stockfish, [
+      ['Pozycja', positionLabel],
+      ['Wynik', score],
+      ['Win% (na ruchu)', formatPercent(variantWinPct(best))],
+    ]);
     const variants = (engine.multipv || []).slice(0, 3);
     if (variants.length) {
       const list = element('div', 'engine-policy');
       let playedShown = false;
       for (const variant of variants) {
         const uci = (variant.pv_uci || [])[0] || null;
-        const move = (variant.pv_san || variant.pv_uci || [])[0] || '—';
+        const move = (variant.pv_san || sanPv(view.fen, variant.pv_uci || []))[0] || '—';
         const row = element('div', 'engine-policy-row');
         const track = element('div', 'engine-prob-track');
         const fill = element('div', 'engine-prob-fill');
-        const expected = expectedFromWdl(variant.wdl);
+        const expected = variantWinPct(variant);
         fill.style.width = `${expected == null ? 0 : Math.max(0, Math.min(100, expected * 100))}%`;
         track.append(fill);
         const value = variant.mate != null ? `mat ${variant.mate}` : variant.score_cp != null ? `${variant.score_cp} cp` : '—';
@@ -377,11 +454,16 @@ function renderEngineAnalysis() {
     }
     if (kind === 'lc0') {
       const best = engine?.multipv?.[0];
-      const pvMoves = best?.pv_san || best?.pv_uci || [];
+      const pvMoves = best?.pv_san || sanPv(view.fen, best?.pv_uci || []);
       if (pvMoves.length) container.append(pvRow('Lc0', view.fen, pvMoves));
+      addMeta(container, [
+        ['Pozycja', positionLabel],
+        ['Win% (na ruchu)', formatPercent(variantWinPct(best))],
+      ]);
     } else {
       addMeta(container, [
-        ['Wynik białych', percent(engine?.white_expected_score)],
+        ['Pozycja', positionLabel],
+        ['Wynik białych (model)', percent(engine?.white_expected_score)],
       ]);
     }
     const entries = Object.entries(engine?.policy || {}).sort((a, b) => b[1] - a[1]);
@@ -407,7 +489,7 @@ function renderEngineAnalysis() {
       const fill = element('div', 'engine-prob-fill');
       fill.style.width = `${Math.max(0, Math.min(100, probability * 100))}%`;
       track.append(fill);
-      row.append(element('code', '', uci), track, element('span', 'engine-prob-value', percent(probability)));
+      row.append(element('code', '', sanMove(view.fen, uci)), track, element('span', 'engine-prob-value', percent(probability)));
       list.append(row);
     }
     container.append(list);
@@ -830,10 +912,17 @@ function renderMoves() {
       const mistake = state.analysisMistakes.get(moveIndex + 1);
       const classes = `move-button${state.ply === moveIndex + 1 ? ' active' : ''}${mistake ? ` mistake-${mistake.error_class}` : ''}${mistake?.candidate === 'inaccuracy' ? ' mistake-inaccuracy' : ''}`;
       const moveButton = button(move.san, () => goToPly(moveIndex + 1), classes);
-      if (mistake) moveButton.title = `${mistake.error_class}: ${mistake.primary_tag}`;
+      if (mistake) moveButton.title = `${errorLabel(mistake.error_class)}: ${tagLabel(mistake.primary_tag)}`;
       row.append(moveButton);
     }
     list.append(row);
+  }
+  const active = list.querySelector('.move-button.active');
+  if (active) {
+    const activeRect = active.getBoundingClientRect();
+    const listRect = list.getBoundingClientRect();
+    if (activeRect.top < listRect.top) list.scrollTop += activeRect.top - listRect.top;
+    else if (activeRect.bottom > listRect.bottom) list.scrollTop += activeRect.bottom - listRect.bottom;
   }
 }
 
@@ -851,12 +940,18 @@ function showAnalysisDetails(plyNumber) {
     return;
   }
   $('analysis-details').hidden = false;
-  const percent = (value) => value == null ? '—' : `${(value * 100).toFixed(1)}%`;
+  const beforeValue = Number.isFinite(ply.win_pct_before) ? ply.win_pct_before : ply.expected_before;
+  const afterValue = Number.isFinite(ply.win_pct_after) ? ply.win_pct_after : ply.expected_after;
+  const drop = Number.isFinite(ply.win_pct_drop) ? ply.win_pct_drop : ply.wdl_drop;
+  const rawDrop = Number.isFinite(ply.raw_wdl_drop) ? ply.raw_wdl_drop : null;
   const list = element('dl', 'analysis-detail-grid');
   const rows = [
     ['Półruch', ply.san || 'pozycja'],
-    ['WDL', `${percent(ply.expected_before)} → ${percent(ply.expected_after)}`],
-    ['Spadek / klasa', (ply.wdl_drop == null ? '—' : `${(ply.wdl_drop * 100).toFixed(1)} pp`) + ' · ' + (ply.error_class || ply.candidate || '—')],
+    ['Pozycja', ply.ply ? 'przed ruchem → po ruchu' : 'bieżąca pozycja'],
+    ['Win%', `${formatPercent(beforeValue)} → ${formatPercent(afterValue)}`],
+    ['Spadek Win% / klasa', (drop == null ? '—' : `${(drop * 100).toFixed(1)} pp`) + ' · ' + errorLabel(ply.error_class || ply.candidate)],
+    ['Strata CP', Number.isFinite(ply.cp_loss) ? `${Math.round(ply.cp_loss)} cp` : '—'],
+    ['Surowe WDL (diagnostyka)', rawDrop == null ? '—' : `${(rawDrop * 100).toFixed(1)} pp`],
   ];
   for (const [label, value] of rows) list.append(element('dt', '', label), element('dd', '', String(value)));
   container.append(list);
@@ -864,8 +959,12 @@ function showAnalysisDetails(plyNumber) {
   const metrics = ply.refutation_metrics || {};
   const metricsList = element('dl', 'analysis-detail-grid');
   metricsList.append(
-    element('dt', '', 'Refutacja'),
-    element('dd', '', `${percent(metrics.maia_refutation_prob)} · ${metrics.winning_replies_count ?? 0} odp.`),
+    element('dt', '', 'Refutacja po ruchu'),
+    element('dd', '', `${formatPercent(metrics.maia_refutation_prob)} · ${metrics.winning_replies_count ?? 0} odp.`),
+    element('dt', '', 'Maia zagranego ruchu'),
+    element('dd', '', formatPercent(ply.maia_played_prob)),
+    element('dt', '', 'Lc0 zagranego ruchu'),
+    element('dd', '', ply.lc0_policy_rank ? `#${ply.lc0_policy_rank} · ${formatPercent(ply.lc0_played_prob)}` : '—'),
   );
   container.append(metricsList);
 
@@ -875,14 +974,14 @@ function showAnalysisDetails(plyNumber) {
     const tags = element('div', 'analysis-tags');
     for (const tag of mistake.tags.slice(0, 2)) {
       const item = element('div', 'analysis-tag');
-      item.append(element('strong', '', tag.tag), element('span', '', tag.evidence || ''));
+      item.append(element('strong', '', tagLabel(tag.tag)), element('span', '', tag.evidence || ''));
       tags.append(item);
     }
     container.append(tags);
   }
   const bestLine = ply.stockfish_after?.multipv?.[0]?.pv_san || ply.stockfish_after?.multipv?.[0]?.pv_uci || [];
   if (bestLine.length) {
-    const line = element('p', 'refutation-line', `Linia refutacji: ${bestLine.join(' ')}`);
+    const line = element('p', 'refutation-line', `Linia refutacji po ruchu: ${bestLine.join(' ')}`);
     line.title = line.textContent;
     container.append(line);
   }
@@ -932,9 +1031,13 @@ function renderWdlChart(result) {
       ...(state.analysisLayers.lc0 ? ['lc0'] : []),
     ];
     const moveName = current.san && current.san !== 'start' ? ` ${current.san}` : '';
-    caption.textContent = `Aktywny: ${moveLabel(current.ply)}${moveName} · ${visible
+    const currentPly = result.plies?.find((item) => item.ply === current.ply);
+    const beforeValue = Number.isFinite(currentPly?.win_pct_before) ? currentPly.win_pct_before : currentPly?.expected_before;
+    const afterValue = Number.isFinite(currentPly?.win_pct_after) ? currentPly.win_pct_after : currentPly?.expected_after;
+    const phase = current.ply > 0 ? 'po ruchu' : 'pozycja startowa';
+    caption.textContent = `Aktywny: ${moveLabel(current.ply)}${moveName} (${phase}) · ${visible
       .map((key) => `${engineLabels[key]} ${formatCp(cpOf(current, key))}`)
-      .join(' · ')} · oś: przewaga w cp (skala log)`;
+      .join(' · ')} · Win%: ${formatPercent(beforeValue)} przed ruchem → ${formatPercent(afterValue)} po ruchu · skala CP→Win%: 1/(1+exp(-cp/400))`;
   } else {
     caption.textContent = `Aktywny półruch ${state.ply} — poza wynikiem analizy`;
   }
@@ -1073,7 +1176,7 @@ function renderAnalysis(result) {
   state.analysisResult = result;
   state.analysisMistakes = new Map();
   for (const mistake of result.mistakes || []) {
-    state.analysisMistakes.set(mistake.ply, { ...mistake, candidate: 'mistake' });
+    state.analysisMistakes.set(mistake.ply, { ...mistake, candidate: mistake.candidate || mistake.severity || 'mistake' });
   }
   for (const ply of result.plies || []) {
     if (ply.candidate === 'inaccuracy' && !state.analysisMistakes.has(ply.ply)) {
@@ -1172,10 +1275,19 @@ function updateLastMoveArrow() {
   const board = state.board;
   if (!board) return;
   board.clearArrows();
-  if (!state.lastMoveArrow || state.ply < 1 || !state.parsed?.moves.length) return;
+  if (state.ply < 1 || !state.parsed?.moves.length) return;
   const move = state.parsed.moves[state.ply - 1];
   if (!move?.from || !move?.to) return;
-  board.addArrow({ start: move.from, end: move.to, color: '#f6ad55', size: 'small', opacity: 0.4 });
+  if (state.lastMoveArrow) {
+    board.addArrow({ start: move.from, end: move.to, color: '#f6ad55', size: 'small', opacity: 0.4 });
+  }
+  if (!state.bestMoveArrow || !state.analysisResult) return;
+  const current = state.analysisResult.plies?.find((item) => item.ply === state.ply);
+  const previous = state.analysisResult.plies?.find((item) => item.ply === state.ply - 1);
+  const before = current?.stockfish_before || previous?.stockfish_after;
+  const bestUci = before?.multipv?.[0]?.pv_uci?.[0] || (before?.bestmove !== '(none)' ? before?.bestmove : null);
+  if (!bestUci || bestUci === move.uci || bestUci.length < 4) return;
+  board.addArrow({ start: bestUci.slice(0, 2), end: bestUci.slice(2, 4), color: '#7fb3ff', size: 'large', opacity: 0.75 });
 }
 
 function updateChartToggle() {
@@ -1411,7 +1523,7 @@ async function loadMistakes() {
     const card = element('article', 'list-card');
     const main = element('div', 'card-main');
     main.append(button(`${item.white} – ${item.black} · półruch ${item.ply} (${item.san || '—'})`, () => openGame(item.game_id, item.ply), 'card-title-button'));
-    main.append(element('p', '', `${item.error_class} · ${item.primary_tag} · spadek ${item.wdl_drop == null ? '—' : `${(item.wdl_drop * 100).toFixed(1)} pp`} · ${item.game_phase || '—'} · ${item.player_name}`));
+    main.append(element('p', '', `${errorLabel(item.error_class)} · ${tagLabel(item.primary_tag)} · spadek Win% ${item.wdl_drop == null ? '—' : `${(item.wdl_drop * 100).toFixed(1)} pp`} · ${PHASE_LABELS[item.game_phase] || item.game_phase || '—'} · ${item.player_name}`));
     card.append(main);
     list.append(card);
   }
@@ -1437,6 +1549,10 @@ function bindEvents() {
   });
   $('toggle-last-move-arrow').addEventListener('change', (event) => {
     state.lastMoveArrow = event.target.checked;
+    updateLastMoveArrow();
+  });
+  $('toggle-best-move-arrow').addEventListener('change', (event) => {
+    state.bestMoveArrow = event.target.checked;
     updateLastMoveArrow();
   });
   $('logout-button').addEventListener('click', async () => {

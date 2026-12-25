@@ -235,6 +235,7 @@ describe('Szachalizator players and games CRUD', () => {
       preset: 'quick',
       limits: { stockfish: 12345, lc0: 6789 },
       engine_options: { multi_pv: 4, stockfish_threads: 2, stockfish_hash: 64 },
+      thresholds: { min_cp_loss: 35, blunder_min_win_pct_drop: 0.07, lc0_consensus_rank: 4 },
     });
     expect(response.status).toBe(202);
     expect(response.body.job_id).toBe('job-1');
@@ -244,6 +245,7 @@ describe('Szachalizator players and games CRUD', () => {
     expect(calls[0].preset).toBe('quick');
     expect(calls[0].limits).toEqual({ stockfish: 12345, lc0: 6789 });
     expect(calls[0].engine_options).toEqual({ multi_pv: 4, stockfish_threads: 2, stockfish_hash: 64 });
+    expect(calls[0].thresholds).toEqual({ min_cp_loss: 35, blunder_min_win_pct_drop: 0.07, lc0_consensus_rank: 4 });
     expect(db.prepare('SELECT job_id, status FROM game_analyses WHERE game_id = ?').get(game.id)).toMatchObject({ job_id: 'job-1', status: 'queued' });
     expect(db.prepare('SELECT analysis_status, external_job_id FROM games WHERE id = ?').get(game.id)).toMatchObject({ analysis_status: 'W kolejce', external_job_id: 'job-1' });
     const duplicate = await api.post(`/api/games/${game.id}/analyze`).send({ preset: 'deep' });
@@ -265,6 +267,21 @@ describe('Szachalizator players and games CRUD', () => {
     const game = await addGame(api, player.id);
     const response = await api.post(`/api/games/${game.id}/analyze`).send({
       engine_options: { multi_pv: 0 },
+    });
+    expect(response.status).toBe(400);
+    expect(calls).toBe(0);
+  });
+
+  it('rejects invalid calibration thresholds', async () => {
+    let calls = 0;
+    const chessAnalysis = {
+      startAnalysis: async () => { calls += 1; return { status: 202, data: { job_id: 'job-x' } }; },
+    };
+    const { api } = await makeChessApp({ chessAnalysis });
+    const player = await addPlayer(api);
+    const game = await addGame(api, player.id);
+    const response = await api.post(`/api/games/${game.id}/analyze`).send({
+      thresholds: { min_cp_loss: -1 },
     });
     expect(response.status).toBe(400);
     expect(calls).toBe(0);

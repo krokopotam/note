@@ -3,7 +3,8 @@ import unittest
 
 import chess
 
-from analysis.analyzer import analyze_game, engine_settings, load_positions
+from analysis.analyzer import _ply_metrics, analyze_game, engine_settings, load_positions, thresholds
+from analysis.detector import cp_to_win_pct
 from server import JobStore, validate_payload
 
 
@@ -67,7 +68,7 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(positions[0]['san'], 'e4')
         self.assertEqual(positions[-1]['san'], 'Nf3')
 
-    def test_first_ply_keeps_before_dumps_later_plies_omit_them(self):
+    def test_every_ply_keeps_before_dumps_for_consistent_metrics(self):
         result = analyze_game(FakeEngines(), {}, {
             'game_id': 3, 'pgn': '1. e4 e5 *', 'entry_type': 'game',
         })
@@ -75,17 +76,21 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn('stockfish_after', first)
         self.assertIn('lc0_after', first)
         self.assertIn('maia_after', first)
-        # The first half-move keeps raw before-engine data because there is no
-        # previous ply whose after-data describes the position before move 1.
         self.assertIn('stockfish_before', first)
         self.assertIn('lc0_before', first)
         self.assertIn('maia_before', first)
-        self.assertNotIn('stockfish_before', second)
-        self.assertNotIn('lc0_before', second)
-        self.assertNotIn('maia_before', second)
+        self.assertIn('stockfish_before', second)
+        self.assertIn('lc0_before', second)
+        self.assertIn('maia_before', second)
         self.assertAlmostEqual(result['initial']['stockfish_white'], 0.65)
         self.assertAlmostEqual(result['initial']['lc0_white'], 0.65)
         self.assertEqual(result['initial']['maia_white'], 0.5)
+
+    def test_nested_variations_and_comments_do_not_change_mainline_plies(self):
+        pgn = '1. d4 (1. e4) 1... Nf6 2. c4 e6 3. Nc3 Bb4 4. Qc2 O-O 5. Bg5 d5 6. e3 b6?! { Inaccuracy. } (6... c5) 7. Nf3 *'
+        positions = load_positions(pgn, None, 'game')
+        self.assertEqual([position['san'] for position in positions], ['d4', 'Nf6', 'c4', 'e6', 'Nc3', 'Bb4', 'Qc2', 'O-O', 'Bg5', 'd5', 'e3', 'b6', 'Nf3'])
+        self.assertEqual([position['ply'] for position in positions], list(range(1, 14)))
 
     def test_checkmate_pgn_finishes_without_inference_on_terminal_position(self):
         result = analyze_game(FakeEngines(), {}, {
@@ -126,6 +131,33 @@ class AnalyzerTests(unittest.TestCase):
                 'game_id': 1, 'start_fen': chess.Board().fen(),
                 'engine_options': {'multi_pv': 0},
             })
+
+    def test_ply_metrics_use_common_scale_and_direct_played_move(self):
+        before_board = chess.Board()
+        after_board = before_board.copy()
+        after_board.push(before_board.parse_san('e4'))
+        before = {
+            'stockfish': {'multipv': [
+                {'score_cp': 100, 'wdl': [900, 100, 0], 'pv_uci': ['d2d4']},
+                {'score_cp': 80, 'wdl': [800, 200, 0], 'pv_uci': ['e2e4']},
+            ]},
+            'lc0': {'policy': {'e2e4': 0.2}},
+            'maia': {'policy': {'e2e4': 0.1}},
+        }
+        after = {
+            'stockfish': {'multipv': [{'score_cp': -50, 'wdl': [100, 800, 100], 'pv_uci': ['e7e5']}]},
+            'lc0': {'policy': {}},
+            'maia': {'policy': {}},
+        }
+        metrics = _ply_metrics(
+            before, after, {'uci': 'e2e4'}, 'white', before_board, after_board, thresholds({}),
+        )
+        self.assertEqual(metrics['cp_loss'], 20)
+        self.assertEqual(metrics['cp_loss_source'], 'multi_pv')
+        self.assertAlmostEqual(metrics['expected_before'], cp_to_win_pct(100))
+        self.assertAlmostEqual(metrics['expected_after'], cp_to_win_pct(50))
+        self.assertNotEqual(metrics['expected_before'], 0.9)
+        self.assertEqual(metrics['candidate'], 'ok')
 
     def test_job_payload_survives_reopen(self):
         with tempfile.TemporaryDirectory() as directory:
