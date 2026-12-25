@@ -101,6 +101,19 @@ export function plotToCp(value) {
   return Math.sign(value) * Math.expm1(Math.abs(value)) * 100;
 }
 
+// Wspolne przeliczenia dla wykresu i termometru silnikow: cp z perspektywy bialych.
+export function chartPointCp(point, key) {
+  if (key === 'stockfish' && Number.isFinite(point?.stockfish_cp)) return point.stockfish_cp;
+  return expectedToCp(point?.[key]);
+}
+
+export function formatCp(cp) {
+  if (!Number.isFinite(cp)) return '—';
+  if (Math.abs(cp) >= MATE_CP) return cp > 0 ? 'mat białych' : 'mat czarnych';
+  const rounded = Math.round(cp);
+  return `${rounded > 0 ? '+' : ''}${rounded} cp`;
+}
+
 export function moveLabel(ply) {
   if (ply === 0) return 'start';
   return `${Math.ceil(ply / 2)}${ply % 2 === 1 ? '.' : '...'}`;

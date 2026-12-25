@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildChartPoints,
+  chartPointCp,
   cpToPlot,
   expectedFromWdl,
   expectedToCp,
+  formatCp,
   moveLabel,
   plotToCp,
   stockfishCpAfter,
@@ -106,6 +108,20 @@ test('stockfishCpAfter uses score_cp with the correct white perspective', () => 
     stockfish_after: { multipv: [{ wdl: [750, 100, 150] }] },
   };
   assert.equal(stockfishCpAfter(fallback), expectedToCp(0.75));
+});
+
+test('chartPointCp and formatCp serve both the chart and the thermometer', () => {
+  const point = { stockfish: 0.6, stockfish_cp: 120, maia: 0.55, lc0: null };
+  assert.equal(chartPointCp(point, 'stockfish'), 120); // woli score_cp
+  assert.equal(chartPointCp(point, 'maia'), expectedToCp(0.55));
+  assert.equal(chartPointCp(point, 'lc0'), null);
+  assert.equal(chartPointCp({}, 'stockfish'), null);
+  assert.equal(formatCp(0), '0 cp');
+  assert.equal(formatCp(120), '+120 cp');
+  assert.equal(formatCp(-80), '-80 cp');
+  assert.equal(formatCp(null), '—');
+  assert.equal(formatCp(30000), 'mat białych');
+  assert.equal(formatCp(-30000), 'mat czarnych');
 });
 
 test('buildChartPoints exposes stockfish_cp for every point', () => {

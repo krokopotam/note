@@ -126,7 +126,14 @@
           </aside>
           <div class="board-main">
             <div class="board-column">
-              <div id="board-wrap" class="board-wrap"><div id="board"></div></div>
+              <div class="board-with-thermometer">
+                <div id="board-wrap" class="board-wrap"><div id="board"></div></div>
+                <div id="board-thermometer" class="board-thermometer" hidden aria-label="Termometr silników">
+                  <div class="thermo-track thermo-stockfish" data-engine="stockfish" title="Stockfish"><div class="thermo-fill up"></div><div class="thermo-fill down"></div></div>
+                  <div class="thermo-track thermo-maia" data-engine="maia" title="Maia" hidden><div class="thermo-fill up"></div><div class="thermo-fill down"></div></div>
+                  <div class="thermo-track thermo-lc0" data-engine="lc0" title="Lc0" hidden><div class="thermo-fill up"></div><div class="thermo-fill down"></div></div>
+                </div>
+              </div>
               <div class="navigation" aria-label="Nawigacja po ruchach">
                 <button type="button" data-nav-move="start" title="Początek" aria-label="Początek">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5"></line></svg>
@@ -180,6 +187,7 @@
                   <button type="button" id="flip-board-button" class="button" title="Obróć szachownicę (F)">Obróć (F)</button>
                 </div>
                 <label class="board-option"><input id="toggle-last-move-arrow" type="checkbox" checked> Strzałka ostatniego ruchu</label>
+                <label class="board-option"><input id="toggle-thermometer" type="checkbox" checked> Termometr silników</label>
               </div>
             </div>
           </div>

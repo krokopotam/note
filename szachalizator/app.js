@@ -10,11 +10,11 @@ import {
   buildChartPoints,
   expectedFromWdl,
   moveLabel,
-  expectedToCp,
   cpToPlot,
   plotToCp,
+  chartPointCp,
+  formatCp,
   CP_PLOT_LIMIT,
-  MATE_CP,
 } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
@@ -38,6 +38,7 @@ const state = {
   analysisPoll: null,
   analysisMistakes: new Map(),
   analysisLayers: { maia: false, lc0: false },
+  thermometer: true,
   analysisChart: null,
   analysisChartObserver: null,
   gameTab: 'board',
@@ -914,16 +915,7 @@ function renderWdlChart(result) {
   // Wykres dziala w centypionach z perspektywy bialych: Stockfish daje score_cp,
   // Maia/Lc0 przechodza z WDL przez expectedToCp. Oś y ma skale log, wiec duze
   // przewagi nie zlewaja sie w 100%.
-  const cpOf = (point, key) => {
-    if (key === 'stockfish' && Number.isFinite(point.stockfish_cp)) return point.stockfish_cp;
-    return expectedToCp(point[key]);
-  };
-  const formatCp = (cp) => {
-    if (!Number.isFinite(cp)) return '—';
-    if (Math.abs(cp) >= MATE_CP) return cp > 0 ? 'mat białych' : 'mat czarnych';
-    const rounded = Math.round(cp);
-    return `${rounded > 0 ? '+' : ''}${rounded} cp`;
-  };
+  const cpOf = chartPointCp;
   const PLOT_MAX = cpToPlot(CP_PLOT_LIMIT);
   const CP_TICKS = [-1600, -800, -400, -200, 0, 200, 400, 800, 1600];
   if (current) {
@@ -1095,6 +1087,7 @@ function renderAnalysis(result) {
   showAnalysisDetails(state.ply);
   renderEngineAnalysis();
   updateChartToggle();
+  updateThermometer();
   updateLastMoveArrow();
 }
 
@@ -1137,6 +1130,37 @@ async function cancelAnalysis() {
   } catch (error) { notify(error.message, 'error'); }
 }
 
+function updateThermometer() {
+  const panel = $('board-thermometer');
+  if (!panel) return;
+  const points = state.analysisResult ? buildChartPoints(state.analysisResult) : [];
+  const point = points.find((item) => item.ply === state.ply);
+  const engines = [
+    'stockfish',
+    ...(state.analysisLayers.maia ? ['maia'] : []),
+    ...(state.analysisLayers.lc0 ? ['lc0'] : []),
+  ];
+  // Termometr pokazuje tylko silniki włączone w „Ocenie pozycji” i tylko gdy opcja
+  // w Opcjach planszy jest włączona; bez analizy/aktywnego półruchu panel jest schowany.
+  const visible = state.thermometer && point
+    ? engines.filter((key) => Number.isFinite(chartPointCp(point, key)))
+    : [];
+  panel.hidden = visible.length === 0;
+  const maxPlot = cpToPlot(CP_PLOT_LIMIT);
+  for (const track of panel.querySelectorAll('.thermo-track')) {
+    const key = track.dataset.engine;
+    const show = visible.includes(key);
+    track.hidden = !show;
+    if (!show) continue;
+    const cp = chartPointCp(point, key);
+    const ratio = maxPlot > 0 ? Math.min(1, Math.abs(cpToPlot(cp)) / maxPlot) : 0;
+    track.querySelector('.thermo-fill.up').style.height = `${cp > 0 ? ratio * 50 : 0}%`;
+    track.querySelector('.thermo-fill.down').style.height = `${cp < 0 ? ratio * 50 : 0}%`;
+    const label = key === 'stockfish' ? 'Stockfish' : key === 'maia' ? 'Maia' : 'Lc0';
+    track.title = `${label}: ${formatCp(cp)}`;
+  }
+}
+
 function updateLastMoveArrow() {
   const board = state.board;
   if (!board) return;
@@ -1176,6 +1200,7 @@ function renderGame() {
   renderMoves();
   syncMovesHeight();
   renderEngineAnalysis();
+  updateThermometer();
   updateLastMoveArrow();
 }
 
@@ -1500,8 +1525,13 @@ function bindEvents() {
     $(id).addEventListener('change', (event) => {
       state.analysisLayers[key] = event.target.checked;
       if (state.analysisResult) renderWdlChart(state.analysisResult);
+      updateThermometer();
     });
   }
+  $('toggle-thermometer').addEventListener('change', (event) => {
+    state.thermometer = event.target.checked;
+    updateThermometer();
+  });
   $('settings-form').addEventListener('submit', saveSettings);
   $('gm-form').addEventListener('submit', uploadGmDatabase);
   $('mistakes-filters').addEventListener('submit', (event) => {

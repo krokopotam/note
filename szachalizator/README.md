@@ -96,7 +96,11 @@ Pod planszą są przyciski zmiany ruchu ze znakami SVG (styl Lucide, licencja IS
 Szachownica nie wyświetla współrzędnych, a panel ruchów ma wysokość szachownicy
 (synchronizowana przez `ResizeObserver`). Panel pod planszą ma trzy zakładki:
 **Ocena pozycji** (wykres), **FEN** (kopiowanie aktualnego FEN) oraz **Opcje planszy**
-obrót i strzałka ostatniego ruchu, domyślnie włączona. Przy dodawaniu i edycji wpisu
+obrót, strzałka ostatniego ruchu i **Termometr silników** (domyślnie włączona).
+Termometr to pionowe, cienkie paski po prawej stronie planszy — po jednym dla każdego
+silnika włączonego w „Ocenie pozycji” (Stockfish zawsze, Maia/Lc0 przez checkboxy),
+z wypełnieniem od środka w górę (białe) lub w dół (czarne) w skali log cp; kolory pasków
+są zgodne z seriami wykresu, a opcję można wyłączyć w Opcjach planszy. Przy dodawaniu i edycji wpisu
 formularz ma pole **Orientacja szachownicy** (białe/czarne u dołu); zapisuje się w kolumnie
 `games.board_orientation` (migracja `035_game_board_orientation.sql`, domyślnie `white` dla
 starszych wpisów) i przy otwarciu partii plansza startuje z tą orientacją. Przycisk „Obróć (F)”
