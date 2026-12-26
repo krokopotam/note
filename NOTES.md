@@ -75,3 +75,19 @@ Test sprawdza wszystkie 71 reguł na debiucie, ostrej grze środkowej, ruchu z u
 ## Spinner odpowiedzi komputera
 
 W oknie gry `play.html` / `play.js` spinner w rogach boxów Stockfisha, Lc0 i Mai pokazuje oczekiwanie na odpowiedź `/position-analyze`. Dodatkowy spinner w liście ruchów zajmuje dokładnie kolejne miejsce ruchu komputera, również gdy komputer zaczyna partię jako pierwszy. Stan jest czyszczony po sukcesie, błędzie, zmianie pozycji i anulowaniu odpowiedzi przez nawigację; logika wyboru ruchu nie uległa zmianie.
+
+## Ocena heurystyczna
+
+- `szachalizator/heuristic-eval.js` jest niezależnym, deterministycznym modułem statycznej oceny FEN. Nie wykonuje minimaxu, alpha-beta, przeszukiwania wariantów ani nie kopiuje ewaluacji Stockfisha. Nie uruchamia Stockfisha, Lc0, Mai ani tunelu.
+- Nowa zakładka **Ocena heurystyczna** (`data-board-tab="heuristic"`) jest obok **Ocena pozycji**. Wynik jest liczony leniwie przy otwarciu zakładki i odświeżany przez `renderGame()` przy zmianie półruchu. Moduł przyjmuje opcjonalnie gotowe wyniki `tactical-stats.js` i `tension-stats.js` jako dane wejściowe.
+- `HEURISTIC_CONFIG` zawiera wartości figur, włączenie kategorii, skalę wyniku i wagi dla debiutu, gry środkowej oraz końcówki. Wagi każdej fazy sumują się do 100%. W debiucie ważniejsze są rozwój i centrum, w grze środkowej aktywność, inicjatywa i bezpieczeństwo króla, a w końcówce struktura, aktywny król i piony wolne.
+- Osobne analizatory obsługują: materiał, aktywność figur, bezpieczeństwo króla, strukturę pionową, centrum i przestrzeń, inicjatywę, współpracę figur, słabe pola/placówki oraz potencjał końcówki. Wynik zawiera `evaluation`, `playability`, `categories`, `strategic_plans`, `key_factors` i podsumowanie po polsku. `white_score` i `black_score` są perspektywą białych ze znakiem przeciwnym; `playability.easier_game` wskazuje stronę z łatwiejszą grą lub `equal`.
+- Agregacja używa `raw = suma((wynik_białych - wynik_czarnych) * waga)` i `score = clamp(raw / 200, -1, 1)`. Plany powstają wyłącznie z wykrytych cech pozycji: realnej presji na króla, słabych pionów, otwartych linii, placówek, pionów wolnych, przestrzeni i ograniczonej mobilności. Nie generuje fikcyjnych wariantów.
+- `playability` jest osobną oceną 0–10: uwzględnia naturalny plan, bezpieczne możliwości, presję przeciwnika, trwałe słabości i zablokowane ciężkie figury. Przewaga materiału nie musi oznaczać łatwiejszej gry.
+- Aby zmienić wagę lub wyłączyć kategorię, edytuj `HEURISTIC_CONFIG.weights` lub `HEURISTIC_CONFIG.enabled`. Aby zmienić czułość wyniku, zmień `scoreScale`.
+
+```bash
+node szachalizator/test_heuristic_eval.mjs
+```
+
+Test obejmuje dziewięć pozycji: równowagę, przestrzeń bez przewagi materiału, parę gońców, placówkę skoczka, atak na króla, słabą strukturę, przewagę materiału przy słabej aktywności, pion wolny i inicjatywę przy równym materiale. Sprawdza determinizm, wszystkie kategorie, uzasadnienia, plany, playability i sumę wag faz.

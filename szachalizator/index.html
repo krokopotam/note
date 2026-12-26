@@ -165,6 +165,7 @@
             <div class="board-tabs-panel">
               <div class="board-tabs" role="tablist" aria-label="Panel pod szachownicą">
                 <button type="button" class="board-tab active" data-board-tab="eval" role="tab" aria-selected="true">Ocena pozycji</button>
+                <button type="button" class="board-tab" data-board-tab="heuristic" role="tab" aria-selected="false">Ocena heurystyczna</button>
                 <button type="button" class="board-tab" data-board-tab="rules" role="tab" aria-selected="false">Pytania / Zasady</button>
                 <button type="button" class="board-tab" data-board-tab="fen" role="tab" aria-selected="false">FEN</button>
                 <button type="button" class="board-tab" data-board-tab="pgn" role="tab" aria-selected="false">PGN</button>
@@ -248,6 +249,15 @@
                   </table>
                   <div id="tension-stats-details" class="tactical-details tension-details" aria-live="polite" hidden></div>
                 </section>
+              </div>
+              <div id="board-tab-heuristic" class="board-tab-panel" data-board-tab-panel="heuristic" role="tabpanel" hidden>
+                <div id="heuristic-summary" class="heuristic-summary"></div>
+                <div id="heuristic-playability" class="heuristic-playability"></div>
+                <div id="heuristic-categories" class="heuristic-categories"></div>
+                <div class="heuristic-bottom">
+                  <section><h3>Plany strategiczne</h3><div id="heuristic-plans" class="heuristic-plans"></div></section>
+                  <section><h3>Kluczowe czynniki</h3><div id="heuristic-factors" class="heuristic-factors"></div></section>
+                </div>
               </div>
               <div id="board-tab-rules" class="board-tab-panel" data-board-tab-panel="rules" role="tabpanel" hidden>
                 <div class="rules-toolbar">

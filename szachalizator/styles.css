@@ -306,6 +306,34 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .tactical-details ul { display: grid; gap: 3px; margin: 0; padding-left: 17px; }
 .tactical-details li { overflow-wrap: anywhere; }
 .tactical-details .muted { font-size: 10px; }
+.heuristic-summary { display: grid; gap: 4px; margin-bottom: 8px; padding: 9px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; }
+.heuristic-verdict { color: var(--text); font-size: 15px; font-weight: 700; }
+.heuristic-score { color: var(--accent); font-size: 12px; font-weight: 650; }
+.heuristic-meta { color: var(--muted); font-size: 10px; }
+.heuristic-playability { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 8px; }
+.heuristic-play-card { padding: 7px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.heuristic-play-card h3 { margin: 0 0 3px; font-size: 12px; }
+.heuristic-play-card strong { color: var(--accent); font-size: 12px; }
+.heuristic-play-card p { margin: 4px 0 0; color: var(--muted); font-size: 10px; }
+.heuristic-easier { display: inline-block; margin-top: 4px; padding: 2px 5px; color: var(--success); background: var(--panel-2); border-radius: 4px; font-size: 9px; }
+.heuristic-categories { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.heuristic-category { min-width: 0; padding: 7px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.heuristic-category h3 { margin: 0 0 3px; font-size: 11px; }
+.heuristic-category-score { color: var(--text); font-size: 10px; }
+.heuristic-category-weight { color: var(--muted); font-size: 9px; }
+.heuristic-category ul { display: grid; gap: 3px; margin: 5px 0 0; padding-left: 14px; color: var(--muted); font-size: 9px; }
+.heuristic-category li { overflow-wrap: anywhere; }
+.heuristic-bottom { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
+.heuristic-bottom section { padding: 7px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.heuristic-bottom h3 { margin: 0 0 4px; font-size: 11px; }
+.heuristic-plans, .heuristic-factors { display: grid; gap: 3px; margin: 0; padding-left: 16px; color: var(--muted); font-size: 10px; }
+.heuristic-empty { color: var(--muted); font-size: 11px; }
+@media (max-width: 800px) {
+  .heuristic-categories { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .heuristic-categories, .heuristic-playability, .heuristic-bottom { grid-template-columns: 1fr; }
+}
 .rules-toolbar { display: grid; grid-template-columns: repeat(4, minmax(110px, 1fr)) minmax(150px, 1.4fr); gap: 6px; margin-bottom: 7px; }
 .rules-toolbar label { font-size: 10px; }
 .rules-toolbar select, .rules-toolbar input { min-height: 27px; margin-top: 2px; padding: 3px 5px; font-size: 11px; }

@@ -2,6 +2,7 @@ import { Chess } from './vendor/chess.js';
 import { calculateTacticalStats, TACTICAL_METRIC_LABELS } from './tactical-stats.js';
 import { calculateTensionStats, TENSION_COMPONENT_LABELS } from './tension-stats.js';
 import { evaluateChessRules, RULE_GROUPS, PHASE_LABELS as RULE_PHASE_LABELS, STATUS_LABELS, phaseMatches } from './rules-checklist.js';
+import { calculateHeuristicEvaluation } from './heuristic-eval.js';
 import {
   parsePgn,
   parsePgnCollection,
@@ -58,6 +59,7 @@ const state = {
   rulesStats: null,
   rulesSelection: null,
   rulesManualNotes: {},
+  heuristicStats: null,
 };
 
 const ERROR_CLASS_LABELS = {
@@ -254,6 +256,7 @@ function showBoardTab(name) {
   document.querySelectorAll('[data-board-tab-panel]').forEach((panel) => {
     panel.hidden = panel.dataset.boardTabPanel !== name;
   });
+  if (name === 'heuristic') renderHeuristicEvaluation();
 }
 
 const PV_BOARD_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><defs><clipPath id="pv-board-clip"><rect x="2.6" y="2.6" width="18.8" height="18.8" rx="2.6"/></clipPath></defs><g clip-path="url(#pv-board-clip)"><path fill="currentColor" d="M2.6 2.6h4.7v4.7H2.6zM12 2.6h4.7v4.7H12zM7.3 7.3h4.7v4.7H7.3zM16.7 7.3h4.7v4.7h-4.7zM2.6 12h4.7v4.7H2.6zM12 12h4.7v4.7H12zM7.3 16.7h4.7v4.7H7.3zM16.7 16.7h4.7v4.7h-4.7z"/></g><rect x="2.6" y="2.6" width="18.8" height="18.8" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
@@ -1400,6 +1403,76 @@ function bindRulesEvents() {
   $('rules-search').addEventListener('input', renderRulesList);
 }
 
+const HEURISTIC_CATEGORY_LABELS = {
+  material: 'Materiał', piece_activity: 'Aktywność figur', king_safety: 'Bezpieczeństwo króla',
+  pawn_structure: 'Struktura pionowa', center_and_space: 'Centrum i przestrzeń', initiative: 'Inicjatywa',
+  piece_coordination: 'Współpraca figur', weak_squares: 'Słabe pola i placówki', endgame_potential: 'Potencjał końcówki',
+};
+function heuristicNumber(value) { return Number(value || 0).toFixed(2).replace('.', ','); }
+function renderHeuristicEvaluation() {
+  const summary = $('heuristic-summary');
+  if (!summary) return;
+  try {
+    const stats = calculateHeuristicEvaluation(currentFen(), {
+      tactical: state.tacticalStats,
+      tension: state.tensionStats,
+      ply: state.ply,
+    });
+    state.heuristicStats = stats;
+    clear(summary);
+    summary.append(element('div', 'heuristic-verdict', stats.evaluation.advantage_label));
+    summary.append(element('div', 'heuristic-score', `Wynik: białe ${heuristicNumber(stats.evaluation.white_score)} · czarne ${heuristicNumber(stats.evaluation.black_score)}`));
+    summary.append(element('div', 'heuristic-meta', `${RULE_PHASE_LABELS[stats.evaluation.phase] || stats.evaluation.phase} · pewność ${Math.round(stats.evaluation.confidence * 100)}%`));
+    const playability = $('heuristic-playability');
+    clear(playability);
+    for (const side of ['white', 'black']) {
+      const item = stats.playability[side];
+      const card = element('article', 'heuristic-play-card');
+      card.append(element('h3', '', side === 'white' ? 'Białe' : 'Czarne'));
+      card.append(element('strong', '', `${heuristicNumber(item.score)}/10`));
+      card.append(element('p', '', item.description));
+      if (stats.playability.easier_game === side) card.append(element('span', 'heuristic-easier', 'Łatwiejsza gra'));
+      playability.append(card);
+    }
+    if (stats.playability.easier_game === 'equal') playability.append(element('span', 'heuristic-easier', 'Podobna łatwość gry'));
+    const categories = $('heuristic-categories');
+    clear(categories);
+    for (const [name, category] of Object.entries(stats.categories)) {
+      const card = element('article', 'heuristic-category');
+      card.append(element('h3', '', HEURISTIC_CATEGORY_LABELS[name] || name));
+      card.append(element('div', 'heuristic-category-score', `Białe ${heuristicNumber(category.white)} · Czarne ${heuristicNumber(category.black)}`));
+      card.append(element('div', 'heuristic-category-weight', `waga ${category.weight}%`));
+      const list = element('ul');
+      for (const detail of category.details.slice(0, 3)) list.append(element('li', '', detail.text));
+      card.append(list);
+      categories.append(card);
+    }
+    const plans = $('heuristic-plans');
+    clear(plans);
+    for (const side of ['white', 'black']) {
+      const block = element('div');
+      block.append(element('h3', '', side === 'white' ? 'Białe' : 'Czarne'));
+      const list = element('ul', 'heuristic-plans');
+      const items = stats.strategic_plans[side];
+      if (items.length) for (const plan of items) list.append(element('li', '', plan));
+      else list.append(element('li', '', 'Brak wyraźnego planu wynikającego z pozycji.'));
+      block.append(list);
+      plans.append(block);
+    }
+    const factors = $('heuristic-factors');
+    clear(factors);
+    const list = element('ul', 'heuristic-factors');
+    if (stats.key_factors.length) for (const factor of stats.key_factors) list.append(element('li', '', factor));
+    else list.append(element('li', '', 'Brak dominującego czynnika — pozycja jest zrównoważona.'));
+    factors.append(list);
+  } catch (error) {
+    state.heuristicStats = null;
+    clear(summary);
+    summary.append(element('div', 'heuristic-empty', `Nie udało się ocenić pozycji: ${error.message}`));
+    for (const id of ['heuristic-playability', 'heuristic-categories', 'heuristic-plans', 'heuristic-factors']) clear($(id));
+  }
+}
+
 function currentFullPgn() {
   return fullPgn(state.parsed, state.game?.pgn || '');
 }
@@ -1857,6 +1930,7 @@ function renderGame() {
   renderTacticalStats(currentFen());
   renderTensionStats(currentFen(), state.ply > 0 ? state.fens[state.ply - 1] : null, state.ply);
   renderRules();
+  if (state.boardTab === 'heuristic') renderHeuristicEvaluation();
   updateBoardAnnotations();
 }
 
