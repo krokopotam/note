@@ -884,6 +884,18 @@ function currentFullPgn() {
   return fullPgn(state.parsed, state.game?.pgn || '');
 }
 
+let boardResizeTimer = null;
+
+function resizeBoard() {
+  state.board?.resize?.();
+  syncMovesHeight();
+}
+
+function scheduleBoardResize() {
+  clearTimeout(boardResizeTimer);
+  boardResizeTimer = setTimeout(resizeBoard, 60);
+}
+
 function syncMovesHeight() {
   const board = $('board-wrap');
   const column = document.querySelector('.moves-column');
@@ -1269,6 +1281,7 @@ function updateThermometer() {
     const label = key === 'stockfish' ? 'Stockfish' : key === 'maia' ? 'Maia' : 'Lc0';
     track.title = `${label}: ${formatCp(cp)}`;
   }
+  resizeBoard();
 }
 
 function updateLastMoveArrow() {
@@ -1287,7 +1300,7 @@ function updateLastMoveArrow() {
   const before = current?.stockfish_before || previous?.stockfish_after;
   const bestUci = before?.multipv?.[0]?.pv_uci?.[0] || (before?.bestmove !== '(none)' ? before?.bestmove : null);
   if (!bestUci || bestUci === move.uci || bestUci.length < 4) return;
-  board.addArrow({ start: bestUci.slice(0, 2), end: bestUci.slice(2, 4), color: '#7fb3ff', size: 'large', opacity: 0.75 });
+  board.addArrow({ start: bestUci.slice(0, 2), end: bestUci.slice(2, 4), color: '#7fb3ff', size: 'small', opacity: 0.4 });
 }
 
 function updateChartToggle() {
@@ -1342,7 +1355,7 @@ function showBoard() {
     draggable: false,
   });
   state.board.hideCoordinates?.();
-  syncMovesHeight();
+  resizeBoard();
 }
 
 async function openGame(id, requestedPly = null) {
@@ -1689,8 +1702,9 @@ async function init() {
   bindEvents();
   const boardWrap = $('board-wrap');
   if (boardWrap && 'ResizeObserver' in window) {
-    new ResizeObserver(syncMovesHeight).observe(boardWrap);
+    new ResizeObserver(scheduleBoardResize).observe(boardWrap);
   }
+  window.addEventListener('resize', scheduleBoardResize);
   try {
     const data = await api('/chess/session');
     state.user = data.user;
