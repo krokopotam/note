@@ -216,6 +216,16 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .navigation .play-launch { margin-left: auto; color: var(--accent); }
 /* Okno gry z analiza na zywo (play.html) */
 .play-workspace { display: grid; grid-template-columns: minmax(210px, 250px) minmax(320px, 520px); gap: 12px; justify-content: center; max-width: 900px; margin: 0 auto; align-items: start; }
+.play-engines .engine-column { position: relative; }
+.engine-spinner { position: absolute; right: 8px; bottom: 8px; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: engine-spin .75s linear infinite; }
+.engine-spinner[data-engine-spinner="lc0"] { border-top-color: #68d391; }
+.engine-spinner[data-engine-spinner="maia"] { border-top-color: #f6ad55; }
+.play-move-spinner { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px; }
+.play-move-spinner::before { content: ''; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: engine-spin .75s linear infinite; }
+@keyframes engine-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .engine-spinner, .play-move-spinner::before { animation-duration: 1.5s; }
+}
 .play-engines { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .play-board-column { min-width: 0; }
 .play-moves { margin-top: 8px; max-height: 200px; overflow: auto; display: grid; gap: 2px; }

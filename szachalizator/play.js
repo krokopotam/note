@@ -36,6 +36,18 @@ let computerSeq = 0;
 let analysisTimer = null;
 let computerTimer = null;
 let lastAnalysis = null; // { data, fen } ostatniej analizy — zasila termometr
+let boxAnalysisPending = false;
+let computerReplyPending = false;
+
+function updateEngineLoading() {
+  const loading = boxAnalysisPending || computerReplyPending;
+  const label = computerReplyPending ? 'Komputer liczy odpowiedź…' : 'Analizuję pozycję…';
+  for (const spinner of document.querySelectorAll('[data-engine-spinner]')) {
+    spinner.hidden = !loading;
+    spinner.title = label;
+    spinner.setAttribute('aria-label', label);
+  }
+}
 
 function positionAt(index) {
   const replay = new Chess(startFen);
@@ -55,16 +67,24 @@ function analysisTarget() {
 function renderMoves() {
   const list = $('play-moves');
   clear(list);
-  if (!moves.length) {
+  const pendingMove = computerReplyPending && game.turn() !== playerTurn && !game.isGameOver();
+  if (!moves.length && !pendingMove) {
     list.append(element('p', 'muted', `Grasz ${orientation === 'white' ? 'białymi' : 'czarnymi'} — komputer odpowiada sam.`));
     return;
   }
-  for (let index = 0; index < moves.length; index += 2) {
+  const slots = moves.length + (pendingMove ? 1 : 0);
+  for (let index = 0; index < slots; index += 2) {
     const row = element('div', 'play-move-row');
     row.append(element('span', 'move-number', `${Math.floor(index / 2) + 1}.`));
     for (const moveIndex of [index, index + 1]) {
       if (moveIndex >= moves.length) {
-        row.append(element('span', 'move-placeholder'));
+        if (pendingMove && moveIndex === moves.length) {
+          const pending = element('span', 'play-move-spinner');
+          pending.setAttribute('role', 'status');
+          pending.setAttribute('aria-label', 'Komputer liczy ruch');
+          pending.title = 'Komputer liczy ruch…';
+          row.append(pending);
+        } else row.append(element('span', 'move-placeholder'));
         continue;
       }
       const move = moves[moveIndex];
@@ -238,6 +258,11 @@ async function runAnalysis(seq, target) {
   } catch (error) {
     if (seq !== analysisSeq) return;
     $('play-status').textContent = `Analiza niedostępna: ${error.message}`;
+  } finally {
+    if (seq === analysisSeq) {
+      boxAnalysisPending = false;
+      updateEngineLoading();
+    }
   }
 }
 
@@ -245,6 +270,8 @@ function scheduleAnalysis() {
   clearTimeout(analysisTimer);
   const seq = ++analysisSeq;
   const target = analysisTarget();
+  boxAnalysisPending = true;
+  updateEngineLoading();
   $('play-status').textContent = 'Analizuję pozycję…';
   analysisTimer = setTimeout(() => runAnalysis(seq, target), 350);
 }
@@ -255,7 +282,15 @@ function scheduleAnalysis() {
 function scheduleComputerReply() {
   clearTimeout(computerTimer);
   const seq = ++computerSeq;
-  if (game.isGameOver() || game.turn() === playerTurn) return;
+  if (game.isGameOver() || game.turn() === playerTurn) {
+    computerReplyPending = false;
+    updateEngineLoading();
+    renderMoves();
+    return;
+  }
+  computerReplyPending = true;
+  updateEngineLoading();
+  renderMoves();
   computerTimer = setTimeout(() => runComputerReply(seq), 500);
 }
 
@@ -282,6 +317,8 @@ async function runComputerReply(seq) {
     board.position(game.fen(), false);
     renderMoves();
     analysisSeq += 1; // uniewaznij oczekujace zapytanie boxow — ten wynik je nadpisze
+    boxAnalysisPending = false;
+    updateEngineLoading();
     const played = moves[moves.length - 1];
     lastAnalysis = { data, fen };
     renderEngines(data, played);
@@ -290,6 +327,12 @@ async function runComputerReply(seq) {
   } catch (error) {
     if (seq !== computerSeq) return;
     $('play-status').textContent = `Komputer: ${error.message}`;
+  } finally {
+    if (seq === computerSeq) {
+      computerReplyPending = false;
+      updateEngineLoading();
+      renderMoves();
+    }
   }
 }
 
@@ -297,16 +340,15 @@ function goTo(index) {
   ply = Math.max(0, Math.min(moves.length, index));
   game = positionAt(ply);
   board?.position(game.fen(), false);
-  renderMoves();
-  scheduleAnalysis();
-  if (ply === moves.length) {
-    // Na koncu historii gra toczy sie dalej — komputer moze odpowiadac.
-    scheduleComputerReply();
-  } else {
-    // Przegladanie starszej pozycji anuluje oczekujaca odpowiedz komputera.
+  if (ply !== moves.length) {
     computerSeq += 1;
     clearTimeout(computerTimer);
+    computerReplyPending = false;
+    updateEngineLoading();
   }
+  renderMoves();
+  scheduleAnalysis();
+  if (ply === moves.length) scheduleComputerReply();
 }
 
 function handleDrop({ source, target } = {}) {

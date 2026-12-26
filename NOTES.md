@@ -71,3 +71,7 @@ node szachalizator/test_rules_checklist.mjs
 ```
 
 Test sprawdza wszystkie 71 reguł na debiucie, ostrej grze środkowej, ruchu z ujemnym Δ, końcówce z pionem wolnym oraz pozycji z szachem. Weryfikuje statusy, evidence, fazy, `no_engine` i konkretne reguły `FIN-K2`, `FIN-K6`, `FIN-K9`.
+
+## Spinner odpowiedzi komputera
+
+W oknie gry `play.html` / `play.js` spinner w rogach boxów Stockfisha, Lc0 i Mai pokazuje oczekiwanie na odpowiedź `/position-analyze`. Dodatkowy spinner w liście ruchów zajmuje dokładnie kolejne miejsce ruchu komputera, również gdy komputer zaczyna partię jako pierwszy. Stan jest czyszczony po sukcesie, błędzie, zmianie pozycji i anulowaniu odpowiedzi przez nawigację; logika wyboru ruchu nie uległa zmianie.
