@@ -1,5 +1,6 @@
 import { Chess } from './vendor/chess.js';
 import { calculateTacticalStats, TACTICAL_METRIC_LABELS } from './tactical-stats.js';
+import { calculateTensionStats, TENSION_COMPONENT_LABELS } from './tension-stats.js';
 import {
   parsePgn,
   parsePgnCollection,
@@ -51,6 +52,8 @@ const state = {
   bestMoveArrow: true,
   tacticalStats: null,
   tacticalSelection: null,
+  tensionStats: null,
+  tensionSelection: null,
 };
 
 const ERROR_CLASS_LABELS = {
@@ -990,18 +993,34 @@ function tacticalSquareName(square) {
 function updateTacticalBoardAnnotations() {
   if (!state.board) return;
   state.board.clearCircles?.();
-  const selection = state.tacticalSelection;
-  if (!selection) return;
-  const items = tacticalDetailsFor(selection.side, selection.metric).slice(0, 4).map((item) => item.detail);
-  const squares = new Set();
-  const arrows = [];
-  for (const item of items) {
-    for (const square of item.squares || []) squares.add(tacticalSquareName(square));
-    arrows.push(...(item.arrows || []));
+  const groups = [
+    {
+      selection: state.tacticalSelection, key: 'metric', stats: state.tacticalStats,
+      getItems: (side, key) => tacticalDetailsFor(side, key).map((item) => item.detail),
+      activeColor: '#7fb3ff', potentialColor: '#9ba9bc',
+    },
+    {
+      selection: state.tensionSelection, key: 'component', stats: state.tensionStats,
+      getItems: tensionDetailsFor, activeColor: '#f6ad55', potentialColor: '#b6c5d8',
+    },
+  ];
+  const circles = new Map();
+  const arrows = new Map();
+  for (const group of groups) {
+    const selection = group.selection;
+    if (!selection) continue;
+    const key = selection[group.key];
+    const color = group.stats?.sides?.[selection.side]?.onMove ? group.activeColor : group.potentialColor;
+    for (const item of group.getItems(selection.side, key).slice(0, 4)) {
+      for (const square of item.squares || []) {
+        const name = tacticalSquareName(square);
+        circles.set(`${color}:${name}`, { square: name, color, opacity: 0.35 });
+      }
+      for (const arrow of item.arrows || []) arrows.set(`${color}:${arrow.start}:${arrow.end}`, { ...arrow, color, size: 'small', opacity: 0.65 });
+    }
   }
-  const color = state.tacticalStats?.sides?.[selection.side]?.onMove ? '#7fb3ff' : '#9ba9bc';
-  for (const square of squares) state.board.addCircle?.({ square, color, opacity: 0.35 });
-  for (const arrow of arrows.slice(0, 8)) state.board.addArrow?.({ ...arrow, color, size: 'small', opacity: 0.65 });
+  for (const circle of circles.values()) state.board.addCircle?.(circle);
+  for (const arrow of [...arrows.values()].slice(0, 12)) state.board.addArrow?.(arrow);
 }
 
 function updateBoardAnnotations() {
@@ -1037,6 +1056,153 @@ function bindTacticalStatsEvents() {
   });
   panel.addEventListener('focusout', () => {
     if (!state.tacticalSelection?.locked) clearTacticalDetails();
+  });
+}
+
+function tensionDetailsFor(side, componentName) {
+  return state.tensionStats?.sides?.[side]?.components?.[componentName]?.details || [];
+}
+
+function tensionCellText(componentName, component) {
+  if (componentName === 'pawns') return `${component.centralPairs}/${component.pairs} · ${component.legalCaptures} bić`;
+  if (componentName === 'mutualPieces') return String(component.count);
+  if (componentName === 'piecePressure') return `${component.count} · ${component.weight.toFixed(1)}`;
+  if (componentName === 'contested') return component.weight.toFixed(1);
+  return String(component.count || 0);
+}
+
+function renderTensionStats(fen, previousFen, ply) {
+  const panel = $('tension-stats');
+  if (!panel) return;
+  state.tensionSelection = null;
+  clear($('tension-stats-details'));
+  $('tension-stats-details').hidden = true;
+  let stats;
+  try {
+    stats = calculateTensionStats(fen, previousFen, ply);
+    state.tensionStats = stats;
+  } catch {
+    state.tensionStats = null;
+    $('tension-stats-status').textContent = 'Nieprawidłowy FEN';
+    for (const id of ['tension-white-score', 'tension-black-score', 'tension-total-score']) $(id).textContent = '—';
+    for (const id of ['tension-white-level', 'tension-black-level', 'tension-total-level']) $(id).textContent = '';
+    for (const id of ['tension-white-bar', 'tension-black-bar']) $(id).style.width = '0%';
+    $('tension-delta').textContent = 'Δ —';
+    $('tension-delta').className = 'tension-delta';
+    for (const side of ['w', 'b']) {
+      const marker = $(side === 'w' ? 'tension-white-turn' : 'tension-black-turn');
+      marker.textContent = '';
+      marker.classList.remove('potential');
+    }
+    for (const cell of panel.querySelectorAll('.tension-cell')) {
+      cell.disabled = true;
+      cell.textContent = '—';
+      cell.className = 'tension-cell';
+    }
+    return;
+  }
+  $('tension-stats-status').textContent = `${stats.turn === 'w' ? 'Białe' : 'Czarne'} na ruchu`;
+  for (const side of ['w', 'b']) {
+    const item = stats.sides[side];
+    const prefix = side === 'w' ? 'white' : 'black';
+    $(`tension-${prefix}-score`).textContent = `${item.score}/100`;
+    $(`tension-${prefix}-level`).textContent = item.level;
+    $(`tension-${prefix}-bar`).style.width = `${item.score}%`;
+    const marker = $(`tension-${prefix}-turn`);
+    marker.textContent = item.onMove ? 'na ruchu' : 'potencjalne';
+    if (item.inCheck) marker.textContent += ' · szach';
+    marker.classList.toggle('potential', !item.onMove);
+  }
+  $('tension-total-score').textContent = `${stats.total.score}/100`;
+  $('tension-total-level').textContent = stats.total.level;
+  const delta = stats.delta;
+  const deltaNode = $('tension-delta');
+  if (!delta.available) {
+    deltaNode.textContent = 'Δ —';
+    deltaNode.className = 'tension-delta';
+  } else {
+    const arrow = delta.total > 0 ? '↑' : delta.total < 0 ? '↓' : '→';
+    const sign = delta.total > 0 ? '+' : '';
+    deltaNode.textContent = `Δ ${arrow} ${sign}${delta.total} · ${delta.label}`;
+    deltaNode.className = `tension-delta ${delta.label === 'buduje napięcie' ? 'build' : delta.label === 'rozładowuje napięcie' ? 'relieve' : 'maintain'}`;
+  }
+  for (const cell of panel.querySelectorAll('.tension-cell')) {
+    const side = cell.dataset.tensionSide;
+    const componentName = cell.dataset.tensionComponent;
+    const component = stats.sides[side].components[componentName];
+    const hasDetails = component.raw > 0 || (component.details?.length || 0) > 0;
+    const text = tensionCellText(componentName, component);
+    cell.disabled = !hasDetails;
+    cell.textContent = text;
+    cell.className = `tension-cell${component.raw > 0 ? ' positive' : ''}${stats.sides[side].onMove ? '' : ' potential'}`;
+    cell.setAttribute('aria-label', `${stats.sides[side].name}, ${TENSION_COMPONENT_LABELS[componentName]}: ${text}`);
+    const previews = tensionDetailsFor(side, componentName).slice(0, 3).map((item) => item.text);
+    cell.title = previews.length ? previews.join('\n') : `${stats.sides[side].name}: ${text}`;
+  }
+}
+
+function clearTensionDetails(refresh = true) {
+  state.tensionSelection = null;
+  const details = $('tension-stats-details');
+  clear(details);
+  details.hidden = true;
+  if (refresh) updateBoardAnnotations();
+}
+
+function showTensionDetails(side, componentName, locked = false) {
+  const sideStats = state.tensionStats?.sides?.[side];
+  const component = sideStats?.components?.[componentName];
+  if (!component) return;
+  const items = tensionDetailsFor(side, componentName);
+  if (!items.length) return;
+  state.tensionSelection = { side, component: componentName, locked };
+  const container = $('tension-stats-details');
+  clear(container);
+  const title = `${sideStats.name} · ${TENSION_COMPONENT_LABELS[componentName]} (${sideStats.onMove ? 'na ruchu' : 'potencjalne'})`;
+  container.append(element('p', 'tactical-details-heading', title));
+  const list = element('ul');
+  for (const item of items.slice(0, 8)) list.append(element('li', '', item.text));
+  container.append(list);
+  if (items.length > 8) container.append(element('p', 'muted', `… i ${items.length - 8} kolejnych.`));
+  if (componentName === 'pawns') container.append(element('p', 'muted', `Obrona: ${component.defendedPawns}/${component.involved}; obrońcy: ${component.defenders}; ataki: ${component.attacked}; legalne bicia: ${component.legalCaptures} (w tym en passant: ${component.enPassantCaptures})`));
+  if (componentName === 'contested') container.append(element('p', 'muted', `Pola sporne: ${component.count}; waga ataków: ${component.weight}; waga pól: ${component.squareWeight}`));
+  container.hidden = false;
+  updateBoardAnnotations();
+}
+
+function bindTensionStatsEvents() {
+  const panel = $('tension-stats');
+  if (!panel) return;
+  const cellFrom = (event) => event.target.closest?.('.tension-cell');
+  panel.addEventListener('click', (event) => {
+    const cell = cellFrom(event);
+    if (cell) {
+      if (cell.disabled) return;
+      const side = cell.dataset.tensionSide;
+      const component = cell.dataset.tensionComponent;
+      const current = state.tensionSelection;
+      if (current?.locked && current.side === side && current.component === component) clearTensionDetails();
+      else showTensionDetails(side, component, true);
+      return;
+    }
+    const row = event.target.closest?.('tr[data-tension-component]');
+    if (row && event.target.closest?.('th') && state.tensionStats) showTensionDetails(state.tensionStats.turn, row.dataset.tensionComponent, true);
+  });
+  panel.addEventListener('mouseover', (event) => {
+    const cell = cellFrom(event);
+    if (!cell || cell.disabled || state.tensionSelection?.locked) return;
+    showTensionDetails(cell.dataset.tensionSide, cell.dataset.tensionComponent);
+  });
+  panel.addEventListener('mouseleave', () => {
+    if (!state.tensionSelection?.locked) clearTensionDetails();
+  });
+  panel.addEventListener('focusin', (event) => {
+    const cell = cellFrom(event);
+    if (!cell || cell.disabled || state.tensionSelection?.locked) return;
+    showTensionDetails(cell.dataset.tensionSide, cell.dataset.tensionComponent);
+  });
+  panel.addEventListener('focusout', () => {
+    if (!state.tensionSelection?.locked) clearTensionDetails();
   });
 }
 
@@ -1495,6 +1661,7 @@ function renderGame() {
   renderEngineAnalysis();
   updateThermometer();
   renderTacticalStats(currentFen());
+  renderTensionStats(currentFen(), state.ply > 0 ? state.fens[state.ply - 1] : null, state.ply);
   updateBoardAnnotations();
 }
 
@@ -1705,6 +1872,7 @@ async function loadMistakes() {
 
 function bindEvents() {
   bindTacticalStatsEvents();
+  bindTensionStatsEvents();
   document.querySelectorAll('[data-nav]').forEach((item) => item.addEventListener('click', async () => {
     if (!state.user) return;
     if (item.dataset.nav === 'players') {

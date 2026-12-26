@@ -39,3 +39,20 @@ node --test szachalizator/chart.test.mjs
 ```
 
 Test CLI wypisuje FEN-i i wyniki dla obu stron dla sześciu metryk, sprawdza przypadek strony na ruchu w szachu, zerowanie `en passant` i kontrolę bez fałszywych trafień.
+
+## Napięcie na szachownicy
+
+- `szachalizator/tension-stats.js` jest osobnym, deterministycznym modułem ES obok `tactical-stats.js`. Nie uruchamia silników ani tunelu i nie zmienia ich logiki. `calculateTensionStats(fen, previousFen, ply)` przyjmuje bieżący FEN, opcjonalny FEN poprzedniego półruchu i numer półruchu.
+- Wszystkie wagi i normalizacja są w `TENSION_CONFIG` na początku modułu: wartości figur P=1, N=3, B=3, R=5, Q=9; dźwignia centralna `3.0`, skrzydłowa `1.5`, ekspozycja `0.5`, legalne bicie `0.25`; wzajemny kontakt figurowy `2.5`; presja bazowa `1.5`, cięższy cel `×1.5`, lżejszy cel `×0.75`, związany atak `×0.5`; X-ray dla K/Q/R `2.0`, dla lekkiej figury `1.0`, obcy blokujący `×1.25`; pole sporne: centrum `2.0`, rozszerzone centrum `1.5`, inne `1.0`, połowa przeciwnika `+0.5`, presja `×0.4`; udział symetryczny `0.5`; `sideK=18`, `totalK=32`, maksimum `100`; próg Δ `6`, pasmo utrzymania `5`.
+- Wspólny surowy wynik to suma wag dźwigni pionowych i wzajemnych kontaktów figur. Każda strona dostaje połowę tej wartości, a własną presję jednostronną w całości. `raw_total = raw_białe + raw_czarne`; `symmetricRaw` i `asymmetricRaw` są zwracane osobno, więc symetryczne kontakty nie są zduplikowane.
+- Presja pionowa to `max(0, ataki_na_dźwigniach - obrońcy) × 0.5 + legalne_bicia × 0.25`. Presja figurowa liczy każdy atak własnej figury na figurę przeciwnika z wagą zależną od wartości celu i pinu. X-ray wymaga dokładnie jednej figury między linią a celem; własny blokujący musi mieć legalny ruch poza linią. Pola sporne mają wagę zależną od centrum i połowy przeciwnika, a ich presja jest sumowana osobno dla każdej strony.
+- Wynik strony i wynik łączny używają `score = round(100 * (1 - exp(-raw / K)))` z odpowiednio `K=18` i `K=32`. Poziomy: `Niskie` 0–24, `Średnie` 25–49, `Wysokie` 50–74, `Krytyczne` 75–100. Aby dostroić wrażliwość, zmień `TENSION_CONFIG.normalization.sideK` / `totalK`; wagi składowych zmieniaj w odpowiednich polach `TENSION_CONFIG`.
+- `delta.total`, `delta.white` i `delta.black` są zmianami wyniku `score` w punktach; `rawTotal`, `rawWhite`, `rawBlack` pokazują także zmianę surową. `pawnLevers` i `mutualPieces` to zmiana liczby kontaktów. Przy `Δ >= +6` etykieta to `buduje napięcie`, przy `Δ <= -6` — `rozładowuje napięcie`, w pozostałym zakresie `-5..+5` — `utrzymuje napięcie`. Bez historii lub przy `ply=0` jest `—`.
+- Moduł nie podmienia tury na nielegalnym FEN-ie. Generator legalnych ruchów pracuje jawnym kolorem i filtrem własnego króla; ataki uwzględniają absolutne piny. En passant jest przekazywany tylko stronie na ruchu i musi przejść ten sam filtr legalności.
+- Do późniejszego przeniesienia 1:1 do Pythona w `chess-analyzer` pod tag `zbyt_szybka_wymiana` nadają się: `symmetric.pawnPairs`, `symmetric.centralPawnPairs`, `symmetric.mutualPieceContacts`, `delta.pawnLevers`, `delta.mutualPieces`, `delta.rawTotal`, `delta.label` oraz składowe `components` dla obu stron. Nie są potrzebne dane Stockfisha, Lc0 ani Mai.
+
+```bash
+node szachalizator/test_tension_stats.mjs
+```
+
+Test CLI wypisuje cztery pozycje, wyniki Białych/Czarnych/łączne, składowe, parę przed/po wymianie z Δ oraz przypadki szacha, pinu i en passant.

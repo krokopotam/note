@@ -211,6 +211,42 @@
                   </table>
                   <div id="tactical-stats-details" class="tactical-details" aria-live="polite" hidden></div>
                 </section>
+                <section id="tension-stats" class="tension-stats" aria-labelledby="tension-stats-title">
+                  <div class="tension-heading">
+                    <h2 id="tension-stats-title">Napięcie na szachownicy</h2>
+                    <span id="tension-stats-status" class="muted"></span>
+                  </div>
+                  <p class="tension-note muted">Deterministycznie z FEN; Δ względem poprzedniego półruchu.</p>
+                  <div class="tension-summary">
+                    <div class="tension-side tension-white">
+                      <div><span>Białe</span><strong id="tension-white-score">—</strong></div>
+                      <div class="tension-track"><span id="tension-white-bar"></span></div>
+                      <small id="tension-white-level" class="muted"></small>
+                    </div>
+                    <div class="tension-side tension-black">
+                      <div><span>Czarne</span><strong id="tension-black-score">—</strong></div>
+                      <div class="tension-track"><span id="tension-black-bar"></span></div>
+                      <small id="tension-black-level" class="muted"></small>
+                    </div>
+                    <div class="tension-total"><span>Łącznie</span><strong id="tension-total-score">—</strong><small id="tension-total-level" class="muted"></small></div>
+                    <div id="tension-delta" class="tension-delta">Δ —</div>
+                  </div>
+                  <table class="tension-table">
+                    <thead><tr>
+                      <th scope="col">Białe <span id="tension-white-turn" class="tactical-turn"></span></th>
+                      <th scope="col">Składowa</th>
+                      <th scope="col">Czarne <span id="tension-black-turn" class="tactical-turn"></span></th>
+                    </tr></thead>
+                    <tbody>
+                      <tr data-tension-component="pawns"><td><button type="button" class="tension-cell" data-tension-side="w" data-tension-component="pawns" disabled></button></td><th scope="row">Dźwignie pionowe (centralne / łącznie + nacisk)</th><td><button type="button" class="tension-cell" data-tension-side="b" data-tension-component="pawns" disabled></button></td></tr>
+                      <tr data-tension-component="mutualPieces"><td><button type="button" class="tension-cell" data-tension-side="w" data-tension-component="mutualPieces" disabled></button></td><th scope="row">Wzajemne kontakty figur</th><td><button type="button" class="tension-cell" data-tension-side="b" data-tension-component="mutualPieces" disabled></button></td></tr>
+                      <tr data-tension-component="piecePressure"><td><button type="button" class="tension-cell" data-tension-side="w" data-tension-component="piecePressure" disabled></button></td><th scope="row">Jednostronna presja figur</th><td><button type="button" class="tension-cell" data-tension-side="b" data-tension-component="piecePressure" disabled></button></td></tr>
+                      <tr data-tension-component="xray"><td><button type="button" class="tension-cell" data-tension-side="w" data-tension-component="xray" disabled></button></td><th scope="row">Linie X-ray</th><td><button type="button" class="tension-cell" data-tension-side="b" data-tension-component="xray" disabled></button></td></tr>
+                      <tr data-tension-component="contested"><td><button type="button" class="tension-cell" data-tension-side="w" data-tension-component="contested" disabled></button></td><th scope="row">Presja na polach spornych</th><td><button type="button" class="tension-cell" data-tension-side="b" data-tension-component="contested" disabled></button></td></tr>
+                    </tbody>
+                  </table>
+                  <div id="tension-stats-details" class="tactical-details tension-details" aria-live="polite" hidden></div>
+                </section>
               </div>
               <div id="board-tab-fen" class="board-tab-panel" data-board-tab-panel="fen" role="tabpanel" hidden>
                 <label class="fen-label">Aktualny FEN</label>
