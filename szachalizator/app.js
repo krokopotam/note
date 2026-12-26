@@ -1,6 +1,7 @@
 import { Chess } from './vendor/chess.js';
 import { calculateTacticalStats, TACTICAL_METRIC_LABELS } from './tactical-stats.js';
 import { calculateTensionStats, TENSION_COMPONENT_LABELS } from './tension-stats.js';
+import { evaluateChessRules, RULE_GROUPS, PHASE_LABELS as RULE_PHASE_LABELS, STATUS_LABELS, phaseMatches } from './rules-checklist.js';
 import {
   parsePgn,
   parsePgnCollection,
@@ -54,6 +55,9 @@ const state = {
   tacticalSelection: null,
   tensionStats: null,
   tensionSelection: null,
+  rulesStats: null,
+  rulesSelection: null,
+  rulesManualNotes: {},
 };
 
 const ERROR_CLASS_LABELS = {
@@ -1003,6 +1007,13 @@ function updateTacticalBoardAnnotations() {
       selection: state.tensionSelection, key: 'component', stats: state.tensionStats,
       getItems: tensionDetailsFor, activeColor: '#f6ad55', potentialColor: '#b6c5d8',
     },
+    {
+      selection: state.rulesSelection, key: 'id', stats: state.rulesStats, color: '#c4a2e8',
+      getItems: (side, key) => {
+        const rule = state.rulesStats?.byId?.[key];
+        return rule ? [rule.w, rule.b].filter(Boolean) : [];
+      },
+    },
   ];
   const circles = new Map();
   const arrows = new Map();
@@ -1010,7 +1021,7 @@ function updateTacticalBoardAnnotations() {
     const selection = group.selection;
     if (!selection) continue;
     const key = selection[group.key];
-    const color = group.stats?.sides?.[selection.side]?.onMove ? group.activeColor : group.potentialColor;
+    const color = group.color || (group.stats?.sides?.[selection.side]?.onMove ? group.activeColor : group.potentialColor);
     for (const item of group.getItems(selection.side, key).slice(0, 4)) {
       for (const square of item.squares || []) {
         const name = tacticalSquareName(square);
@@ -1204,6 +1215,189 @@ function bindTensionStatsEvents() {
   panel.addEventListener('focusout', () => {
     if (!state.tensionSelection?.locked) clearTensionDetails();
   });
+}
+
+function rulesContext() {
+  return {
+    fen: currentFen(),
+    prevFen: state.ply > 0 ? state.fens[state.ply - 1] : null,
+    ply: state.ply,
+    move: state.parsed?.moves?.[state.ply - 1] || null,
+    moveHistory: state.parsed?.moves?.slice(0, state.ply) || [],
+    tactical: state.tacticalStats,
+    tension: state.tensionStats,
+    analysis: state.analysisResult?.plies?.find((item) => item.ply === state.ply) || null,
+    gameId: state.game?.id,
+  };
+}
+
+function ruleStatusText(item) {
+  if (item.code === 'no_engine') return 'Ręczne / no_engine';
+  if (item.code === 'error') return 'Błąd oceny';
+  return STATUS_LABELS[item.status] || item.status;
+}
+function rulePhaseText(phase) { return RULE_PHASE_LABELS[phase] || 'Wszystkie fazy'; }
+function normalizeRulesText(value) { return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+function rulesStorageKey() { return `szachalizator_rules_${state.game?.id || 'local'}_${state.ply}`; }
+function loadRulesNotes() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(rulesStorageKey()) || '{}');
+    state.rulesManualNotes = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch { state.rulesManualNotes = {}; }
+}
+function manualNoteKey(ruleId, side) { return `${ruleId}:${side}`; }
+function getManualNote(ruleId, side) { return state.rulesManualNotes[manualNoteKey(ruleId, side)] || ''; }
+function setManualNote(ruleId, side, status) {
+  const key = manualNoteKey(ruleId, side);
+  const notes = { ...state.rulesManualNotes };
+  if (notes[key] === status) delete notes[key];
+  else notes[key] = status;
+  state.rulesManualNotes = notes;
+  try { localStorage.setItem(rulesStorageKey(), JSON.stringify(notes)); } catch { /* magazyn przeglądarki może być niedostępny */ }
+  renderRulesDetails();
+}
+function rulesIssue(rule) { return [rule.w, rule.b].some((item) => ['warning', 'violation'].includes(item.status)); }
+function renderRulesList() {
+  const stats = state.rulesStats;
+  const list = $('rules-list');
+  if (!list) return;
+  clear(list);
+  if (!stats) return;
+  $('rules-summary').textContent = `Naruszenia: ${stats.summary.violations} · Uwagi: ${stats.summary.warnings} · OK: ${stats.summary.ok} · Ręczne / brak silnika: ${stats.summary.manual}`;
+  $('rules-phase-badge').textContent = stats.phaseLabel;
+  const group = $('rules-group-filter').value;
+  const phase = $('rules-phase-filter').value;
+  const status = $('rules-status-filter').value;
+  const mode = $('rules-mode-filter').value;
+  const query = normalizeRulesText($('rules-search').value);
+  const filtered = stats.results.filter((rule) => {
+    if (group !== 'all' && rule.group !== group) return false;
+    if (phase === 'matching' && !phaseMatches(rule, stats.phase)) return false;
+    if (status === 'issues' && !rulesIssue(rule)) return false;
+    if (status === 'auto' && (rule.w.status === 'manual' || rule.b.status === 'manual')) return false;
+    if (mode === 'fen' && !rule.mode.includes('FEN')) return false;
+    if (mode === 'move' && !rule.mode.includes('RUCH')) return false;
+    if (mode === 'engine' && !rule.mode.includes('SILNIK')) return false;
+    if (mode === 'manual' && !rule.mode.includes('RĘCZNE')) return false;
+    if (query && !normalizeRulesText(`${rule.id} ${rule.group} ${rule.title} ${rule.question} ${rule.hint} ${rule.mode}`).includes(query)) return false;
+    return true;
+  });
+  if (!filtered.length) {
+    list.append(element('div', 'rules-empty', 'Brak pytań pasujących do filtrów.'));
+    return;
+  }
+  for (const groupName of RULE_GROUPS) {
+    const groupResults = filtered.filter((rule) => rule.group === groupName);
+    if (!groupResults.length) continue;
+    const details = element('details', 'rules-group');
+    details.open = groupResults.some(rulesIssue);
+    const summary = element('summary', 'rules-group-summary');
+    summary.append(element('span', '', groupName), element('span', 'muted', `${groupResults.length} pytań`));
+    details.append(summary);
+    const table = element('table', 'rules-table');
+    const head = element('thead');
+    const headRow = element('tr');
+    for (const side of ['w', 'b']) {
+      const th = element('th', '', side === 'w' ? 'Białe ' : 'Czarne ');
+      th.append(element('span', 'tactical-turn', stats.sides?.[side]?.onMove || stats.turn === side ? 'na ruchu' : 'potencjalne'));
+      headRow.append(th);
+      if (side === 'w') headRow.append(element('th', '', 'Pytanie'));
+    }
+    head.append(headRow);
+    table.append(head);
+    const body = element('tbody');
+    for (const rule of groupResults) {
+      const row = element('tr', 'rules-row');
+      row.dataset.ruleId = rule.id;
+      row.tabIndex = 0;
+      const choose = () => selectRule(rule.id);
+      row.addEventListener('click', choose);
+      row.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(); } });
+      for (const side of ['w', 'b']) {
+        const item = rule[side];
+        const cell = element('td');
+        const status = element('button', `rules-status status-${item.status}`, ruleStatusText(item));
+        status.type = 'button';
+        status.title = item.evidence;
+        status.addEventListener('click', (event) => { event.stopPropagation(); selectRule(rule.id); });
+        cell.append(status);
+        row.append(cell);
+        if (side === 'w') {
+          const question = element('th');
+          question.append(element('div', 'rules-question-title', rule.title));
+          question.append(element('div', 'rules-question-text', rule.question));
+          const badges = element('div', 'rules-badges');
+          badges.append(element('span', 'rules-badge', rule.id), element('span', 'rules-badge', rulePhaseText(rule.phase)), element('span', 'rules-badge', rule.mode));
+          question.append(badges);
+          row.append(question);
+        }
+      }
+      body.append(row);
+    }
+    table.append(body);
+    details.append(table);
+    list.append(details);
+  }
+}
+function renderRulesDetails() {
+  const container = $('rules-details');
+  const rule = state.rulesStats?.byId?.[state.rulesSelection?.id];
+  if (!container || !rule) { if (container) container.hidden = true; return; }
+  clear(container);
+  container.append(element('p', 'tactical-details-heading', `${rule.id} · ${rule.title}`));
+  for (const side of ['w', 'b']) {
+    const item = rule[side];
+    const row = element('div', 'rules-evidence');
+    row.append(element('strong', '', `${side === 'w' ? 'Białe' : 'Czarne'}: ${ruleStatusText(item)}`), element('p', '', item.evidence));
+    container.append(row);
+  }
+  container.append(element('p', 'rules-hint', `Podpowiedź: ${rule.hint}`));
+  const manualSides = ['w', 'b'].filter((side) => rule[side].status === 'manual');
+  if (manualSides.length) {
+    const actions = element('div', 'rules-manual-actions');
+    for (const side of manualSides) {
+      const note = getManualNote(rule.id, side);
+      actions.append(element('span', 'muted', `${side === 'w' ? 'Białe' : 'Czarne'}: ${note ? `notatka ${STATUS_LABELS[note]}` : 'brak notatki'}`));
+      actions.append(button('OK', () => setManualNote(rule.id, side, 'ok'), 'button small'));
+      actions.append(button('Uwaga', () => setManualNote(rule.id, side, 'warning'), 'button small'));
+    }
+    container.append(actions);
+  }
+  container.hidden = false;
+  updateBoardAnnotations();
+}
+function selectRule(id) {
+  state.rulesSelection = { id, locked: true };
+  renderRulesDetails();
+}
+function clearRulesDetails(refresh = true) {
+  state.rulesSelection = null;
+  const details = $('rules-details');
+  clear(details);
+  details.hidden = true;
+  if (refresh) updateBoardAnnotations();
+}
+function renderRules() {
+  if (!$('rules-list')) return;
+  state.rulesSelection = null;
+  clear($('rules-details'));
+  $('rules-details').hidden = true;
+  loadRulesNotes();
+  try {
+    state.rulesStats = evaluateChessRules(rulesContext());
+  } catch (error) {
+    state.rulesStats = null;
+    clear($('rules-list'));
+    $('rules-list').append(element('div', 'rules-empty', `Nie udało się ocenić reguł: ${error.message}`));
+    $('rules-summary').textContent = '';
+    $('rules-phase-badge').textContent = '';
+    return;
+  }
+  renderRulesList();
+}
+function bindRulesEvents() {
+  for (const id of ['rules-group-filter', 'rules-phase-filter', 'rules-status-filter', 'rules-mode-filter']) $(id).addEventListener('change', renderRulesList);
+  $('rules-search').addEventListener('input', renderRulesList);
 }
 
 function currentFullPgn() {
@@ -1662,6 +1856,7 @@ function renderGame() {
   updateThermometer();
   renderTacticalStats(currentFen());
   renderTensionStats(currentFen(), state.ply > 0 ? state.fens[state.ply - 1] : null, state.ply);
+  renderRules();
   updateBoardAnnotations();
 }
 
@@ -1873,6 +2068,7 @@ async function loadMistakes() {
 function bindEvents() {
   bindTacticalStatsEvents();
   bindTensionStatsEvents();
+  bindRulesEvents();
   document.querySelectorAll('[data-nav]').forEach((item) => item.addEventListener('click', async () => {
     if (!state.user) return;
     if (item.dataset.nav === 'players') {

@@ -165,6 +165,7 @@
             <div class="board-tabs-panel">
               <div class="board-tabs" role="tablist" aria-label="Panel pod szachownicą">
                 <button type="button" class="board-tab active" data-board-tab="eval" role="tab" aria-selected="true">Ocena pozycji</button>
+                <button type="button" class="board-tab" data-board-tab="rules" role="tab" aria-selected="false">Pytania / Zasady</button>
                 <button type="button" class="board-tab" data-board-tab="fen" role="tab" aria-selected="false">FEN</button>
                 <button type="button" class="board-tab" data-board-tab="pgn" role="tab" aria-selected="false">PGN</button>
                 <button type="button" class="board-tab" data-board-tab="options" role="tab" aria-selected="false">Opcje planszy</button>
@@ -247,6 +248,18 @@
                   </table>
                   <div id="tension-stats-details" class="tactical-details tension-details" aria-live="polite" hidden></div>
                 </section>
+              </div>
+              <div id="board-tab-rules" class="board-tab-panel" data-board-tab-panel="rules" role="tabpanel" hidden>
+                <div class="rules-toolbar">
+                  <label>Zbiór<select id="rules-group-filter"><option value="all">Wszystkie</option><option value="Aagaard">Aagaard</option><option value="Silman">Silman</option><option value="Nimzowitsch">Nimzowitsch</option><option value="Steinitz">Steinitz</option><option value="Fine">Fine</option><option value="Kmoch">Kmoch</option><option value="Praktyczne">Praktyczne</option></select></label>
+                  <label>Faza<select id="rules-phase-filter"><option value="matching">Pasujące do fazy</option><option value="all">Wszystkie</option></select></label>
+                  <label>Status<select id="rules-status-filter"><option value="all">Wszystkie</option><option value="issues">Tylko uwagi i naruszenia</option><option value="auto">Tylko ocenione auto</option></select></label>
+                  <label>Tryb<select id="rules-mode-filter"><option value="all">Wszystkie</option><option value="fen">Auto FEN</option><option value="move">Auto Ruch</option><option value="engine">Silnik</option><option value="manual">Checklista</option></select></label>
+                  <label class="rules-search-label">Szukaj<input id="rules-search" type="search" placeholder="ID, pytanie, podpowiedź"></label>
+                </div>
+                <div class="rules-summary-bar"><span id="rules-phase-badge" class="badge"></span><span id="rules-summary" class="muted"></span></div>
+                <div id="rules-list" class="rules-list"></div>
+                <div id="rules-details" class="tactical-details rules-details" aria-live="polite" hidden></div>
               </div>
               <div id="board-tab-fen" class="board-tab-panel" data-board-tab-panel="fen" role="tabpanel" hidden>
                 <label class="fen-label">Aktualny FEN</label>

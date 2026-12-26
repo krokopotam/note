@@ -296,6 +296,49 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .tactical-details ul { display: grid; gap: 3px; margin: 0; padding-left: 17px; }
 .tactical-details li { overflow-wrap: anywhere; }
 .tactical-details .muted { font-size: 10px; }
+.rules-toolbar { display: grid; grid-template-columns: repeat(4, minmax(110px, 1fr)) minmax(150px, 1.4fr); gap: 6px; margin-bottom: 7px; }
+.rules-toolbar label { font-size: 10px; }
+.rules-toolbar select, .rules-toolbar input { min-height: 27px; margin-top: 2px; padding: 3px 5px; font-size: 11px; }
+.rules-summary-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; font-size: 11px; }
+.rules-list { display: grid; gap: 7px; max-height: 520px; overflow: auto; padding-right: 3px; }
+.rules-group { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.rules-group > summary { display: flex; justify-content: space-between; gap: 8px; padding: 7px 9px; cursor: pointer; color: var(--text); font-size: 12px; font-weight: 650; }
+.rules-group > summary .muted { font-size: 10px; font-weight: 400; }
+.rules-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
+.rules-table th, .rules-table td { padding: 4px; border-top: 1px solid var(--line); vertical-align: top; }
+.rules-table thead th { color: var(--muted); font-size: 10px; text-align: center; }
+.rules-table thead th:first-child, .rules-table thead th:last-child { width: 20%; }
+.rules-table thead th:nth-child(2) { width: 60%; }
+.rules-table tbody tr { cursor: pointer; }
+.rules-table tbody tr:hover { background: #111722; }
+.rules-table tbody th { text-align: left; font-weight: 400; }
+.rules-question-title { color: var(--text); font-weight: 650; }
+.rules-question-text { margin-top: 2px; color: var(--muted); font-size: 10px; }
+.rules-badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.rules-badge { padding: 1px 4px; color: var(--muted); background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; font-size: 9px; }
+.rules-status { display: block; width: 100%; min-height: 25px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 4px; background: transparent; font-size: 10px; text-align: center; }
+.rules-status.status-ok { color: var(--success); }
+.rules-status.status-warning { color: #f6ad55; }
+.rules-status.status-violation { color: var(--danger); }
+.rules-status.status-neutral { color: var(--muted); }
+.rules-status.status-manual { color: #c4a2e8; }
+.rules-details { margin-top: 8px; }
+.rules-evidence { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 5px 8px; margin-bottom: 6px; }
+.rules-evidence strong { font-size: 11px; }
+.rules-evidence p { margin: 0; overflow-wrap: anywhere; }
+.rules-hint { color: var(--muted); font-size: 11px; }
+.rules-manual-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.rules-manual-actions .button { min-height: 26px; padding: 3px 7px; font-size: 10px; }
+.rules-empty { padding: 14px; color: var(--muted); text-align: center; border: 1px dashed var(--line); border-radius: 6px; }
+@media (max-width: 800px) {
+  .rules-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rules-table thead th:first-child, .rules-table thead th:last-child { width: 24%; }
+  .rules-table thead th:nth-child(2) { width: 52%; }
+}
+@media (max-width: 520px) {
+  .rules-toolbar { grid-template-columns: 1fr; }
+  .rules-evidence { grid-template-columns: 1fr; }
+}
 .tension-stats { margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
 .tension-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .tension-heading h2 { margin: 0 0 3px; font-size: 13px; }

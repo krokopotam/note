@@ -56,3 +56,18 @@ node szachalizator/test_tension_stats.mjs
 ```
 
 Test CLI wypisuje cztery pozycje, wyniki Białych/Czarnych/łączne, składowe, parę przed/po wymianie z Δ oraz przypadki szacha, pinu i en passant.
+
+## Pytania / Zasady szachowe
+
+- `szachalizator/rules-checklist.js` zawiera deklaracyjną tablicę `CHESS_RULES` z dokładnie **71 pytaniami** w grupach Aagaard, Silman, Nimzowitsch, Steinitz, Fine, Kmoch i Praktyczne. Każdy obiekt ma `id`, `group`, `phase`, `mode`, `title`, `question`, `hint` i `evaluate(ctx)`.
+- Nowa zakładka **Pytania / Zasady** (`data-board-tab="rules"`) jest renderowana z `renderRules()` w `renderGame()`. Kontekst zawiera bieżący i poprzedni FEN, ostatni ruch i historię do `ply`, wyniki `tactical-stats.js` i `tension-stats.js`, fazę gry oraz opcjonalny zapis analizy dla bieżącego półruchu. Moduł nie uruchamia silników i nie podmienia tury na nielegalnym FEN-ie.
+- Każda reguła zwraca dla Białych i Czarnych status `ok`, `warning`, `violation`, `neutral` lub `manual`, z konkretnym `evidence` i opcjonalnymi polami/strzałkami. Gdy reguła wymaga PV, a partia nie ma zapisanej analizy, status pozostaje `manual`, a pole `code` ma wartość `no_engine`; UI pokazuje to jako **Ręczne / no_engine** i zlicza w kategorii ręcznej/brak silnika.
+- Faza jest wyliczana z materiału niepionowego i numeru półruchu. Filtry zbioru, fazy, statusu, trybu i wyszukiwarki działają na już wyliczonych wynikach. Akordeon grup otwiera grupy z uwagami/naruszeniami; klik w wiersz pokazuje evidence obu stron i podpowiedź oraz podświetla wskazane pola.
+- Dla reguł `manual` przyciski **OK / Uwaga** zapisują własną notatkę w `localStorage` pod kluczem `szachalizator_rules_<game_id>_<ply>`. Nie ma zmian w backendzie.
+- Aby dodać lub dostroić regułę, edytuj odpowiedni wpis w `DEFINITIONS` oraz pomocniczą funkcję oceny w `rules-checklist.js`; progi znajdują się w `RULE_CONFIG` na początku pliku. Nie duplikuj logiki taktyki ani napięcia — przekazuj ich wyniki w kontekście.
+
+```bash
+node szachalizator/test_rules_checklist.mjs
+```
+
+Test sprawdza wszystkie 71 reguł na debiucie, ostrej grze środkowej, ruchu z ujemnym Δ, końcówce z pionem wolnym oraz pozycji z szachem. Weryfikuje statusy, evidence, fazy, `no_engine` i konkretne reguły `FIN-K2`, `FIN-K6`, `FIN-K9`.
