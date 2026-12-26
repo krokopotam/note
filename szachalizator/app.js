@@ -1,4 +1,5 @@
 import { Chess } from './vendor/chess.js';
+import { calculateTacticalStats, TACTICAL_METRIC_LABELS } from './tactical-stats.js';
 import {
   parsePgn,
   parsePgnCollection,
@@ -48,6 +49,8 @@ const state = {
   boardTab: 'eval',
   lastMoveArrow: true,
   bestMoveArrow: true,
+  tacticalStats: null,
+  tacticalSelection: null,
 };
 
 const ERROR_CLASS_LABELS = {
@@ -880,6 +883,161 @@ function currentFen() {
   return state.fens[state.ply] || state.parsed?.startFen || '';
 }
 
+function tacticalDetailsFor(side, metricName) {
+  const metric = state.tacticalStats?.sides?.[side]?.metrics?.[metricName];
+  if (!metric) return [];
+  const result = metric.details.map((detail) => ({ detail, prefix: '' }));
+  for (const detail of metric.weakerDetails || []) result.push({ detail, prefix: 'Dodatkowo: ' });
+  for (const detail of metric.riskyDetails || []) result.push({ detail, prefix: 'Ryzykowne: ' });
+  return result;
+}
+
+function tacticalCellText(metricName, metric) {
+  if (metricName === 'check1') return metric.value ? `Tak (${metric.value})` : 'Nie';
+  return metric.value ? String(metric.value) : '0';
+}
+
+function renderTacticalStats(fen) {
+  const panel = $('tactical-stats');
+  if (!panel) return;
+  state.tacticalSelection = null;
+  clear($('tactical-stats-details'));
+  $('tactical-stats-details').hidden = true;
+  let stats;
+  try {
+    stats = calculateTacticalStats(fen);
+    state.tacticalStats = stats;
+  } catch (error) {
+    state.tacticalStats = null;
+    $('tactical-stats-status').textContent = 'Nieprawidłowy FEN';
+    $('tactical-stats-edge').hidden = true;
+    for (const side of ['w', 'b']) {
+      const marker = $(side === 'w' ? 'tactical-white-turn' : 'tactical-black-turn');
+      marker.textContent = '';
+      marker.classList.remove('potential');
+    }
+    for (const cell of panel.querySelectorAll('.tactical-cell')) {
+      cell.disabled = true;
+      cell.textContent = '—';
+      cell.className = 'tactical-cell';
+    }
+    return;
+  }
+  $('tactical-stats-status').textContent = `${stats.turn === 'w' ? 'Białe' : 'Czarne'} na ruchu`;
+  for (const side of ['w', 'b']) {
+    const marker = $(side === 'w' ? 'tactical-white-turn' : 'tactical-black-turn');
+    const sideStats = stats.sides[side];
+    marker.textContent = sideStats.onMove ? 'na ruchu' : 'potencjalne';
+    if (sideStats.inCheck) marker.textContent += ' · szach';
+    marker.classList.toggle('potential', !sideStats.onMove);
+  }
+  const edge = $('tactical-stats-edge');
+  edge.hidden = !stats.turnInCheck;
+  edge.textContent = stats.turnInCheck
+    ? 'Strona na ruchu jest w szachu. Dla strony przeciwnej użyto ataków geometrycznych/pseudo-legalnych; jej groźby są potencjalne.'
+    : '';
+  for (const cell of panel.querySelectorAll('.tactical-cell')) {
+    const side = cell.dataset.tacticalSide;
+    const metricName = cell.dataset.tacticalMetric;
+    const metric = stats.sides[side].metrics[metricName];
+    const hasDetails = metric.value > 0 || (metric.weakerDetails?.length || 0) > 0 || (metric.riskyDetails?.length || 0) > 0;
+    const text = tacticalCellText(metricName, metric);
+    cell.disabled = !hasDetails;
+    cell.textContent = text;
+    cell.className = `tactical-cell${metric.value > 0 ? ' positive' : ''}${stats.sides[side].onMove ? '' : ' potential'}`;
+    const sideName = stats.sides[side].name;
+    cell.setAttribute('aria-label', `${sideName}, ${TACTICAL_METRIC_LABELS[metricName]}: ${text}`);
+    const previews = tacticalDetailsFor(side, metricName).slice(0, 3).map((item) => item.prefix + item.detail.text);
+    cell.title = previews.length ? previews.join('\n') : `${sideName}: ${text}`;
+  }
+}
+
+function clearTacticalDetails(refresh = true) {
+  state.tacticalSelection = null;
+  const details = $('tactical-stats-details');
+  clear(details);
+  details.hidden = true;
+  if (refresh) updateBoardAnnotations();
+}
+
+function showTacticalDetails(side, metricName, locked = false) {
+  const sideStats = state.tacticalStats?.sides?.[side];
+  const metric = sideStats?.metrics?.[metricName];
+  if (!metric) return;
+  const items = tacticalDetailsFor(side, metricName);
+  if (!items.length) return;
+  state.tacticalSelection = { side, metric: metricName, locked };
+  const container = $('tactical-stats-details');
+  clear(container);
+  const title = `${sideStats.name} · ${TACTICAL_METRIC_LABELS[metricName]} (${sideStats.onMove ? 'na ruchu' : 'potencjalne'})`;
+  container.append(element('p', 'tactical-details-heading', title));
+  const list = element('ul');
+  for (const item of items.slice(0, 8)) list.append(element('li', '', item.prefix + item.detail.text));
+  container.append(list);
+  if (items.length > 8) container.append(element('p', 'muted', `… i ${items.length - 8} kolejnych.`));
+  if (metricName === 'attackers') container.append(element('p', 'muted', `Łącznie zaatakowanych figur przeciwnika: ${metric.targetCount}`));
+  if (metricName === 'check1') container.append(element('p', 'muted', `Bezpieczne: ${metric.safeCount}; do zbicia/ryzykowne: ${metric.riskyCount}`));
+  container.hidden = false;
+  updateBoardAnnotations();
+}
+
+function tacticalSquareName(square) {
+  return `${'abcdefgh'[square % 8]}${Math.floor(square / 8) + 1}`;
+}
+
+function updateTacticalBoardAnnotations() {
+  if (!state.board) return;
+  state.board.clearCircles?.();
+  const selection = state.tacticalSelection;
+  if (!selection) return;
+  const items = tacticalDetailsFor(selection.side, selection.metric).slice(0, 4).map((item) => item.detail);
+  const squares = new Set();
+  const arrows = [];
+  for (const item of items) {
+    for (const square of item.squares || []) squares.add(tacticalSquareName(square));
+    arrows.push(...(item.arrows || []));
+  }
+  const color = state.tacticalStats?.sides?.[selection.side]?.onMove ? '#7fb3ff' : '#9ba9bc';
+  for (const square of squares) state.board.addCircle?.({ square, color, opacity: 0.35 });
+  for (const arrow of arrows.slice(0, 8)) state.board.addArrow?.({ ...arrow, color, size: 'small', opacity: 0.65 });
+}
+
+function updateBoardAnnotations() {
+  updateLastMoveArrow();
+  updateTacticalBoardAnnotations();
+}
+
+function bindTacticalStatsEvents() {
+  const panel = $('tactical-stats');
+  if (!panel) return;
+  const cellFrom = (event) => event.target.closest?.('.tactical-cell');
+  panel.addEventListener('click', (event) => {
+    const cell = cellFrom(event);
+    if (!cell || cell.disabled) return;
+    const side = cell.dataset.tacticalSide;
+    const metric = cell.dataset.tacticalMetric;
+    const current = state.tacticalSelection;
+    if (current?.locked && current.side === side && current.metric === metric) clearTacticalDetails();
+    else showTacticalDetails(side, metric, true);
+  });
+  panel.addEventListener('mouseover', (event) => {
+    const cell = cellFrom(event);
+    if (!cell || cell.disabled || state.tacticalSelection?.locked) return;
+    showTacticalDetails(cell.dataset.tacticalSide, cell.dataset.tacticalMetric);
+  });
+  panel.addEventListener('mouseleave', () => {
+    if (!state.tacticalSelection?.locked) clearTacticalDetails();
+  });
+  panel.addEventListener('focusin', (event) => {
+    const cell = cellFrom(event);
+    if (!cell || cell.disabled || state.tacticalSelection?.locked) return;
+    showTacticalDetails(cell.dataset.tacticalSide, cell.dataset.tacticalMetric);
+  });
+  panel.addEventListener('focusout', () => {
+    if (!state.tacticalSelection?.locked) clearTacticalDetails();
+  });
+}
+
 function currentFullPgn() {
   return fullPgn(state.parsed, state.game?.pgn || '');
 }
@@ -1210,7 +1368,7 @@ function renderAnalysis(result) {
   renderEngineAnalysis();
   updateChartToggle();
   updateThermometer();
-  updateLastMoveArrow();
+  updateBoardAnnotations();
 }
 
 function updateAnalysisProgress(local) {
@@ -1334,7 +1492,8 @@ function renderGame() {
   syncMovesHeight();
   renderEngineAnalysis();
   updateThermometer();
-  updateLastMoveArrow();
+  renderTacticalStats(currentFen());
+  updateBoardAnnotations();
 }
 
 function preparePosition() {
@@ -1543,6 +1702,7 @@ async function loadMistakes() {
 }
 
 function bindEvents() {
+  bindTacticalStatsEvents();
   document.querySelectorAll('[data-nav]').forEach((item) => item.addEventListener('click', async () => {
     if (!state.user) return;
     if (item.dataset.nav === 'players') {
@@ -1562,11 +1722,11 @@ function bindEvents() {
   });
   $('toggle-last-move-arrow').addEventListener('change', (event) => {
     state.lastMoveArrow = event.target.checked;
-    updateLastMoveArrow();
+    updateBoardAnnotations();
   });
   $('toggle-best-move-arrow').addEventListener('change', (event) => {
     state.bestMoveArrow = event.target.checked;
-    updateLastMoveArrow();
+    updateBoardAnnotations();
   });
   $('logout-button').addEventListener('click', async () => {
     clearTimeout(state.analysisPoll);
@@ -1647,7 +1807,7 @@ function bindEvents() {
     state.orientation = state.board?.orientation() || (state.orientation === 'white' ? 'black' : 'white');
     // Mala szachownica PV podaza za glowna plansza, takze po odwroceniu.
     if (pvTrace?.board) pvTrace.board.flip();
-    updateLastMoveArrow();
+    updateBoardAnnotations();
   });
   document.querySelectorAll('[data-nav-move]').forEach((item) => item.addEventListener('click', () => {
     const action = item.dataset.navMove;

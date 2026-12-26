@@ -270,6 +270,32 @@ main { max-width: 1500px; margin: 0 auto; padding: 12px 16px; }
 .analysis-layer.layer-lc0 { color: #68d391; }
 .analysis-wdl-plot { width: 100%; min-height: 160px; }
 .analysis-chart-empty { margin: 4px 0; font-size: 12px; }
+.tactical-stats { margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); }
+.tactical-stats-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.tactical-stats-heading h2 { margin: 0 0 4px; font-size: 13px; }
+.tactical-stats-heading > span { font-size: 10px; text-align: right; }
+.tactical-stats-note { margin: 0 0 6px; font-size: 10px; }
+.tactical-stats-edge { margin: 0 0 6px; padding: 4px 6px; color: #f6ad55; background: #352b1d; border-radius: 4px; font-size: 10px; }
+.tactical-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
+.tactical-table th, .tactical-table td { padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.tactical-table thead th { color: var(--muted); font-size: 10px; font-weight: 600; text-align: center; }
+.tactical-table thead th:first-child, .tactical-table thead th:last-child { width: 42%; }
+.tactical-table thead th:nth-child(2) { width: 16%; }
+.tactical-table tbody th { color: var(--muted); font-size: 10px; font-weight: 400; text-align: center; }
+.tactical-table tbody tr:last-child th, .tactical-table tbody tr:last-child td { border-bottom: 0; }
+.tactical-turn { display: block; color: var(--accent); font-size: 9px; font-weight: 400; }
+.tactical-turn.potential { color: var(--muted); }
+.tactical-cell { display: block; width: 100%; min-height: 25px; padding: 3px 5px; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 4px; font-size: 11px; text-align: center; }
+.tactical-cell:not(:disabled) { cursor: pointer; }
+.tactical-cell:not(:disabled):hover, .tactical-cell:focus-visible { color: var(--text); border-color: var(--accent); background: #111722; }
+.tactical-cell.positive { color: var(--success); font-weight: 650; }
+.tactical-cell.potential.positive { color: #b6c5d8; }
+.tactical-cell:disabled { cursor: default; opacity: .65; }
+.tactical-details { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 11px; }
+.tactical-details-heading { margin: 0 0 4px; color: var(--text); font-weight: 650; }
+.tactical-details ul { display: grid; gap: 3px; margin: 0; padding-left: 17px; }
+.tactical-details li { overflow-wrap: anywhere; }
+.tactical-details .muted { font-size: 10px; }
 
 .analysis-wdl-plot .u-wrap { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
 .analysis-wdl-chart .u-legend { display: none; }

@@ -187,6 +187,30 @@
                   </div>
                 </div>
                 <p id="analysis-chart-empty" class="muted analysis-chart-empty">Uruchom analizę, aby zobaczyć ocenę pozycji.</p>
+                <section id="tactical-stats" class="tactical-stats" aria-labelledby="tactical-stats-title">
+                  <div class="tactical-stats-heading">
+                    <h2 id="tactical-stats-title">Statystyka taktyczna pozycji</h2>
+                    <span id="tactical-stats-status" class="muted"></span>
+                  </div>
+                  <p class="tactical-stats-note muted">Groźby obliczane z FEN, bez analizy silnikowej. Dla strony nie na ruchu są potencjalne.</p>
+                  <p id="tactical-stats-edge" class="tactical-stats-edge" hidden></p>
+                  <table class="tactical-table">
+                    <thead><tr>
+                      <th scope="col">Białe <span id="tactical-white-turn" class="tactical-turn"></span></th>
+                      <th scope="col">Wskaźnik</th>
+                      <th scope="col">Czarne <span id="tactical-black-turn" class="tactical-turn"></span></th>
+                    </tr></thead>
+                    <tbody>
+                      <tr><td><button type="button" class="tactical-cell" data-tactical-side="w" data-tactical-metric="check1" disabled></button></td><th scope="row">Szach w 1 ruchu</th><td><button type="button" class="tactical-cell" data-tactical-side="b" data-tactical-metric="check1" disabled></button></td></tr>
+                      <tr><td><button type="button" class="tactical-cell" data-tactical-side="w" data-tactical-metric="hanging" disabled></button></td><th scope="row">Niedostatecznie broniona figura</th><td><button type="button" class="tactical-cell" data-tactical-side="b" data-tactical-metric="hanging" disabled></button></td></tr>
+                      <tr><td><button type="button" class="tactical-cell" data-tactical-side="w" data-tactical-metric="attackers" disabled></button></td><th scope="row">Figury grożące zbiciem</th><td><button type="button" class="tactical-cell" data-tactical-side="b" data-tactical-metric="attackers" disabled></button></td></tr>
+                      <tr><td><button type="button" class="tactical-cell" data-tactical-side="w" data-tactical-metric="discovered" disabled></button></td><th scope="row">Szach z odsłony</th><td><button type="button" class="tactical-cell" data-tactical-side="b" data-tactical-metric="discovered" disabled></button></td></tr>
+                      <tr><td><button type="button" class="tactical-cell" data-tactical-side="w" data-tactical-metric="forks" disabled></button></td><th scope="row">Widełki</th><td><button type="button" class="tactical-cell" data-tactical-side="b" data-tactical-metric="forks" disabled></button></td></tr>
+                      <tr><td><button type="button" class="tactical-cell" data-tactical-side="w" data-tactical-metric="pinned" disabled></button></td><th scope="row">Figury uwiązane obroną</th><td><button type="button" class="tactical-cell" data-tactical-side="b" data-tactical-metric="pinned" disabled></button></td></tr>
+                    </tbody>
+                  </table>
+                  <div id="tactical-stats-details" class="tactical-details" aria-live="polite" hidden></div>
+                </section>
               </div>
               <div id="board-tab-fen" class="board-tab-panel" data-board-tab-panel="fen" role="tabpanel" hidden>
                 <label class="fen-label">Aktualny FEN</label>
