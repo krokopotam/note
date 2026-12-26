@@ -30,6 +30,9 @@ const fixtures = [
     verify: (metric) => {
       assert.equal(metric.value, 2);
       assert.equal(metric.targetCount, 2);
+      assert.equal(metric.hangingCount, 2);
+      assert.equal(metric.hangingTargets.length, 2);
+      assert.ok(metric.details.every((item) => item.hangingTargets.length === item.targets.length));
       assert.ok(metric.details.some((item) => item.text.startsWith('Sc3')));
       assert.ok(metric.details.some((item) => item.text.startsWith('Wa4')));
     },
@@ -79,6 +82,11 @@ for (const fixture of fixtures) {
   const detected = stats.sides[fixture.side].metrics[fixture.metric];
   console.log(`Wykryto (${fixture.metric}): ${detected.details.map((item) => item.text).join(' | ')}`);
 }
+
+const underdefendedAttack = calculateTacticalStats(fixtures[1].fen);
+assert.equal(underdefendedAttack.sides.w.metrics.attackers.targetCount, 1);
+assert.equal(underdefendedAttack.sides.w.metrics.attackers.hangingCount, 0);
+assert.deepEqual(underdefendedAttack.sides.w.metrics.attackers.hangingTargets, []);
 
 const safeCheck = calculateTacticalStats('4k3/8/8/8/8/8/r6R/7K w - - 0 1');
 assert.equal(safeCheck.sides.w.metrics.check1.details.find((item) => item.san === 'Re2+').safe, false);

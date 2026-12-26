@@ -550,6 +550,7 @@ function analyzeSide(position, side, info, legalMoves, onMove, mode) {
   }
 
   const hangingDetails = [];
+  const hangingTargetSet = new Set();
   const weakerDetails = [];
   for (let target = 0; target < 64; target += 1) {
     const piece = position.board[target];
@@ -557,6 +558,7 @@ function analyzeSide(position, side, info, legalMoves, onMove, mode) {
     const item = vulnerability(info, opponent, target);
     if (item.hanging || item.underdefended) {
       const status = item.hanging ? 'wisząca' : 'niedostatecznie broniona';
+      if (item.hanging) hangingTargetSet.add(target);
       hangingDetails.push({
         square: target, piece: piece.type, status, attackers: item.attackers, defenders: item.defenders,
         text: `${pieceText(piece, target)} — ${status}; atakuje: ${item.attackers.map(squareName).join(', ') || 'brak'}; broni: ${item.defenders.map(squareName).join(', ') || 'brak'}`,
@@ -587,7 +589,8 @@ function analyzeSide(position, side, info, legalMoves, onMove, mode) {
     if (targets.length) {
       attackerDetails.push({
         from, targets, targetCount: targets.length,
-        text: `${pieceText(piece, from)} → ${targets.map(squareName).join(', ')}`,
+        hangingTargets: targets.filter((target) => hangingTargetSet.has(target)),
+        text: `${pieceText(piece, from)} → ${targets.map((target) => `${squareName(target)}${hangingTargetSet.has(target) ? ' (wisząca)' : ''}`).join(', ')}`,
         squares: [from, ...targets], arrows: targets.map((target) => ({ start: squareName(from), end: squareName(target) })),
       });
     }
@@ -654,7 +657,11 @@ function analyzeSide(position, side, info, legalMoves, onMove, mode) {
       riskyCount: checkDetails.filter((item) => !item.safe).length,
     }),
     hanging: emptyMetric(hangingDetails.length, hangingDetails, { weakerDetails }),
-    attackers: emptyMetric(attackerDetails.length, attackerDetails, { targetCount: attackedTargets.size }),
+    attackers: emptyMetric(attackerDetails.length, attackerDetails, {
+      targetCount: attackedTargets.size,
+      hangingCount: hangingTargetSet.size,
+      hangingTargets: [...hangingTargetSet],
+    }),
     discovered: emptyMetric(discovered.length, discovered),
     forks: emptyMetric(forkDetails.length, forkDetails, { riskyDetails: riskyForkDetails }),
     pinned: emptyMetric(pinnedDetails.length, pinnedDetails),
