@@ -894,7 +894,7 @@ function tacticalDetailsFor(side, metricName) {
 
 function tacticalCellText(metricName, metric) {
   if (metricName === 'check1') return metric.value ? `Tak (${metric.value})` : 'Nie';
-  if (metricName === 'attackers' && metric.targetCount > 0) return `${metric.value} · wiszące: ${metric.hangingCount}`;
+  if (metricName === 'attackers' && metric.targetCount > 0) return `${metric.value} · do zbicia: ${metric.capturableCount}`;
   return metric.value ? String(metric.value) : '0';
 }
 
@@ -949,7 +949,7 @@ function renderTacticalStats(fen) {
     const sideName = stats.sides[side].name;
     cell.setAttribute('aria-label', `${sideName}, ${TACTICAL_METRIC_LABELS[metricName]}: ${text}`);
     const previews = tacticalDetailsFor(side, metricName).slice(0, 3).map((item) => item.prefix + item.detail.text);
-    if (metricName === 'attackers') previews.unshift(`Wiszące pod biciem: ${metric.hangingCount} · zaatakowane: ${metric.targetCount}`);
+    if (metricName === 'attackers') previews.unshift(`Do zbicia: ${metric.capturableCount} · zagrożone: ${metric.vulnerableCount}`);
     cell.title = previews.length ? previews.join('\n') : `${sideName}: ${text}`;
   }
 }
@@ -977,7 +977,7 @@ function showTacticalDetails(side, metricName, locked = false) {
   for (const item of items.slice(0, 8)) list.append(element('li', '', item.prefix + item.detail.text));
   container.append(list);
   if (items.length > 8) container.append(element('p', 'muted', `… i ${items.length - 8} kolejnych.`));
-  if (metricName === 'attackers') container.append(element('p', 'muted', `Zaatakowane figury przeciwnika: ${metric.targetCount} · wiszące pod biciem: ${metric.hangingCount}`));
+  if (metricName === 'attackers') container.append(element('p', 'muted', `Do zbicia (zaatakowane figury): ${metric.capturableCount} · zagrożone: ${metric.vulnerableCount} · w tym wiszące: ${metric.hangingCount}`));
   if (metricName === 'check1') container.append(element('p', 'muted', `Bezpieczne: ${metric.safeCount}; do zbicia/ryzykowne: ${metric.riskyCount}`));
   container.hidden = false;
   updateBoardAnnotations();

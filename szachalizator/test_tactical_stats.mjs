@@ -32,7 +32,12 @@ const fixtures = [
       assert.equal(metric.targetCount, 2);
       assert.equal(metric.hangingCount, 2);
       assert.equal(metric.hangingTargets.length, 2);
+      assert.equal(metric.capturableCount, 2);
+      assert.equal(metric.capturableTargets.length, 2);
+      assert.equal(metric.vulnerableCount, 2);
+      assert.equal(metric.vulnerableTargets.length, 2);
       assert.ok(metric.details.every((item) => item.hangingTargets.length === item.targets.length));
+      assert.ok(metric.details.every((item) => item.capturableTargets.length === item.targets.length));
       assert.ok(metric.details.some((item) => item.text.startsWith('Sc3')));
       assert.ok(metric.details.some((item) => item.text.startsWith('Wa4')));
     },
@@ -87,6 +92,15 @@ const underdefendedAttack = calculateTacticalStats(fixtures[1].fen);
 assert.equal(underdefendedAttack.sides.w.metrics.attackers.targetCount, 1);
 assert.equal(underdefendedAttack.sides.w.metrics.attackers.hangingCount, 0);
 assert.deepEqual(underdefendedAttack.sides.w.metrics.attackers.hangingTargets, []);
+assert.equal(underdefendedAttack.sides.w.metrics.attackers.capturableCount, 1);
+assert.equal(underdefendedAttack.sides.w.metrics.attackers.capturableTargets.length, 1);
+assert.equal(underdefendedAttack.sides.w.metrics.attackers.vulnerableCount, 1);
+
+const defendedAttack = calculateTacticalStats('3rk3/8/8/3q4/8/2N5/8/K7 w - - 0 1');
+assert.equal(defendedAttack.sides.w.metrics.attackers.targetCount, 1);
+assert.equal(defendedAttack.sides.w.metrics.attackers.capturableCount, 1);
+assert.equal(defendedAttack.sides.w.metrics.attackers.vulnerableCount, 0);
+assert.equal(defendedAttack.sides.w.metrics.attackers.hangingCount, 0);
 
 const safeCheck = calculateTacticalStats('4k3/8/8/8/8/8/r6R/7K w - - 0 1');
 assert.equal(safeCheck.sides.w.metrics.check1.details.find((item) => item.san === 'Re2+').safe, false);
