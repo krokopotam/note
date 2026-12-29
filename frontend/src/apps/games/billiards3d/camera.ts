@@ -8,6 +8,7 @@
  */
 import { BALL_R, RAIL, TABLE } from '../billiards/billiards';
 import type { Point } from '../billiards/billiards';
+import { DISTANCE, TILT, clamp } from '../billiards/controls';
 
 export interface Vec3 {
   x: number;
@@ -106,7 +107,25 @@ export function tableOutline(): Vec3[] {
  *
  * Same maths as three.js, only small enough to run in a test — that is the whole
  * point of the file: the framing can be checked without a GPU.
+ *//**
+ * The orbit pose that puts the eye exactly where it currently stands.
+ *
+ * Moving the camera by hand from an automatic preset should start from what the
+ * player already sees, not jump back to the default orbit.
  */
+export function poseFromPosition(cue: Vec3, position: Vec3): FreePose {
+  const dx = cue.x - position.x;
+  const dz = cue.z - position.z;
+  const horizontal = Math.hypot(dx, dz);
+  const yaw = horizontal > 1e-6 ? Math.atan2(dz, dx) : DEFAULT_FREE.yaw;
+  const height = Math.max(0, position.y);
+  return {
+    yaw,
+    tilt: clamp(Math.atan2(height, horizontal), TILT.min, TILT.max),
+    distance: clamp(Math.hypot(horizontal, height), DISTANCE.min, DISTANCE.max),
+  };
+}
+
 export function project(
   pose: Pose,
   point: Vec3,

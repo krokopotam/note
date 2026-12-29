@@ -914,3 +914,13 @@ w korzeniu, okno pulpitu jako ramka z `srcDoc`, logika wycięta z pliku do test�
 - Testy: frontend 1229 → 1264 (okno aplikacji + logika z pliku gry), backend 312 → 316
   (pętla `DOKŁADANE_GRY` dokłada po cztery testy na każdą grę, w tym mastermind);
   razem **1580**.
+
+## 2026-12-29 — Bilard 3D: celowanie dotykiem i myszą, naciąganie w dół
+- Dotknięcie sukna (albo ruch myszy) od razu celuje w wskazany punkt — na telefonie pierwszy
+  strzał nie startuje już z przypadkowego kąta, a przeciągnięcie w bok kręci kijem, w dół naciąga.
+- Przeciągnięcie aktualizuje ten sam suwak siły, z którego korzysta „Uderz” (wcześniej „Guzik”
+  ignorował naciągnięcie); koło myszy i strzałki zmieniają siłę, spacja/Enter uderza.
+- Prawy przycisk myszy lub dwa palce obracają kamerę w każdej chwili, szczypanie przybliża;
+  przejście z automatu do „Własnego” startuje z bieżącej pozycji oka (`poseFromPosition`), bez skoku.
+- Fokus canvasu po najechaniu/kliknięciu, `pointercancel`, brak duplikatu zdarzeń; uzupełnione
+  style panelu (`panelRow`, `panelAction`) i telefon: „Siła” chowa etykietę, suwak zostaje w rzędzie.

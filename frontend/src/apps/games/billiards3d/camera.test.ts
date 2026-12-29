@@ -6,6 +6,7 @@ import {
   SCALE,
   cameraFor,
   fitFor,
+  poseFromPosition,
   project,
   tableOutline,
   tableToScene,
@@ -178,5 +179,19 @@ describe('kamera', () => {
 
     expect(pose.position.z).toBeGreaterThan(0);
     expect(pose.position.y).toBeLessThan(cameraFor('top', cue).position.y);
+  });
+
+  it('przejęcie kamery ręką startuje z tego, co już widać', () => {
+    const auto = cameraFor('behind', cue, null, { aspect: 1.6 });
+    const pose = poseFromPosition(cue, auto.position);
+    const hand = cameraFor('behind', cue, pose);
+
+    expect(hand.position.x).toBeCloseTo(auto.position.x, 1);
+    expect(hand.position.y).toBeCloseTo(auto.position.y, 1);
+    expect(hand.position.z).toBeCloseTo(auto.position.z, 1);
+    // Kadr z ręki ma sensowne granice, nawet gdy oko stało bardzo nisko.
+    const low = poseFromPosition(cue, { x: 0, y: -5, z: 0 });
+    expect(low.tilt).toBeGreaterThan(0);
+    expect(low.distance).toBeGreaterThan(0);
   });
 });

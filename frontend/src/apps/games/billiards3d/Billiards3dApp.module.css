@@ -68,8 +68,45 @@
 }
 
 .slider {
-  width: 130px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #9fb0cc;
+}
+
+.slider input {
+  width: 120px;
   accent-color: #2f6fed;
+}
+
+.panelRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #9fb0cc;
+}
+
+.panelRow input {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: #2f6fed;
+}
+
+.panelAction {
+  min-height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #dce6f7;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.panelAction:hover {
+  background: rgba(255, 255, 255, 0.15);
 }
 
 .tip {
@@ -116,5 +153,14 @@
 @media (max-width: 760px) {
   .tip {
     display: none;
+  }
+
+  /* Na telefonie pasek musi się zmieścić w jednym rzędzie nad stołem. */
+  .slider span {
+    display: none;
+  }
+
+  .slider input {
+    width: 84px;
   }
 }

@@ -808,6 +808,11 @@ frontend/src/apps/games/<gra>/
   openieniu Bilarda 3D, więc reszta pulpitu nie płaci 137 kB gzipa za scenę, której nie otworzyła.
 - **3D bez WebGL nie wywraca okna.** Silnik rysowania jest w `try/catch`; bez kontekstu bilard
   mówi, że nie ma czym rysować, i podpowiada wersję 2D.
+- **Bilard 3D: celujesz dotknięciem albo myszą, naciągasz w dół.** Dotknięcie sukna lub ruch
+  myszy ustawia kierunek od razu (na telefonie nie trzeba zgadywać kąta), w bok obraca kij,
+  w dół ładuje siłę — a suwak, kółko i strzałki pokazują tę samą wartość. Spacja/Enter uderza,
+  prawy przycisk lub dwa palce obracają kamerę (szczypanie przybliża), przechodząc w „Własny”
+  bez skoku kadru (`poseFromPosition`).
 - Saper pierwszego kliknięcia nie zabija: miny są rozkładane dopiero po nim, poza klikniętym polem
   i jego sąsiedztwem. Kółko i krzyżyk ma przeciwnika „łatwy" (losuje, wygrywa jeśli może) i „trudny"
   (minimax, nie do pokonania — najwyższy wynik to remis).

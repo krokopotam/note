@@ -527,6 +527,13 @@ baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo 
 - **Tapnięcie w celowanie nie wyrzuca ustawionego kadru** (`afterAimTap`): `Swobodny` → `Własny`,
   kamera staje w miejscu, kij wraca. `auto` zostaje `auto`. `aimingActive(camera)` odcina kij,
   przymiar i `fire()`, dopóki gracz ustawia widok.
+- **Bilard 3D słucha palca i myszy tak samo** (`Billiards3dApp.tsx`): dotknięcie sukna (albo
+  przesunięcie myszy) od razu celuje w wskazany punkt, więc pierwszy strzał na telefonie nie
+  zaczyna się od losowego kąta. W bok obraca kij, w dół go naciąga; ten sam suwak siły dostaje
+  wartość z przeciągnięcia (`onPower`), koła myszy i strzałek, a spacja/Enter uderza. Prawy
+  przycisk albo dwa palce w każdej chwili obracają kamerę (szczypanie ją przybliża) i przechodzą
+  w `Własny` bez skoku — `poseFromPosition()` startuje z bieżącej pozycji oka, a celowanie dalej
+  działa. Kółko i klawisze działają po najechaniu/kliknięciu płótna (fokus canvasu).
 - **Kadr 2D liczy się z obrotu, nie z góry założonej ramki** (`turnedBox`): `viewBox` to naprawdę
   pudełko, którego stół potrzebuje po obrocie, więc wypełnia okno pod każdym kątem (na telefonie
   pionowym długa krawędź stołu staje się długą krawędzią ekranu), a palec wraca na stół przez

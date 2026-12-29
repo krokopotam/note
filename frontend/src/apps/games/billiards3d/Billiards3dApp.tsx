@@ -24,6 +24,7 @@ import {
   SCALE,
   cameraFor,
   fitFor,
+  poseFromPosition,
   tableToScene,
 } from './camera';
 import type { CameraMode, FreePose } from './camera';
@@ -36,6 +37,7 @@ import {
   DISTANCE,
   dragEffect,
   loadControls,
+  pinchDistance,
   saveControls,
   strikesOnRelease,
   TILT,
@@ -66,7 +68,16 @@ interface Engine {
   setControls: (controls: Controls) => void;
   setCamera: (camera: CameraWanted) => void;
   setDistance: (distance: number) => void;
+  setPower: (power: number) => void;
   dispose: () => void;
+}
+
+interface SceneHooks {
+  onHud: (hud: Hud) => void;
+  /** Pulling the cue moves the same slider the button shot reads. */
+  onPower?: (power: number) => void;
+  /** The hand took the camera; React keeps that frame as „Własny”. */
+  onCamera?: (camera: CameraWanted) => void;
 }
 
 const hudOf = (world: World): Hud => {
@@ -96,7 +107,8 @@ const FLASHES = 8;
  * loop. React only owns the HUD and the buttons, so the scene never waits for a
  * render and a render never waits for the scene.
  */
-function buildScene(host: HTMLElement, onHud: (hud: Hud) => void): Engine {
+function buildScene(host: HTMLElement, hooks: SceneHooks): Engine {
+  const { onHud } = hooks;
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.shadowMap.enabled = true;
@@ -310,13 +322,21 @@ function buildScene(host: HTMLElement, onHud: (hud: Hud) => void): Engine {
   let yaw = Math.PI / 2;
   let tilt = TILT.base;
   let distance = DISTANCE.base;
-  let viewGrabbed: { x: number; y: number } | null = null;
+  /** Which pointers are down, so a second finger becomes a camera gesture. */
+  const pointers = new Map<number, Point>();
+  type ViewGesture =
+    | { kind: 'single'; id: number; start: Point; frame: FreePose; gap: number }
+    | { kind: 'two'; start: Point; frame: FreePose; gap: number };
+  let viewGesture: ViewGesture | null = null;
   let frameAtGrab = { yaw, tilt, distance };
   /** Czy React już wie, że kule lecą. */
   let reported = false;
-  let grabbed: { x: number; y: number } | null = null;
+  let grabbed: { x: number; y: number; id: number } | null = null;
   let aimAtGrab = aim;
   let loaded = 0;
+  /** Power used by the button, keyboard and wheel; pulling updates the same value. */
+  let power = 0.6;
+  let everPulled = false;
   let pull = 0; // how far the cue is pulled back, animated
   let striking = -1;
   const potted: { id: number; color: string; pocket: number; at: Point }[] = [];
@@ -359,33 +379,27 @@ function buildScene(host: HTMLElement, onHud: (hud: Hud) => void): Engine {
     striking = performance.now();
   };
 
-  const onPointerMove = (event: PointerEvent) => {
-    const now = { x: event.clientX, y: event.clientY };
-    // Setting the view: the whole screen belongs to the camera, balls can roll.
-    if (viewGrabbed) {
-      const dragged = viewDrag(viewGrabbed, now);
-      yaw = frameAtGrab.yaw + dragged.spin;
-      tilt = clamp(frameAtGrab.tilt + dragged.lift, TILT.min, TILT.max);
-      return;
-    }
-    if (!resting(world)) return;
-    if (grabbed) {
-      const effect = dragEffect(grabbed, now);
-      if (controls.aim === 'table') {
-        // Turning the table: the world spins and the shot follows the eyes.
-        yaw = frameAtGrab.yaw + effect.spin;
-        aim = yaw;
-      } else {
-        // The cue answers to the finger on its own: sideways swings it around
-        // the white ball, towards the player loads it. The camera keeps its word.
-        aim = aimAtGrab + effect.spin;
-      }
-      loaded = effect.power;
-      return;
-    }
-    if (!aimingActive(cameraWanted) || controls.aim === 'table') return;
+  const roundPower = (value: number): number => Math.round(clamp(value, 0, 1) * 100) / 100;
+
+  /** Keep the button/slider in step with a cue pull. */
+  const setPower = (next: number) => {
+    const rounded = roundPower(next);
+    if (rounded === power) return;
+    power = rounded;
+    hooks.onPower?.(rounded);
+  };
+
+  /**
+   * Turn a pointer event into a direction on the table.
+   *
+   * Absolute pointing is what a finger expects on a phone (tap where the shot
+   * should go) and what a mouse already does on a monitor. The cue ball itself is
+   * ignored so clicking it does not snap the line to zero.
+   */
+  const aimFromPointer = (event: PointerEvent): boolean => {
     const rect = renderer.domElement.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
+    if (rect.width === 0 || rect.height === 0) return false;
+    camera.updateMatrixWorld();
     raycaster.setFromCamera(
       new THREE.Vector2(
         ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -393,37 +407,238 @@ function buildScene(host: HTMLElement, onHud: (hud: Hud) => void): Engine {
       ),
       camera,
     );
-    if (!raycaster.ray.intersectPlane(plane, hit)) return;
+    if (!raycaster.ray.intersectPlane(plane, hit)) return false;
     const at = tableToScene(cueBall(world));
+    const dx = hit.x - at.x;
+    const dz = hit.z - at.z;
+    if (Math.hypot(dx, dz) < BALL_LIFT * 0.9) return false;
     // tableToScene keeps the axes turning the same way, so this angle is both a
     // scene angle and a table angle — the physics can use it as it stands.
-    aim = Math.atan2(hit.z - at.z, hit.x - at.x);
+    aim = Math.atan2(dz, dx);
+    return true;
+  };
+
+  /** Move the camera by hand from an automatic preset without a jump. */
+  const freezeView = () => {
+    if (cameraWanted !== 'auto') return;
+    const at = tableToScene(cueBall(world));
+    const pose = poseFromPosition(at, {
+      x: camera.position.x,
+      y: camera.position.y,
+      z: camera.position.z,
+    });
+    yaw = pose.yaw;
+    tilt = pose.tilt;
+    distance = pose.distance;
+    cameraWanted = 'placed';
+    hooks.onCamera?.('placed');
+  };
+
+  const beginSingleView = (event: PointerEvent) => {
+    freezeView();
+    viewGesture = {
+      kind: 'single',
+      id: event.pointerId,
+      start: { x: event.clientX, y: event.clientY },
+      frame: { yaw, tilt, distance },
+      gap: 0,
+    };
+  };
+
+  const beginTwoFingerView = () => {
+    const points = [...pointers.values()];
+    if (points.length < 2) return;
+    const [a, b] = points;
+    freezeView();
+    grabbed = null;
+    loaded = 0;
+    everPulled = false;
+    viewGesture = {
+      kind: 'two',
+      start: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      frame: { yaw, tilt, distance },
+      gap: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+    };
+  };
+
+  const onPointerMove = (event: PointerEvent) => {
+    const now = { x: event.clientX, y: event.clientY };
+    if (pointers.has(event.pointerId)) pointers.set(event.pointerId, now);
+
+    // Setting the view: the whole screen belongs to the camera, balls can roll.
+    if (viewGesture) {
+      if (viewGesture.kind === 'two') {
+        if (pointers.size < 2) return;
+        const [a, b] = [...pointers.values()];
+        const grabbedView = viewDrag(viewGesture.start, {
+          x: (a.x + b.x) / 2,
+          y: (a.y + b.y) / 2,
+        });
+        yaw = viewGesture.frame.yaw + grabbedView.spin;
+        tilt = clamp(viewGesture.frame.tilt + grabbedView.lift, TILT.min, TILT.max);
+        const gap = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+        distance = clamp(
+          pinchDistance(viewGesture.frame.distance, viewGesture.gap, gap),
+          DISTANCE.min,
+          DISTANCE.max,
+        );
+        return;
+      }
+      if (viewGesture.id !== event.pointerId) return;
+      const dragged = viewDrag(viewGesture.start, now);
+      yaw = viewGesture.frame.yaw + dragged.spin;
+      tilt = clamp(viewGesture.frame.tilt + dragged.lift, TILT.min, TILT.max);
+      return;
+    }
+
+    if (grabbed) {
+      if (grabbed.id !== event.pointerId) return;
+      if (!resting(world)) {
+        grabbed = null;
+        loaded = 0;
+        everPulled = false;
+        return;
+      }
+      const effect = dragEffect(grabbed, now);
+      if (controls.aim === 'table') {
+        // Turning the table: the world spins and the shot follows the eyes.
+        yaw = frameAtGrab.yaw + effect.spin;
+        aim = yaw;
+      } else {
+        // Sideways swings the cue, down (towards the player) loads it. A pure
+        // vertical pull never turns the cue, so aiming stays put while loading.
+        aim = aimAtGrab + effect.spin;
+      }
+      loaded = effect.power;
+      if (loaded > 0) everPulled = true;
+      if (everPulled) setPower(loaded);
+      return;
+    }
+
+    if (!resting(world)) return;
+    if (!aimingActive(cameraWanted) || controls.aim === 'table') return;
+    // A mouse aims by hovering; a finger only gets a position once it touches.
+    if (event.pointerType !== 'mouse') return;
+    aimFromPointer(event);
   };
 
   const onPointerDown = (event: PointerEvent) => {
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Synthetic events in tests have no real pointer to capture.
+    }
+    try {
+      canvas.focus({ preventScroll: true });
+    } catch {
+      // Older browsers ignore the options bag.
+    }
+
+    // A second finger and a right-click always mean „move the camera”.
+    if (pointers.size >= 2) {
+      beginTwoFingerView();
+      return;
+    }
+    if (event.pointerType === 'mouse' && event.button !== 0) {
+      beginSingleView(event);
+      return;
+    }
     if (!aimingActive(cameraWanted)) {
-      viewGrabbed = { x: event.clientX, y: event.clientY };
-      frameAtGrab = { yaw, tilt, distance };
+      beginSingleView(event);
       return;
     }
     if (!resting(world) || world.won || cueBall(world).potted) return;
-    grabbed = { x: event.clientX, y: event.clientY };
+    if (controls.aim !== 'table') aimFromPointer(event);
+    grabbed = { x: event.clientX, y: event.clientY, id: event.pointerId };
     aimAtGrab = aim;
     frameAtGrab = { yaw, tilt, distance };
     loaded = 0;
+    everPulled = false;
   };
 
-  const onPointerUp = () => {
-    if (viewGrabbed) {
-      viewGrabbed = null;
+  const finishPointer = (event: PointerEvent, cancelled: boolean) => {
+    pointers.delete(event.pointerId);
+
+    if (viewGesture) {
+      if (viewGesture.kind === 'two') {
+        if (pointers.size === 0) viewGesture = null;
+        else if (pointers.size === 1) {
+          const [id, at] = [...pointers.entries()][0];
+          viewGesture = {
+            kind: 'single',
+            id,
+            start: at,
+            frame: { yaw, tilt, distance },
+            gap: 0,
+          };
+        }
+        return;
+      }
+      if (viewGesture.id === event.pointerId) viewGesture = null;
       return;
     }
-    if (!grabbed) return;
+
+    if (!grabbed || grabbed.id !== event.pointerId) return;
     const strength = loaded;
     grabbed = null;
     loaded = 0;
+    everPulled = false;
     // With the button trigger a pull only loads the cue; it never strikes.
-    if (strikesOnRelease(controls.trigger)) fire(strength);
+    if (!cancelled && strikesOnRelease(controls.trigger)) fire(strength);
+  };
+
+  const onPointerUp = (event: PointerEvent) => finishPointer(event, false);
+  const onPointerCancel = (event: PointerEvent) => finishPointer(event, true);
+
+  const turnAim = (delta: number) => {
+    aim += delta;
+    if (controls.aim === 'table') yaw = aim;
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!aimingActive(cameraWanted)) return;
+    const step = event.shiftKey ? 0.12 : 0.035;
+    if (event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A') {
+      event.preventDefault();
+      turnAim(-step);
+      return;
+    }
+    if (event.key === 'ArrowRight' || event.key === 'd' || event.key === 'D') {
+      event.preventDefault();
+      turnAim(step);
+      return;
+    }
+    if (event.key === 'ArrowUp' || event.key === 'w' || event.key === 'W') {
+      event.preventDefault();
+      setPower(power + (event.shiftKey ? 0.15 : 0.05));
+      return;
+    }
+    if (event.key === 'ArrowDown' || event.key === 's' || event.key === 'S') {
+      event.preventDefault();
+      setPower(power - (event.shiftKey ? 0.15 : 0.05));
+      return;
+    }
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      fire(power);
+    }
+  };
+
+  const onWheel = (event: WheelEvent) => {
+    if (!aimingActive(cameraWanted)) return;
+    event.preventDefault();
+    setPower(power + (event.deltaY < 0 ? 0.05 : -0.05));
+  };
+
+  const onContextMenu = (event: Event) => event.preventDefault();
+  const onPointerEnter = () => {
+    try {
+      canvas.focus({ preventScroll: true });
+    } catch {
+      // Older browsers ignore the options bag.
+    }
   };
 
   const canvas = renderer.domElement;
@@ -431,9 +646,20 @@ function buildScene(host: HTMLElement, onHud: (hud: Hud) => void): Engine {
   canvas.style.display = 'block';
   canvas.style.width = '100%';
   canvas.style.height = '100%';
+  canvas.tabIndex = 0;
+  canvas.setAttribute(
+    'aria-label',
+    'Stół bilarda 3D: przeciągnij, aby wycelować i naciągnąć kij; prawy przycisk lub dwa palce obracają kamerę',
+  );
+  canvas.style.cursor = aimingActive(cameraWanted) ? 'crosshair' : 'grab';
+  canvas.addEventListener('pointerenter', onPointerEnter);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('keydown', onKeyDown);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
+  canvas.addEventListener('contextmenu', onContextMenu);
   window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerCancel);
 
   /** Proporcje płótna — z nich liczy się kadr. */
   let aspect = 640 / 400;
@@ -615,16 +841,25 @@ function buildScene(host: HTMLElement, onHud: (hud: Hud) => void): Engine {
     },
     setCamera: (next: CameraWanted) => {
       cameraWanted = next;
+      canvas.style.cursor = aimingActive(cameraWanted) ? 'crosshair' : 'grab';
     },
     setDistance: (next: number) => {
       distance = clamp(next, DISTANCE.min, DISTANCE.max);
     },
+    setPower: (next: number) => {
+      power = roundPower(next);
+    },
     dispose: () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      canvas.removeEventListener('pointerenter', onPointerEnter);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('keydown', onKeyDown);
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
       for (const item of disposables) item.dispose();
       scene.traverse((object) => {
         if (object instanceof THREE.Line) object.geometry.dispose();
@@ -640,14 +875,16 @@ function stripHint(camera: CameraWanted, aim: AimMode, trigger: Trigger): string
   if (camera === 'free') {
     return 'Trzymasz kamerę: przeciągnij, aby obrócić kadr i go pochylić; celowanie śpi. Stuknij „Kij” albo „Stół”, aby wrócić — kadr zostanie jako „Własny”.';
   }
+  const views = 'W każdej chwili prawy przycisk albo dwa palce obracają kamerę, a szczypanie ją przybliża.';
   const steer =
     aim === 'table'
-      ? 'Przeciągnij w bok, aby obrócić stół, i w dół, aby nabrać siłę.'
-      : 'Palec po suknie celuje, pociągnięcie kija uderza.' +
+      ? 'Przeciągnij w bok, aby obrócić stół, i w tył, aby naciągnąć kij.'
+      : 'Dotknij sukna albo przesuń myszką, aby wycelować; w bok obracasz kij, w dół go naciągasz. Kółko i strzałki zmieniają siłę, spacja uderza.' +
         (camera === 'placed' ? ' Kadr znad ustawiania został.' : '');
+  const base = `${steer} ${views}`;
   return trigger === 'button'
-    ? `${steer} Przy „Guziku” uderza tylko przycisk „Uderz”.`
-    : `${steer} Puszczenie palca uderza.`;
+    ? `${base} Przy „Guziku” uderza tylko przycisk „Uderz”.`
+    : `${base} Puszczenie palca uderza.`;
 }
 
 /** Bilard 3D: ten sam stół co w 2D, tylko że z trzecim wymiarem. */
@@ -667,7 +904,11 @@ export function Billiards3dApp() {
     if (!host.current) return undefined;
     let built: Engine | null = null;
     try {
-      built = buildScene(host.current, setHud);
+      built = buildScene(host.current, {
+        onHud: setHud,
+        onPower: setPower,
+        onCamera: setCamera,
+      });
     } catch {
       // No WebGL (or a driver that refused halfway): the 2D table is the same game.
       host.current.replaceChildren();
@@ -699,6 +940,10 @@ export function Billiards3dApp() {
   useEffect(() => {
     engine.current?.setDistance(distance / 10);
   }, [distance]);
+
+  useEffect(() => {
+    engine.current?.setPower(power);
+  }, [power]);
 
   /** Tapping an aiming option wakes the cue up but keeps the frame it was set in. */
   const chooseAim = (mode: AimMode) => {
@@ -768,7 +1013,7 @@ export function Billiards3dApp() {
         disabled={hud.moving || hud.cueDown || hud.won}
         power={
           <label className={styles.slider}>
-            Siła
+            <span>Siła</span>
             <input
               type="range"
               min={0}

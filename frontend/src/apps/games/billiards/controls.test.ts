@@ -12,6 +12,7 @@ import {
   formatControls,
   loadControls,
   parseControls,
+  pinchDistance,
   saveControls,
   strikesOnRelease,
   TILT,
@@ -150,6 +151,14 @@ describe('ustawianie widoku', () => {
   it('zoom trzyma się widełek', () => {
     expect(clamp(9, ZOOM.min, ZOOM.max)).toBe(ZOOM.max);
     expect(clamp(0.01, ZOOM.min, ZOOM.max)).toBe(ZOOM.min);
+  });
+
+  it('szczypanie rozsuwa palce i przybliża kamerę', () => {
+    expect(pinchDistance(8, 100, 200)).toBeCloseTo(4, 6);
+    expect(pinchDistance(8, 200, 100)).toBeCloseTo(16, 6);
+    // Zdegenerowane palce nie dzielą przez zero.
+    expect(pinchDistance(8, 0, 100)).toBe(8);
+    expect(pinchDistance(8, 100, 0)).toBe(8);
   });
 });
 

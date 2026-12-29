@@ -107,7 +107,7 @@ export interface DragEffect {
 /**
  * What a drag with the finger down asks for, in screen pixels, so the same
  * gesture means the same thing on a phone and on a monitor: sideways turns,
- * towards the player loads the cue.
+ * down (towards the player) loads the cue.
  *
  * Both aiming modes read the same numbers. The difference is what is allowed to
  * follow: with „kij” only the cue swings and the camera keeps its word, with
@@ -118,6 +118,12 @@ export function dragEffect(start: Point, now: Point): DragEffect {
     spin: (now.x - start.x) * TURN_PER_PIXEL,
     power: clamp01((Math.max(0, now.y - start.y) - PULL_MIN) / (PULL_MAX - PULL_MIN)),
   };
+}
+
+/** Camera distance after a two-finger pinch; pinching apart moves the eye in. */
+export function pinchDistance(start: number, gapAtStart: number, gapNow: number): number {
+  if (!(gapAtStart > 0) || !(gapNow > 0)) return start;
+  return start * (gapAtStart / gapNow);
 }
 
 export interface ViewDrag {
