@@ -100,6 +100,51 @@ const hudOf = (world: World): Hud => {
 
 const FLASHES = 8;
 
+/** Texture aspect 2:1 keeps texels square on the sphere (2π around, π pole to pole). */
+const BALL_TEX = { width: 512, height: 256 };
+
+/**
+ * A proper pool ball: solid colour or a white ball with a coloured equator band,
+ * plus the number on two opposite patches. The old belt was a separate open
+ * cylinder sticking out of the sphere and read as a plastic ring, not a stripe.
+ */
+function ballTexture(
+  ball: { id: number; color: string; striped: boolean },
+  anisotropy: number,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = BALL_TEX.width;
+  canvas.height = BALL_TEX.height;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const { width, height } = BALL_TEX;
+    ctx.fillStyle = ball.striped ? '#f7f3e8' : ball.color;
+    ctx.fillRect(0, 0, width, height);
+    if (ball.striped) {
+      ctx.fillStyle = ball.color;
+      ctx.fillRect(0, height * 0.24, width, height * 0.52);
+    }
+    const radius = height * 0.105;
+    for (const side of [0.25, 0.75]) {
+      const cx = width * side;
+      const cy = height / 2;
+      ctx.fillStyle = '#f7f3e8';
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#18202e';
+      ctx.font = `700 ${Math.round(radius * 1.25)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(ball.id), cx, cy + 1);
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = anisotropy;
+  return texture;
+}
+
 /**
  * Builds the table and runs it.
  *
@@ -227,31 +272,39 @@ function buildScene(host: HTMLElement, hooks: SceneHooks): Engine {
   table.add(floor);
 
   // --- balls ---------------------------------------------------------------
-  const ballGeo = track(new THREE.SphereGeometry(BALL_LIFT, 26, 18));
-  const beltGeo = track(new THREE.CylinderGeometry(BALL_LIFT * 1.008, BALL_LIFT * 1.008, BALL_LIFT * 1.15, 24, 1, true));
+  const ballGeo = track(new THREE.SphereGeometry(BALL_LIFT, 32, 20));
   const dotGeo = track(new THREE.SphereGeometry(BALL_LIFT * 0.2, 10, 8));
   const meshes: THREE.Mesh[] = [];
-  const belts: THREE.Mesh[] = [];
   const world0 = createRack();
+  const anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   for (const ball of world0.balls) {
-    const material = track(
-      new THREE.MeshStandardMaterial({
-        color: ball.cue ? '#f7f3e8' : ball.color,
-        roughness: 0.22,
-        metalness: 0.04,
-      }),
-    );
+    let material: THREE.MeshStandardMaterial;
+    if (ball.cue) {
+      material = track(
+        new THREE.MeshStandardMaterial({ color: '#f7f3e8', roughness: 0.22, metalness: 0.04 }),
+      );
+    } else {
+      const map = track(ballTexture(ball, anisotropy));
+      material = track(
+        new THREE.MeshStandardMaterial({ map, roughness: 0.22, metalness: 0.04 }),
+      );
+    }
     const mesh = new THREE.Mesh(ballGeo, material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    if (!ball.cue) {
+      // Racked balls sit with different stripe orientations, like real ones; a
+      // fixed pole-up texture made every striped ball look like a white cap
+      // from the high phone camera.
+      mesh.rotation.set(
+        Math.PI / 2 + Math.sin(ball.id * 1.7) * 0.45,
+        ball.id * 1.9,
+        Math.cos(ball.id * 2.3) * 0.7,
+      );
+    }
     scene.add(mesh);
     meshes[ball.id] = mesh;
 
-    if (ball.striped) {
-      const belt = new THREE.Mesh(beltGeo, track(new THREE.MeshStandardMaterial({ color: '#f7f3e8', roughness: 0.25, side: THREE.DoubleSide })));
-      mesh.add(belt);
-      belts[ball.id] = belt;
-    }
     if (ball.cue) {
       const dot = new THREE.Mesh(dotGeo, track(new THREE.MeshStandardMaterial({ color: '#d84a4a', roughness: 0.4 })));
       dot.position.set(0, BALL_LIFT * 0.86, 0);
@@ -346,6 +399,7 @@ function buildScene(host: HTMLElement, hooks: SceneHooks): Engine {
   const raycaster = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const hit = new THREE.Vector3();
+  const rollAxis = new THREE.Vector3();
   const camPos = new THREE.Vector3();
   const camTarget = new THREE.Vector3();
   const easeTarget = new THREE.Vector3();
@@ -721,9 +775,13 @@ function buildScene(host: HTMLElement, hooks: SceneHooks): Engine {
         mesh.position.set(at.x, BALL_LIFT, at.z);
         mesh.visible = true;
         mesh.scale.setScalar(1);
-        // Rolling look: spin the ball around the axis across its travel.
-        const moved = Math.hypot(ball.vx, ball.vy) * dt;
-        if (moved > 0) mesh.rotateZ(-moved / BALL_LIFT);
+        // Rolling look: spin around the axis perpendicular to travel, so the
+        // number and stripe turn the way a ball on cloth really does.
+        const speed = Math.hypot(ball.vx, ball.vy);
+        if (speed > 0) {
+          rollAxis.set(ball.vy / speed, 0, -ball.vx / speed);
+          mesh.rotateOnWorldAxis(rollAxis, (speed * dt) / BALL_LIFT);
+        }
       } else {
         const started = sinking.get(ball.id) ?? now;
         const part = Math.min(1, (now - started) / 340);

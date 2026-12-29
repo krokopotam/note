@@ -924,3 +924,7 @@ w korzeniu, okno pulpitu jako ramka z `srcDoc`, logika wycięta z pliku do test�
   przejście z automatu do „Własnego” startuje z bieżącej pozycji oka (`poseFromPosition`), bez skoku.
 - Fokus canvasu po najechaniu/kliknięciu, `pointercancel`, brak duplikatu zdarzeń; uzupełnione
   style panelu (`panelRow`, `panelAction`) i telefon: „Siła” chowa etykietę, suwak zostaje w rzędzie.
+- Kulki 3D: zamiast osobnego walca-paska każda kula dostaje teksturę 2:1 (`CanvasTexture`) —
+  jednolity kolor albo białą z kolorowym pasem i numerami na dwóch stronach; kule w rozpince
+  mają różne obroty, a toczą się wokół osi prostopadłej do kierunku ruchu, więc pas i numery
+  obracają się naturalnie.

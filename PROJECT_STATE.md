@@ -534,6 +534,9 @@ baza `data/note.db`, nginx + letsencrypt. SSH poszło przez publiczny adres, bo 
   przycisk albo dwa palce w każdej chwili obracają kamerę (szczypanie ją przybliża) i przechodzą
   w `Własny` bez skoku — `poseFromPosition()` startuje z bieżącej pozycji oka, a celowanie dalej
   działa. Kółko i klawisze działają po najechaniu/kliknięciu płótna (fokus canvasu).
+  Kulki to tekstury `CanvasTexture` 2:1 (jednolite albo białe z pasem i numerem na dwóch
+  stronach) — bez wystającego walca; w rozpince mają różne obroty, a toczenie idzie wokół
+  osi prostopadłej do ruchu.
 - **Kadr 2D liczy się z obrotu, nie z góry założonej ramki** (`turnedBox`): `viewBox` to naprawdę
   pudełko, którego stół potrzebuje po obrocie, więc wypełnia okno pod każdym kątem (na telefonie
   pionowym długa krawędź stołu staje się długą krawędzią ekranu), a palec wraca na stół przez
