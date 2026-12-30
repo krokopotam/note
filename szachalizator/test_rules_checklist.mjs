@@ -72,4 +72,16 @@ for (const stats of [opening, sharp, exchange, endgame, check]) {
     }
   }
 }
+{
+  const shieldFen = '4k3/8/8/8/8/8/3PPP2/4K3 w - - 0 1';
+  const shield = evaluateChessRules(context(shieldFen, { ply: 20 }));
+  assert.match(shield.byId['SIL-8'].w.evidence, /tarcza 3/, 'tarcza króla na e1 liczy piony d2/e2/f2');
+  const movedKingFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1KNR w - - 0 10';
+  const movedKing = evaluateChessRules(context(movedKingFen, { ply: 10 }));
+  assert.equal(movedKing.byId['FIN-D7'].w.status, 'warning', 'król na f1 bez historii roszady nie jest uznany za zroszowanego');
+  assert.match(movedKing.byId['FIN-D7'].w.evidence, /Roszada: brak/);
+  const passedFen = '4k3/8/7p/P7/8/8/8/4K3 w - - 0 1';
+  const passed = evaluateChessRules(context(passedFen, { ply: 20 }));
+  assert.match(passed.byId['NIM-4'].w.evidence, /Pa5/);
+}
 console.log('\nOK: 71 reguł, 4 główne pozycje + szach, statusy, evidence, no_engine i Δ.');

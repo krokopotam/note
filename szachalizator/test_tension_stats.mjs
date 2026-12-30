@@ -74,5 +74,7 @@ assert.equal(noHistory.delta.available, false);
 assert.equal(noHistory.delta.label, '—');
 assert.ok(TENSION_CONFIG.normalization.sideK > 0);
 assert.ok(TENSION_CONFIG.normalization.totalK > 0);
+const quietQueenUp = calculateTensionStats('4k3/8/8/8/8/8/8/Q3K3 w - - 0 1');
+assert.equal(quietQueenUp.total.score, 0, 'napięcie mierzy kontakty, nie przewagę materialną');
 console.log('\nDodatkowe reguły: en passant, pin, brak historii i konfiguracja: OK');
 console.log('OK: 4 pozycje napięcia, Δ wymiany i przypadki brzegowe.');

@@ -99,8 +99,13 @@ assert.equal(underdefendedAttack.sides.w.metrics.attackers.vulnerableCount, 1);
 const defendedAttack = calculateTacticalStats('3rk3/8/8/3q4/8/2N5/8/K7 w - - 0 1');
 assert.equal(defendedAttack.sides.w.metrics.attackers.targetCount, 1);
 assert.equal(defendedAttack.sides.w.metrics.attackers.capturableCount, 1);
-assert.equal(defendedAttack.sides.w.metrics.attackers.vulnerableCount, 0);
+assert.equal(defendedAttack.sides.w.metrics.attackers.vulnerableCount, 1, 'skoczek bijący bronioną hetman jest opłacalny wartościowo');
 assert.equal(defendedAttack.sides.w.metrics.attackers.hangingCount, 0);
+assert.ok(defendedAttack.sides.w.metrics.hanging.weakerDetails.length >= 1);
+
+const mateInOne = calculateTacticalStats('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1');
+assert.ok(mateInOne.sides.w.metrics.check1.details.some((item) => item.san === 'Ra8#' && item.mate));
+assert.equal(mateInOne.sides.w.metrics.check1.mateCount, 1);
 
 const safeCheck = calculateTacticalStats('4k3/8/8/8/8/8/r6R/7K w - - 0 1');
 assert.equal(safeCheck.sides.w.metrics.check1.details.find((item) => item.san === 'Re2+').safe, false);
@@ -113,7 +118,11 @@ const doubleCheck = calculateTacticalStats('4k3/8/8/8/4N3/8/8/K3R3 w - - 0 1');
 assert.equal(doubleCheck.sides.w.metrics.discovered.details[0].doubleCheck, true);
 
 const criticalDefender = calculateTacticalStats('7k/8/8/1p6/Q7/2N5/8/R6K w - - 0 1');
-assert.ok(criticalDefender.sides.w.metrics.pinned.details.some((item) => item.reasons.some((reason) => reason.startsWith('broni a4'))));
+const overloaded = criticalDefender.sides.w.metrics.pinned.details.find((item) => item.reasons.some((reason) => reason.startsWith('broni a4')));
+assert.ok(overloaded);
+assert.equal(overloaded.geometric, false, 'przeciążony obrońca nie jest prawdziwym związaniem');
+assert.ok(!criticalDefender.sides.w.metrics.pinned.geometricPinnedSquares.includes(overloaded.square));
+assert.ok(criticalDefender.sides.w.metrics.pinned.overloadedSquares.includes(overloaded.square));
 assert.ok(criticalDefender.sides.b.metrics.hanging.weakerDetails.length > 0);
 
 const riskyFork = calculateTacticalStats('4k3/1qp5/8/8/4N3/8/8/K7 w - - 0 1');

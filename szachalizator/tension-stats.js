@@ -1,5 +1,8 @@
 import { Chess, validateFen } from './vendor/chess.js';
 
+// Uwaga: to metryka intensywności kontaktów/presji (0-100), NIE znakowana ocena
+// przewagi. Składowe symetryczne trafiają do obu stron, a wynik nie jest
+// porównywany z centypionami silnika.
 export const TENSION_CONFIG = Object.freeze({
   values: Object.freeze({ p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }),
   pawn: Object.freeze({

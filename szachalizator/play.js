@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js';
-import { expectedFromWdl, expectedToCp, cpToPlot, CP_PLOT_LIMIT } from './chart.js';
+import { expectedFromWdl, expectedToCp, cpToPlot, formatCp, CP_PLOT_LIMIT } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -139,7 +139,19 @@ function policyRows(container, policy, played) {
   }
 }
 
-function renderEngines(data, played) {
+function stockfishScoreLabel(variant, fen) {
+  if (!variant) return '—';
+  let turn = 'w';
+  try { turn = new Chess(fen).turn(); } catch { /* domyślnie białe */ }
+  if (variant.mate != null && Number.isFinite(variant.mate) && variant.mate !== 0) {
+    const whiteMates = (turn === 'w') === (variant.mate > 0);
+    return `${whiteMates ? 'mat białych' : 'mat czarnych'} w ${Math.abs(variant.mate)}`;
+  }
+  if (Number.isFinite(variant.score_cp)) return formatCp(turn === 'b' ? -variant.score_cp : variant.score_cp);
+  return '—';
+}
+
+function renderEngines(data, played, fen) {
   const stockfish = $('play-stockfish-content');
   const lc0 = $('play-lc0-content');
   const maia = $('play-maia-content');
@@ -157,9 +169,7 @@ function renderEngines(data, played) {
     for (const variant of variants) {
       const uci = (variant.pv_uci || [])[0] || null;
       const san = (variant.pv_san || variant.pv_uci || [])[0] || '—';
-      const value = variant.mate != null
-        ? `mat ${variant.mate}`
-        : variant.score_cp != null ? `${variant.score_cp > 0 ? '+' : ''}${variant.score_cp} cp` : '—';
+      const value = stockfishScoreLabel(variant, fen);
       const row = element('div', 'engine-policy-row');
       if (played && uci === played.uci) {
         row.classList.add('played');
@@ -252,7 +262,7 @@ async function runAnalysis(seq, target) {
     const data = await fetchAnalysis(target.fen);
     if (seq !== analysisSeq) return; // pozycja sie zmienila podczas analizy
     lastAnalysis = { data, fen: target.fen };
-    renderEngines(data, target.played);
+    renderEngines(data, target.played, target.fen);
     updateThermometer(data, target.fen);
     $('play-status').textContent = '';
   } catch (error) {
@@ -321,7 +331,7 @@ async function runComputerReply(seq) {
     updateEngineLoading();
     const played = moves[moves.length - 1];
     lastAnalysis = { data, fen };
-    renderEngines(data, played);
+    renderEngines(data, played, fen);
     updateThermometer(data, fen);
     $('play-status').textContent = '';
   } catch (error) {

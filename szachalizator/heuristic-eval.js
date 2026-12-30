@@ -7,9 +7,10 @@ import { calculateTensionStats, TENSION_CONFIG } from './tension-stats.js';
 // do [-1,1] przez clamp(diff/scale, -1, 1).
 // [II.etap wym.1] MATERIAŁ JEST WYODRĘBNIONY od sumy pozycyjnej:
 //   white_score = clamp(matComponent * materialInfluence + posComponent * positionalInfluence)
-//   matComponent = d / (|d| + saturationK)   (nieliniowa saturacja: 1 pion ≈ 0.17,
-//  lżejsza figura ≈ 0.3, wieża ≈ 0.5, hetman ≈ 0.64 — przewaga materialna
-//   nigdy nie znika, ale nasycenie pozwala dominacji pozycyjnej ją skompensować).
+//   matComponent = d / (|d| + saturationK)   (nieliniowa saturacja: K=4;
+//  1 pion = 0.20, lekka figura = 0.43, wieża = 0.56, hetman = 0.69 —
+//   przewaga materialna nigdy nie znika, ale nasycenie pozwala dominacji
+//   pozycyjnej ją skompensować).
 // Wszystkie wielkości to ogólne własności fizyczne kategorii, NIE dopasowanie do
 // pojedynczej pozycji testowej.
 // Uwaga: zamrożone są tablice wewnętrzne; sam obiekt pozostaje otwarty, żeby
@@ -26,7 +27,7 @@ export const HEURISTIC_CONFIG = {
   enabled: Object.freeze({ material: true, piece_activity: true, king_safety: true, pawn_structure: true, center_and_space: true, initiative: true, piece_coordination: true, weak_squares: true, endgame_potential: true }),
   categoryScale: Object.freeze({ material: 4, piece_activity: 1.6, king_safety: 3, pawn_structure: 2, center_and_space: 2, initiative: 2, piece_coordination: 2, weak_squares: 1.5, endgame_potential: 2 }),
   // [II.etap wym.1] model materiału: saturacja + wpływy dwóch składowych wyniku.
-  materialModel: Object.freeze({ saturationK: 5, materialInfluence: 0.6, positionalInfluence: 0.4 }),
+  materialModel: Object.freeze({ saturationK: 4, materialInfluence: 0.6, positionalInfluence: 0.4 }),
   // [II.etap wym.5] płynne mieszanie faz (gęstość materiału niebędącego pionami,
   // 62 = pełny zestaw obu stron). Faza NIE zależy skokowo od progu.
   phaseBlend: Object.freeze({ endgameOnset: 0.42, endgameFull: 0.15, openingOnset: 0.78, endgameLabel: 0.45, plyFade: 30 }),
@@ -735,7 +736,8 @@ function pawnStructure(ctx, side) {
     const rank = rankOf(pawn.square);
     for (let f = file - 1; f <= file + 1; f += 1) {
       if (f < 0 || f > 7) continue;
-      if (oppPawns.some((other) => side === 'w' ? rankOf(other.square) > rank : rankOf(other.square) < rank)) return false;
+      if (oppPawns.some((other) => fileOf(other.square) === f &&
+        (side === 'w' ? rankOf(other.square) > rank : rankOf(other.square) < rank))) return false;
     }
     return true;
   };
@@ -1295,20 +1297,21 @@ function aggregate(ctx, categories) {
   const posComponent = posWeight ? clamp(posSum / posWeight, -1, 1) : 0;
   for (const [name] of Object.entries(categories)) {
     if (name === 'material') continue;
-    contribs.push({ name, contribution: (norms[name] || 0) * ((weights[name] || 0) / (posWeight || 1)) * model.positionalInfluence });
+    const effectiveWeight = ((weights[name] || 0) / (posWeight || 1)) * model.positionalInfluence;
+    contribs.push({ name, contribution: (norms[name] || 0) * effectiveWeight, weightPct: effectiveWeight * 100 });
   }
   const matDiff = material(ctx, 'w') - material(ctx, 'b');
   const matComponent = clamp(matDiff / (Math.abs(matDiff) + model.saturationK), -1, 1);
-  contribs.push({ name: 'material', contribution: matComponent * model.materialInfluence });
+  contribs.push({ name: 'material', contribution: matComponent * model.materialInfluence, weightPct: model.materialInfluence * 100 });
   const whiteScore = clamp(matComponent * model.materialInfluence + posComponent * model.positionalInfluence, -1, 1);
   const absolute = Math.abs(whiteScore);
   const advantage = absolute < 0.08 ? 'equal' : whiteScore > 0 ? 'white' : 'black';
-  const advantageLevel = absolute <= 0.25 ? 'slight' : absolute <= 0.5 ? 'moderate' : absolute <= 0.75 ? 'strong' : 'decisive';
+  const advantageLevel = absolute <= 0.20 ? 'slight' : absolute <= 0.42 ? 'moderate' : absolute <= 0.62 ? 'strong' : 'decisive';
   contribs.sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
   const keyFactors = contribs.filter((factor) => Math.abs(factor.contribution) > 0.01).slice(0, 4).map((factor) => {
     const names = { material: 'Materiał', piece_activity: 'Aktywność figur', king_safety: 'Bezpieczeństwo króla', pawn_structure: 'Struktura pionowa', center_and_space: 'Centrum i przestrzeń', initiative: 'Inicjatywa', piece_coordination: 'Współpraca figur', weak_squares: 'Słabe pola i placówki', endgame_potential: 'Potencjał końcówki' };
     const leader = factor.contribution > 0 ? 'Białe' : 'Czarne';
-    return `${names[factor.name]}: przewaga ${leader} (wpływ ${Math.abs(factor.contribution).toFixed(2)}, waga ${Math.round(weights[factor.name] || 0)}%).`;
+    return `${names[factor.name]}: przewaga ${leader} (wpływ ${Math.abs(factor.contribution).toFixed(2)}, waga ${Math.round(factor.weightPct)}%).`;
   });
   const quality = clamp(((norms.piece_activity || 0) + (norms.weak_squares || 0) + (norms.piece_coordination || 0)) / 3, -1, 1);
   return { whiteScore: round(whiteScore), advantage, advantageLevel, keyFactors, materialComponent: round(matComponent), positionalComponent: round(posComponent), qualityComponent: round(quality), materialDiff: matDiff };
@@ -1339,8 +1342,26 @@ export function calculateHeuristicEvaluation(fen, options = {}) {
     weak_squares: analyzeWeakSquares(ctx),
     endgame_potential: analyzeEndgamePotential(ctx),
   };
-  for (const [name, category] of Object.entries(categories)) category.weight = Math.round(weights[name]);
   const aggregated = aggregate(ctx, categories);
+  let posWeightTotal = 0;
+  for (const name of Object.keys(categories)) if (name !== 'material') posWeightTotal += weights[name] || 0;
+  for (const [name, category] of Object.entries(categories)) {
+    const effective = name === 'material'
+      ? HEURISTIC_CONFIG.materialModel.materialInfluence
+      : ((weights[name] || 0) / (posWeightTotal || 1)) * HEURISTIC_CONFIG.materialModel.positionalInfluence;
+    category.weight = Math.round(effective * 100);
+  }
+  const mateSide = ['w', 'b'].find((side) => side === position.turn &&
+    (tactical.sides?.[side]?.metrics?.check1?.details || []).some((item) => item.mate));
+  if (mateSide) {
+    aggregated.advantage = mateSide === 'w' ? 'white' : 'black';
+    aggregated.advantageLevel = 'decisive';
+    aggregated.whiteScore = round(mateSide === 'w' ? 0.95 : -0.95);
+    aggregated.keyFactors = [
+      `Mat w 1 ruchu: przewaga ${mateSide === 'w' ? 'Białe' : 'Czarne'} (wpływ 1.00, waga 100%).`,
+      ...aggregated.keyFactors,
+    ].slice(0, 4);
+  }
   const plans = strategicPlans(ctx, categories);
   const play = playability(ctx, plans, categories);
   const confidence = round(clamp(0.5 + Object.values(categories).reduce((sum, category) => sum + category.details.length, 0) * 0.015 + Math.abs(aggregated.whiteScore) * 0.2, 0.5, 0.95));
@@ -1352,6 +1373,7 @@ export function calculateHeuristicEvaluation(fen, options = {}) {
       advantage_level: aggregated.advantageLevel,
       advantage_level_label: LEVEL_LABELS[aggregated.advantageLevel] || aggregated.advantageLevel,
       advantage_label: advantageLabel,
+      mate_in_1: Boolean(mateSide),
       white_score: aggregated.whiteScore,
       black_score: round(-aggregated.whiteScore),
       confidence,

@@ -7,7 +7,7 @@ export const TACTICAL_METRIC_LABELS = {
   attackers: 'Figury grożące zbiciem',
   discovered: 'Szach z odsłony',
   forks: 'Widełki',
-  pinned: 'Figury uwiązane obroną',
+  pinned: 'Związania i przeciążenia obrońców',
 };
 
 const VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -240,20 +240,23 @@ function vulnerability(info, targetColor, target) {
   const attackers = attackersTo(info, other(targetColor), target);
   const defenders = attackersTo(info, targetColor, target);
   const weaker = attackers.filter((from) => valueOf(info.board[from]) < valueOf(piece));
+  const hanging = defenders.length === 0 && attackers.length > 0;
+  const underdefended = defenders.length >= 1 && attackers.length > defenders.length;
   const result = {
     piece,
     attackers,
     defenders,
     weaker,
-    hanging: defenders.length === 0 && attackers.length > 0,
-    underdefended: defenders.length >= 1 && attackers.length > defenders.length,
+    hanging,
+    underdefended,
+    vulnerable: hanging || underdefended || weaker.length > 0,
   };
   info.vulnerabilityCache.set(cacheKey, result);
   return result;
 }
 
 function isVulnerable(item) {
-  return item.hanging || item.underdefended;
+  return item.vulnerable;
 }
 
 function addPawnMove(moves, color, from, to, captured, ep = false) {
@@ -501,11 +504,12 @@ function analyzeSide(position, side, info, legalMoves, onMove, mode) {
       }
       const safety = checkers.map((checker) => checkSafety(afterInfo, side, checker));
       const safe = safety.every((item) => item.safe);
+      const mate = generateLegalMoves(after, opponent, afterState).length === 0;
       const checkerText = safety.map((item) => `${squareName(item.checker)} (${item.safe ? 'bezpieczny' : 'do zbicia'})`).join(', ');
       checkDetails.push({
         san: getSan(), from: move.from, to: move.to, checkingSquares: checkers,
-        safe, safeCount: safety.filter((item) => item.safe).length,
-        text: `${getSan()} — ${checkerText}`,
+        safe, mate, safeCount: safety.filter((item) => item.safe).length,
+        text: `${getSan()} — ${checkerText}${mate ? ' (mat)' : ''}`,
         squares: [move.from, move.to, ...checkers], arrows: [{ start: squareName(move.from), end: squareName(move.to) }],
       });
     }
@@ -566,7 +570,15 @@ function analyzeSide(position, side, info, legalMoves, onMove, mode) {
         text: `${pieceText(piece, target)} — ${status}; atakuje: ${item.attackers.map(squareName).join(', ') || 'brak'}; broni: ${item.defenders.map(squareName).join(', ') || 'brak'}`,
         squares: [target],
       });
-    } else if (item.weaker.length && item.defenders.length >= item.attackers.length) {
+      if (item.weaker.length) {
+        weakerDetails.push({
+          square: target, piece: piece.type, attackers: item.weaker, defenders: item.defenders,
+          text: `${pieceText(piece, target)} — dodatkowo atak słabszą figurą: ${item.weaker.map((from) => pieceText(position.board[from], from)).join(', ')}`,
+          squares: [target, ...item.weaker],
+        });
+      }
+    } else if (item.weaker.length) {
+      vulnerableTargetSet.add(target);
       weakerDetails.push({
         square: target, piece: piece.type, attackers: item.weaker, defenders: item.defenders,
         text: `${pieceText(piece, target)} — atak słabszą figurą: ${item.weaker.map((from) => pieceText(position.board[from], from)).join(', ')}`,
@@ -601,14 +613,15 @@ function analyzeSide(position, side, info, legalMoves, onMove, mode) {
   }
 
   const pinned = new Map();
-  const addPinned = (square, reason) => {
-    if (!pinned.has(square)) pinned.set(square, { square, piece: position.board[square].type, reasons: [], targets: [] });
+  const addPinned = (square, reason, geometric = false) => {
+    if (!pinned.has(square)) pinned.set(square, { square, piece: position.board[square].type, reasons: [], targets: [], geometric: false });
     const item = pinned.get(square);
     if (!item.reasons.includes(reason)) item.reasons.push(reason);
+    if (geometric) item.geometric = true;
   };
   for (let from = 0; from < 64; from += 1) {
     const piece = position.board[from];
-    if (piece?.color === side && piece.type !== 'k' && pinCached(info, from)) addPinned(from, 'związana');
+    if (piece?.color === side && piece.type !== 'k' && pinCached(info, from)) addPinned(from, 'związana', true);
   }
   for (let defender = 0; defender < 64; defender += 1) {
     const piece = position.board[defender];
@@ -659,8 +672,13 @@ function analyzeSide(position, side, info, legalMoves, onMove, mode) {
     check1: emptyMetric(checkDetails.length, checkDetails, {
       safeCount: checkDetails.filter((item) => item.safe).length,
       riskyCount: checkDetails.filter((item) => !item.safe).length,
+      mateCount: checkDetails.filter((item) => item.mate).length,
     }),
-    hanging: emptyMetric(hangingDetails.length, hangingDetails, { weakerDetails }),
+    hanging: emptyMetric(new Set([...hangingDetails, ...weakerDetails].map((item) => item.square)).size, hangingDetails, {
+      weakerDetails,
+      hangingOnlyCount: hangingDetails.length,
+      weakerCount: weakerDetails.length,
+    }),
     attackers: emptyMetric(attackerDetails.length, attackerDetails, {
       targetCount: attackedTargets.size,
       capturableCount: attackedTargets.size,
@@ -672,7 +690,10 @@ function analyzeSide(position, side, info, legalMoves, onMove, mode) {
     }),
     discovered: emptyMetric(discovered.length, discovered),
     forks: emptyMetric(forkDetails.length, forkDetails, { riskyDetails: riskyForkDetails }),
-    pinned: emptyMetric(pinnedDetails.length, pinnedDetails),
+    pinned: emptyMetric(pinnedDetails.length, pinnedDetails, {
+      geometricPinnedSquares: pinnedDetails.filter((item) => item.geometric).map((item) => item.square),
+      overloadedSquares: pinnedDetails.filter((item) => !item.geometric).map((item) => item.square),
+    }),
   };
   return {
     color: side,

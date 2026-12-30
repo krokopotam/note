@@ -200,7 +200,9 @@ function manualBoth(evidence, code = 'manual') { return both(() => result('manua
 function phaseNeutral(phase) { return neutralBoth(`Reguła dotyczy fazy: ${PHASE_LABELS[phase] || phase}.`); }
 function sideName(side) { return side === 'w' ? 'Białe' : 'Czarne'; }
 function pinnedSquares(ctx, side) {
-  return new Set((ctx.tactical.sides[side]?.metrics.pinned.details || []).map((item) => item.square));
+  const metric = ctx.tactical.sides[side]?.metrics.pinned;
+  if (Array.isArray(metric?.geometricPinnedSquares)) return new Set(metric.geometricPinnedSquares);
+  return new Set((metric?.details || []).filter((item) => item.geometric).map((item) => item.square));
 }
 function ruleAttacks(ctx, from) {
   const piece = ctx.board[from];
@@ -245,12 +247,24 @@ function pawnStructure(ctx, side) {
   }));
   return { pawns, isolated, doubled, backward, free, hanging: [...hanging], details, weakness: isolated.length + doubled.length + backward.length + hanging.size };
 }
+function kingCastled(ctx, side) {
+  const king = kingSquare(ctx.board, side);
+  if (king < 0) return false;
+  const home = (side === 'w' ? 0 : 7) * 8;
+  if (king === home + 6 || king === home + 2) return true;
+  return Boolean(ctx.moveHistory?.some((move) => move.castle && move.color === side));
+}
+function kingShieldFiles(kingFile) {
+  if (kingFile >= 6) return [5, 6, 7];
+  if (kingFile <= 2) return [0, 1, 2];
+  return [kingFile - 1, kingFile, kingFile + 1];
+}
 function kingSafety(ctx, side) {
   const king = kingSquare(ctx.board, side);
   if (king < 0) return { score: 0, shield: 0, zoneAttacks: 0, castled: false, details: [] };
   const homeRank = side === 'w' ? 0 : 7;
-  const castled = fileOf(king) !== 4 || ctx.moveHistory.some((move) => move.castle && move.color === side);
-  const shieldFiles = fileOf(king) >= 6 ? [5, 6, 7] : fileOf(king) <= 2 ? [0, 1, 2] : [5, 6, 7];
+  const castled = kingCastled(ctx, side);
+  const shieldFiles = kingShieldFiles(fileOf(king));
   const shield = pieces(ctx, side, ['p']).filter(({ square }) => shieldFiles.includes(fileOf(square)) && (side === 'w' ? rankOf(square) >= homeRank + 1 && rankOf(square) <= homeRank + 2 : rankOf(square) <= homeRank - 1 && rankOf(square) >= homeRank - 2)).length;
   const zone = [];
   for (let df = -1; df <= 1; df += 1) for (let dr = -1; dr <= 1; dr += 1) {
@@ -270,7 +284,7 @@ function development(ctx, side) {
   const queen = pieces(ctx, side, ['q'])[0];
   const queenEarly = Boolean(queen && queen.square !== (side === 'w' ? 3 : 59) && ctx.ply <= 10);
   const king = kingSquare(ctx.board, side);
-  return { developed, total: minors.length, queenEarly, castled: king >= 0 && fileOf(king) !== 4, king };
+  return { developed, total: minors.length, queenEarly, castled: kingCastled(ctx, side), king };
 }
 function mobility(ctx, side, square) {
   if (pinnedSquares(ctx, side).has(square)) return 0;
@@ -328,9 +342,13 @@ function chains(ctx, side) {
     let current = square;
     const chain = [square];
     for (let step = 0; step < 2; step += 1) {
-      const next = ctx.board[current + direction * 8 + (fileOf(current) < 7 ? 1 : -1)];
+      const nextFile = fileOf(current) + (fileOf(current) < 7 ? 1 : -1);
+      const nextRank = rankOf(current) + (side === 'w' ? 1 : -1);
+      if (!inside(nextFile, nextRank)) break;
+      const nextSquare = nextRank * 8 + nextFile;
+      const next = ctx.board[nextSquare];
       if (next?.color !== side || next.type !== 'p') break;
-      current += direction * 8 + (fileOf(current) < 7 ? 1 : -1);
+      current = nextSquare;
       chain.push(current);
     }
     if (chain.length >= 3) result.push({ base: chain[0], tip: chain[chain.length - 1], squares: chain });

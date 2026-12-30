@@ -141,3 +141,19 @@ punktu zmienia pozycję na szachownicy. Renderuje **uPlot 1.6.32** (lokalny plik
 licencja MIT w `UPLOT-LICENSE`), bez kropek poza aktywnym ruchem i z rzadkimi tickami osi X.
 Logika perspektywy i serii jest w `chart.js`; testy wykonuje się poleceniem
 `node --test szachalizator/chart.test.mjs`.
+
+## Ograniczenia metryk heurystycznych
+
+- **Napięcie na szachownicy** (`tension-stats.js`) mierzy intensywność kontaktów,
+  presji i dźwigni (0–100). Składowe symetryczne są dzielone między obie strony,
+  więc panel nie pokazuje, kto ma przewagę — wysoki słupek nie oznacza lepszej
+  pozycji. Ocena przewagi pochodzi z silników (Stockfish/Lc0/Maia).
+- **Ocena heurystyczna** (`heuristic-eval.js`) jest statyczna: nie przeszukuje
+  wariantów, wykrywa m.in. mata w 1 ruchu, ale w ostrych pozycjach taktycznych
+  może różnić się od silnika. Pokazuje cechy pozycji i plan, a nie zamiennik
+  oceny silnikowej.
+- **Statystyka taktyczna** (`tactical-stats.js`) rozdziela prawdziwe związania
+  geometryczne od przeciążeń obrońców (`geometric` / `geometricPinnedSquares`);
+  checklista reguł używa wyłącznie prawdziwych związań przy liczeniu ataków.
+- **Wyniki Stockfisha w panelach** są prezentowane w perspektywie białych
+  (`formatCp`), spójnie z wykresem i termometrem.

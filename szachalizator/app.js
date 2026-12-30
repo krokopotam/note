@@ -104,6 +104,17 @@ function variantWinPct(variant) {
   return expectedFromWdl(variant?.wdl);
 }
 
+function variantScoreWhiteLabel(variant, fen) {
+  if (!variant) return '—';
+  const turn = String(fen || '').trim().split(/\s+/)[1] === 'b' ? 'black' : 'white';
+  if (variant.mate != null && Number.isFinite(variant.mate) && variant.mate !== 0) {
+    const whiteMates = (turn === 'white') === (variant.mate > 0);
+    return `${whiteMates ? 'mat białych' : 'mat czarnych'} w ${Math.abs(variant.mate)}`;
+  }
+  if (Number.isFinite(variant.score_cp)) return formatCp(turn === 'black' ? -variant.score_cp : variant.score_cp);
+  return '—';
+}
+
 function sanPv(fen, moves) {
   const result = [];
   try {
@@ -405,12 +416,12 @@ function renderEngineAnalysis() {
   } else {
     const engine = view.stockfish || {};
     const best = engine.multipv?.[0];
-    const score = best?.mate != null ? `mat ${best.mate}` : best?.score_cp != null ? `${best.score_cp} cp` : '—';
+    const score = variantScoreWhiteLabel(best, view.fen);
     const pvMoves = best?.pv_san || sanPv(view.fen, best?.pv_uci || []);
     stockfish.append(pvRow('Stockfish', view.fen, pvMoves));
     addMeta(stockfish, [
       ['Pozycja', positionLabel],
-      ['Wynik', score],
+      ['Wynik (białe)', score],
       ['Win% (na ruchu)', formatPercent(variantWinPct(best))],
     ]);
     const variants = (engine.multipv || []).slice(0, 3);
@@ -426,7 +437,7 @@ function renderEngineAnalysis() {
         const expected = variantWinPct(variant);
         fill.style.width = `${expected == null ? 0 : Math.max(0, Math.min(100, expected * 100))}%`;
         track.append(fill);
-        const value = variant.mate != null ? `mat ${variant.mate}` : variant.score_cp != null ? `${variant.score_cp} cp` : '—';
+        const value = variantScoreWhiteLabel(variant, view.fen);
         row.append(element('code', '', move), track, element('span', 'engine-prob-value', value));
         if (uci && uci === view.playedUci) {
           row.classList.add('played');

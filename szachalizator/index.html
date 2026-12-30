@@ -208,29 +208,29 @@
                       <tr><td><button type="button" class="tactical-cell" data-tactical-side="w" data-tactical-metric="attackers" disabled></button></td><th scope="row">Figury grożące zbiciem</th><td><button type="button" class="tactical-cell" data-tactical-side="b" data-tactical-metric="attackers" disabled></button></td></tr>
                       <tr><td><button type="button" class="tactical-cell" data-tactical-side="w" data-tactical-metric="discovered" disabled></button></td><th scope="row">Szach z odsłony</th><td><button type="button" class="tactical-cell" data-tactical-side="b" data-tactical-metric="discovered" disabled></button></td></tr>
                       <tr><td><button type="button" class="tactical-cell" data-tactical-side="w" data-tactical-metric="forks" disabled></button></td><th scope="row">Widełki</th><td><button type="button" class="tactical-cell" data-tactical-side="b" data-tactical-metric="forks" disabled></button></td></tr>
-                      <tr><td><button type="button" class="tactical-cell" data-tactical-side="w" data-tactical-metric="pinned" disabled></button></td><th scope="row">Figury uwiązane obroną</th><td><button type="button" class="tactical-cell" data-tactical-side="b" data-tactical-metric="pinned" disabled></button></td></tr>
+                      <tr><td><button type="button" class="tactical-cell" data-tactical-side="w" data-tactical-metric="pinned" disabled></button></td><th scope="row">Związania i przeciążenia obrońców</th><td><button type="button" class="tactical-cell" data-tactical-side="b" data-tactical-metric="pinned" disabled></button></td></tr>
                     </tbody>
                   </table>
                   <div id="tactical-stats-details" class="tactical-details" aria-live="polite" hidden></div>
                 </section>
                 <section id="tension-stats" class="tension-stats" aria-labelledby="tension-stats-title">
                   <div class="tension-heading">
-                    <h2 id="tension-stats-title">Napięcie na szachownicy</h2>
+                    <h2 id="tension-stats-title">Napięcie i aktywność (nie ocena pozycji)</h2>
                     <span id="tension-stats-status" class="muted"></span>
                   </div>
-                  <p class="tension-note muted">Deterministycznie z FEN; Δ względem poprzedniego półruchu.</p>
+                  <p class="tension-note muted">Mierzy kontakty, presję i dźwignie z FEN; to nie jest przewaga ani ocena silnika. Wysoki słupek nie oznacza lepszej pozycji. Δ względem poprzedniego półruchu.</p>
                   <div class="tension-summary">
                     <div class="tension-side tension-white">
-                      <div><span>Białe</span><strong id="tension-white-score">—</strong></div>
+                      <div><span>Białe generują</span><strong id="tension-white-score">—</strong></div>
                       <div class="tension-track"><span id="tension-white-bar"></span></div>
                       <small id="tension-white-level" class="muted"></small>
                     </div>
                     <div class="tension-side tension-black">
-                      <div><span>Czarne</span><strong id="tension-black-score">—</strong></div>
+                      <div><span>Czarne generują</span><strong id="tension-black-score">—</strong></div>
                       <div class="tension-track"><span id="tension-black-bar"></span></div>
                       <small id="tension-black-level" class="muted"></small>
                     </div>
-                    <div class="tension-total"><span>Łącznie</span><strong id="tension-total-score">—</strong><small id="tension-total-level" class="muted"></small></div>
+                    <div class="tension-total"><span>Razem</span><strong id="tension-total-score">—</strong><small id="tension-total-level" class="muted"></small></div>
                     <div id="tension-delta" class="tension-delta">Δ —</div>
                   </div>
                   <table class="tension-table">
@@ -251,6 +251,7 @@
                 </section>
               </div>
               <div id="board-tab-heuristic" class="board-tab-panel" data-board-tab-panel="heuristic" role="tabpanel" hidden>
+                <p class="muted heuristic-note">Statyczna ocena cech pozycji z FEN (bez przeszukiwania wariantów). Nie zastępuje oceny silnika; w pozycjach taktycznych może się z nią różnić.</p>
                 <div id="heuristic-summary" class="heuristic-summary"></div>
                 <div id="heuristic-playability" class="heuristic-playability"></div>
                 <div id="heuristic-categories" class="heuristic-categories"></div>

@@ -59,4 +59,16 @@ assert.ok(initiative.categories.initiative.details.length >= 2);
 for (const phase of ['opening', 'middlegame', 'endgame']) {
   assert.equal(Object.values(HEURISTIC_CONFIG.weights[phase]).reduce((sum, weight) => sum + weight, 0), 100);
 }
+{
+  const passedAgainstWingPawn = calculateHeuristicEvaluation('4k3/8/7p/P7/8/8/8/4K3 w - - 0 1', { ply: 20 });
+  assert.ok(passedAgainstWingPawn.categories.pawn_structure.details.some((item) => item.text.includes('Białe') && item.text.includes('pion wolny Pa5')),
+    'Pa5 jest wolny mimo czarnego pionu h6 na innym skrzydle');
+  assert.ok(passedAgainstWingPawn.categories.endgame_potential.white > passedAgainstWingPawn.categories.endgame_potential.black);
+  const mate = calculateHeuristicEvaluation('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', { ply: 20 });
+  assert.equal(mate.evaluation.mate_in_1, true);
+  assert.equal(mate.evaluation.advantage, 'white');
+  assert.equal(mate.evaluation.advantage_level, 'decisive');
+  const effective = Object.values(mate.categories).reduce((sum, category) => sum + category.weight, 0);
+  assert.ok(effective >= 98 && effective <= 102, `efektywne wagi kategorii sumują się do ~100%: ${effective}`);
+}
 console.log('\nOK: 9 pozycji, 9 kategorii, determinizm, uzasadnienia, plany i wagi faz.');
