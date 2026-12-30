@@ -202,7 +202,7 @@ Dlaczego przez backend, a nie prosto z przeglądarki:
 
 * **jedno origin i jedna sesja** — okno nie potrzebuje drugiej bramki, drugiego ciasteczka ani CORS;
 * **hasło zostaje na serwerze** — publiczne `trans.wincyj.pl` stoi za basic authem, a hasło w stronie
-  to hasło oddane każdemu; adresy modeli żyją tylko po stronie serwera, w oknie są aliasy (`s1`, `s2`, `s3`);
+  to hasło oddane każdemu; adresy modeli żyją tylko po stronie serwera, w oknie są aliasy (`s1`–`s5`, lista przychodzi dynamicznie z `/api/translator/status`);
 * **rozmawiamy dalej ze strumieniem** — tokeny idą do okna w tej samej kolejności, w jakiej model je
   pisze (`text/event-stream`, `X-Accel-Buffering: no`), więc tłumaczenie widać od pierwszego słowa.
 
