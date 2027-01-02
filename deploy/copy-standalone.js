@@ -17,6 +17,7 @@ const PLIKI = [
   'unblock-me.html',
   'flappy-bird.html',
   'gomoku.html',
+  'neon-dreams.html',
 ];
 
 for (const nazwa of PLIKI) {

@@ -28,6 +28,7 @@ import {
   UnblockMeIcon,
   FlappyBirdIcon,
   GomokuIcon,
+  NeonDreamsIcon,
   SnakeIcon,
   StickiesIcon,
   TetrisIcon,
@@ -64,6 +65,7 @@ import { MastermindApp } from '../apps/games/mastermind/MastermindApp';
 import { UnblockMeApp } from '../apps/games/unblockme/UnblockMeApp';
 import { FlappyBirdApp } from '../apps/games/flappybird/FlappyBirdApp';
 import { GomokuApp } from '../apps/games/gomoku/GomokuApp';
+import { NeonDreamsApp } from '../apps/games/neondreams/NeonDreamsApp';
 import { SzachalizatorApp } from '../apps/szachalizator/SzachalizatorApp';
 import { HexagonApp } from '../apps/games/hexagon/HexagonApp';
 import { FolderView } from './FolderView';
@@ -178,6 +180,7 @@ const APP_VIEWS: Record<string, ComponentType<AppProps>> = {
   unblockme: UnblockMeApp,
   flappybird: FlappyBirdApp,
   gomoku: GomokuApp,
+  neondreams: NeonDreamsApp,
   billiard3d: Billiards3dView,
 };
 
@@ -261,6 +264,8 @@ export function AppGlyph({ appId, size = 48 }: { appId: string; size?: number })
       return <FlappyBirdIcon size={size} />;
     case 'gomoku':
       return <GomokuIcon size={size} />;
+    case 'neondreams':
+      return <NeonDreamsIcon size={size} />;
     case 'billiard2d':
       return <Billiard2dIcon size={size} />;
     case 'billiard3d':

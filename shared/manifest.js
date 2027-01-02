@@ -134,6 +134,10 @@ export const GAMES = [
   // na dole. Okno jest pionowe jak u sąsiadów — plansza i tak bierze tyle
   // szerokości, ile może, a kwadrat po prostu zostawia pas góry i dołu.
   { id: 'gomoku', title: 'Gomoku', width: 620, height: 860 },
+  // Neon Dreams z osobnego pliku HTML: klasyczny stół pinballowy w neonowym
+  // wydaniu — plunżer, trzy bumpery, dwa slingshoty, cztery tarcze i mnożnik.
+  // Okno jest pionowe jak u sąsiadów; plik sam skaluje stół do ramki.
+  { id: 'neondreams', title: 'Neon Dreams', width: 520, height: 780 },
 ];
 
 /** @param {string} id */

@@ -461,6 +461,33 @@ export function GomokuIcon({ size = 48 }: IconProps) {
   );
 }
 
+export function NeonDreamsIcon({ size = 48 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      {plate()}
+      {/* Neonowy stół: łuk bandy, trzy bumpery, para flipperów i piłka. */}
+      <path
+        d="M11 28a13 13 0 0 1 26 0v9"
+        fill="none"
+        stroke="#33f6ff"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <circle cx="17.5" cy="23" r="3" fill="#ff3bd4" />
+      <circle cx="30.5" cy="23" r="3" fill="#33f6ff" />
+      <circle cx="24" cy="16.5" r="2.8" fill="#ffb02e" />
+      <path
+        d="M14 34l8 3.5M34 34l-8 3.5"
+        stroke="#ff6be6"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+      <circle cx="24" cy="29" r="2.3" fill="#f2fdff" />
+      <circle cx="23.2" cy="28.2" r="0.8" fill="#ffffff" />
+    </svg>
+  );
+}
+
 export function PipeManiaIcon({ size = 48 }: IconProps) {
   return (
     <svg {...base(size)}>
