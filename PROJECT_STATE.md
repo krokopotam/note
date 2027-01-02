@@ -2217,3 +2217,40 @@ z pierwszej kuli → druga kula, zero błędów konsoli; konto `probaneondreams`
 (`fix(gry): Neon Dreams mieści się w oknie pulpitu bez przycięcia`).
 
 GitHub: `3690f6c` (feat) i `320fa4e` (fix) wypchnięte na `origin/main`.
+
+## Poprawka (Neon Dreams — LShift/RShift na flippery i rampa przy wylocie)
+
+Zgłoszenie: „niech piłka odbija się na lewy i prawy shift" oraz „piłka zawisa na
+wylocie piłki i trzeba restart, zrób tam spadek, aby wlatywała z powrotem do planszy"
+(zrzut pokazywał kulę w kącie u góry korytarza wyrzutowego).
+
+- **LShift i RShift to flippery.** `ShiftLeft` włącza lewy flipper, `ShiftRight` prawy —
+  w `keydown` i `keyup`, obok strzałek, `A`/`D` i `Z`/`X`/`/`. Podpowiedź pod stołem
+  i stopka okna w pulpicie wymieniają nowe klawisze; na dotyku bez zmian.
+- **Przyczyna zawieszania: stara bramka tworzyła kieszeń ze ścianką.** Segment
+  `(404,232)–(372,258)` kończył się pod szczytem ścianki `x = 370` (która zaczyna się
+  na `y = 230`), a jego normalna wypychała spadającą kulę w lewo. Kula siadała na
+  bramce i jednocześnie dotykała ścianki (środek ok. `(382,236)`, prędkość ~2 px/s):
+  grawitacja, bramka i ścianka równoważyły się, a kopnięcie „stuck ball" po 8 s
+  wrzucało ją z powrotem w ten sam kąt. Test debugowy odtworzył to w 100%.
+- **Bramka jest teraz rampą nad ścianką.** Nowy odcinek `(404,198)–(338,234)` (nadal
+  jednokierunkowy: działa tylko, gdy `vy > 0`, więc wyrzut z plunżera go nie widzi)
+  opada w lewo aż za szczyt ścianki. Spadająca kula zjeżdża po nim w lewo, mijając
+  czubek ścianki z zapasem (środek ok. `(365,207)` przy `x = 370`, dystans do czubka
+  ~24 px > 12 px promienia kolizji) i wpada na stół. Rysunek bramki dostał strzałkę
+  wzdłuż rampy. Test: kula puszczona z `(388,180)` po 1,4 s jest już w planszy po
+  lewej (`x ≈ 302`), a z `(392,170)` obiega bumpery i wraca na stół — bez zawisu.
+- **Czujnik wylotu jako siatka bezpieczeństwa.** Jeśli kula stoi (prędkość < 45 px/s)
+  w prostokącie `x 340–402, y 175–310` dłużej niż 1,2 s, dostaje `vx = -280, vy = 90`
+  i wraca do planszy; licznik zeruje się przy spawnie i restarcie.
+- **Wdrożenie (2027-01-02).** Commit `aa769c9` na `origin/main`; testy bez zmian
+  (backend 427, frontend 1584 = 2011), `tsc --noEmit`, `vite build`, `rsync` przez
+  `HOST_SSH=ubuntu@57.129.68.45 ./deploy/push.sh` (etap instalacji jak zwykle staje
+  na porcie 8120). Migracji nie ma, więc restart serwisu nie był potrzebny — backend
+  oddaje pliki statyczne z dysku. Backend serwuje `/neon-dreams.html` 54 893 B,
+  sha256 `59be4799…`, bajt w bajt z repo; nowy bundle `assets/index-DVZCwh__.js`
+  zawiera stopkę z `LShift`/`RShift`, `/api/health` → `{"status":"ok"}`, serwis
+  `active`, baza bez zmian (9 kont, 319 `desktop_items`, 036 w `schema_migrations`).
+  Próba w Chromium na pliku z produkcji (przez tunel SSH do backendu): `ShiftLeft`
+  podnosi lewy flipper, `ShiftRight` prawy (zrzuty), wyrzut z plunżera działa,
+  zero błędów konsoli.
