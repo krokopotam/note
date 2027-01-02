@@ -2165,7 +2165,7 @@ w osobnym folderze, coś jak pinball dreams albo fantasies", a potem „dorzuć 
   i restart `R`/spacją/tapnięciem. Plunżer wyrzuca kulę z prędkością 1120–1550 px/s
   zależnie od ładowania; nawet słabszy strzał przechodzi nad bramką, a jeśli kula opadnie,
   bramka odbija ją w lewo do stołu, więc partia nie utyka w korytarzu. Kula czekająca na
-  starcie (albo po powrocie z drains) stoi na plunżerze i można doładować strzał.
+  starcie (albo nowa po stracie poprzedniej) stoi na plunżerze i można doładować strzał.
 - **Geometria z asymetrią korytarza.** Górny łuk ma środek (210, 210) i promień 196, a pod nim
   stół jest symetryczny względem x = 192 (flippery na 106 i 278, prześwit 26 px między
   powierzchniami — kula o średnicy 18 mieści się tylko środkiem). Korytarz wyrzutowy zabiera
