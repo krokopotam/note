@@ -1883,12 +1883,15 @@ kbd {
     };
 
     apply(s);
-    // measure non-canvas chrome and shrink if needed
-    const chrome = cabinet.offsetHeight - canvas.offsetHeight;
-    const availH = window.innerHeight - chrome - 12;
-    const s2 = Math.min(s, availH / H);
-    if (s2 < s - 0.002) {
-      s = Math.max(0.3, s2);
+    // Measure non-canvas chrome and shrink until everything fits. The header
+    // can wrap differently after resizing, so repeat a few times — one pass
+    // left the cabinet 20 px taller than the viewport inside a desktop window.
+    for (let i = 0; i < 4; i++) {
+      const chrome = cabinet.offsetHeight - canvas.offsetHeight;
+      const availH = window.innerHeight - chrome - 12;
+      const next = Math.min(s, availH / H);
+      if (next >= s - 0.002) break;
+      s = Math.max(0.3, next);
       apply(s);
     }
   }
