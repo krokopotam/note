@@ -802,12 +802,14 @@ frontend/src/apps/games/<gra>/
   trafienia, a nie od klawisza. Kula ma 3 życia, wąski dół między flipperami pozwala spaść
   środkiem, a bramka przy wyrzutni przepuszcza tylko w górę. Oprawa: gradienty, gwiazdy, neonowe
   poświaty, pulsujące bumpery, cząsteczki, ślad piłki, wstrząs ekranu, komunikaty punktów i ekran
-  GAME OVER; dźwięki z oscylatorów WebAudio (`M` wycisza). Sterowanie: `←`/`A` i `→`/`D` flippery,
+  GAME OVER; dźwięki z oscylatorów WebAudio (`M` wycisza). Sterowanie: `←`/`A`/`LShift` i `→`/`D`/`RShift` flippery,
   `SPACE` (przytrzymanie = mocniejszy strzał), `R` restart, `M` dźwięk; na dotyku przyciski
   `FLIP`/`LAUNCH`. Okno w pulpicie renderuje ramkę z `srcDoc` (`neondreams`, 520 × 780); plik jest
   w `deploy/copy-standalone.js`, a migracja `036_neon_dreams.sql` dokłada ikonę do folderu „Gry”.
   Gra sama skaluje stół do ramki w pętli, więc nagłówek ze statystykami może się zawinąć, a całość
-  i tak mieści się w oknie bez przycięcia.
+  i tak mieści się w oknie bez przycięcia. Bramka przy wylocie korytarza jest pochyłą rampą:
+  piłka spadająca z góry zjeżdża po niej w lewo nad ściankę i wraca na stół, zamiast zawisać
+  w kącie (dodatkowo czujnik zastoju w wylocie po 1,2 s popycha ją do planszy).
 - **Stół wygląda jak grafik, nie jak diagram.** Szare korytarze po bokach, czerwone koło zębate
   pośrodku, zielone gumowe bandy, krwiste bryzgi, pierścień rzymskich cyfr wokół koła i wioska
   z kościółkiem pod księżycem. Koło nie jest dekoracją: kręci się, a uderzenie dostaje od niego

@@ -245,8 +245,8 @@ kbd {
 
   <div class="controls" id="controls">
     <div class="keys">
-      <span><kbd>←</kbd> / <kbd>A</kbd> lewy flipper</span>
-      <span><kbd>→</kbd> / <kbd>D</kbd> prawy flipper</span>
+      <span><kbd>←</kbd> / <kbd>A</kbd> lub <kbd>LShift</kbd> lewy flipper</span>
+      <span><kbd>→</kbd> / <kbd>D</kbd> lub <kbd>RShift</kbd> prawy flipper</span>
       <span><kbd>SPACE</kbd> strzał (przytrzymaj)</span>
       <span><kbd>R</kbd> restart</span>
       <span><kbd>M</kbd> dźwięk <span id="muteIcon">🔊</span></span>
@@ -324,7 +324,9 @@ kbd {
   addWallLine(406, 210, 406, 700, 0.5);
 
   // one-way gate at lane mouth (only collides when ball falls down)
-  const gate = { ax: 404, ay: 232, bx: 372, by: 258, t: 2 };
+  // One-way ramp: ignored while the ball flies up, but a ball falling down the
+  // lane mouth lands on it and is guided left over the inner wall into the table.
+  const gate = { ax: 404, ay: 198, bx: 338, by: 234, t: 2 };
 
   const bumpers = [
     { x: 132, y: 292, r: 26, flash: 0, cool: 0, color: '#ff3bd4' },
@@ -381,6 +383,7 @@ kbd {
     trailTimer: 0,
     wallSoundCool: 0,
     flicker: 0,
+    laneStuck: 0,
   };
 
   let ball = null;
@@ -684,6 +687,7 @@ kbd {
     state.charge = 0;
     state.stuckTime = 0;
     state.trailTimer = 0;
+    state.laneStuck = 0;
     showPopup(192, 460, `BALL ${state.ballNumber}`, '#33f6ff', 1.1, 22);
     soundBallStart();
   }
@@ -705,6 +709,7 @@ kbd {
     state.timer = 0;
     state.stuckTime = 0;
     state.wallSoundCool = 0;
+    state.laneStuck = 0;
     input.left = false;
     input.right = false;
     for (const t of targets) { t.lit = false; t.flash = 0; t.cool = 0; }
@@ -780,6 +785,7 @@ kbd {
       case 'ArrowLeft':
       case 'KeyA':
       case 'KeyZ':
+      case 'ShiftLeft':
         input.left = true;
         setFlipper('L', true);
         break;
@@ -787,6 +793,7 @@ kbd {
       case 'KeyD':
       case 'KeyX':
       case 'Slash':
+      case 'ShiftRight':
         input.right = true;
         setFlipper('R', true);
         break;
@@ -816,6 +823,7 @@ kbd {
       case 'ArrowLeft':
       case 'KeyA':
       case 'KeyZ':
+      case 'ShiftLeft':
         input.left = false;
         setFlipper('L', false);
         break;
@@ -823,6 +831,7 @@ kbd {
       case 'KeyD':
       case 'KeyX':
       case 'Slash':
+      case 'ShiftRight':
         input.right = false;
         setFlipper('R', false);
         break;
@@ -1135,6 +1144,19 @@ kbd {
       state.trailTimer = 0;
       ball.trail.push({ x: ball.x, y: ball.y });
       if (ball.trail.length > 16) ball.trail.shift();
+    }
+
+    // safety net: a ball that lingers in the lane mouth is pushed back into play
+    if (ball.x > 340 && ball.x < 402 && ball.y > 175 && ball.y < 310 && Math.hypot(ball.vx, ball.vy) < 45) {
+      state.laneStuck += dt;
+      if (state.laneStuck > 1.2) {
+        state.laneStuck = 0;
+        ball.vx = -280;
+        ball.vy = 90;
+        soundNudge();
+      }
+    } else {
+      state.laneStuck = 0;
     }
 
     // stuck ball nudge
@@ -1501,12 +1523,18 @@ kbd {
     ctx.lineTo(gate.bx, gate.by);
     ctx.stroke();
     ctx.setLineDash([]);
-    // small arrow showing one-way direction
-    ctx.fillStyle = 'rgba(120, 255, 220, 0.4)';
+    // arrow along the ramp: a ball falling into the lane mouth is guided left
+    // over the inner wall and back onto the playfield
+    const mx = gate.ax * 0.32 + gate.bx * 0.68;
+    const my = gate.ay * 0.32 + gate.by * 0.68;
+    const ang = Math.atan2(gate.by - gate.ay, gate.bx - gate.ax);
+    ctx.translate(mx, my);
+    ctx.rotate(ang);
+    ctx.fillStyle = 'rgba(120, 255, 220, 0.45)';
     ctx.beginPath();
-    ctx.moveTo(386, 232);
-    ctx.lineTo(380, 248);
-    ctx.lineTo(392, 244);
+    ctx.moveTo(7, 0);
+    ctx.lineTo(-4, -4);
+    ctx.lineTo(-4, 4);
     ctx.closePath();
     ctx.fill();
     ctx.restore();

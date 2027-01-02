@@ -77,7 +77,7 @@ export function NeonDreamsApp() {
 
       {stan === 'gra' ? (
         <p className={styles.stopka} data-testid="neondreams-stopka">
-          ←/A i →/D flippery · przytrzymaj SPACE, żeby wystrzelić · R restart · M dźwięk
+          ←/A lub LShift i →/D lub RShift flippery · przytrzymaj SPACE, żeby wystrzelić · R restart · M dźwięk
         </p>
       ) : null}
     </div>
