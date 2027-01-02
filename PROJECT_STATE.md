@@ -2135,3 +2135,85 @@ ruch w ramce i diagnostyka logiki 21/21); konto usunięte po próbie
 (24 kontrole: klik, klawiatura, cofanie, tryby, trudność, dźwięk, nakładki, wygrana ze
 statystykami, wznawianie partii, `#testy` 21/21) i 390×844 z `hasTouch`/`isMobile`
 (tapnięcie, brak poziomego przewijania).
+## Decyzje (Neon Dreams — pinball w jednym pliku, fizyka flipperów i skala okna)
+
+Zgłoszenie: „napisz mi jakiegoś klasycznego pinballa z fajną grafiką w html + javascript
+w osobnym folderze, coś jak pinball dreams albo fantasies", a potem „dorzuć tę grę do
+~/dev/workspace/note obok innych gier i zdeployuj to na github i na proda".
+
+- **Osobny folder na prototyp, jeden plik w repozytorium.** Gra powstała w
+  `/home/pablo/pinball-neon/` (`index.html` + `style.css` + `game.js`), ale note trzyma
+  samodzielne gry jako pojedyncze pliki HTML w korzeniu — więc do repo trafił
+  `neon-dreams.html` (54 kB) z wbudowanym CSS i JS, bez zewnętrznych fontów i bibliotek.
+  Ten sam plik otwiera się z dysku, jest kopiowany przez `deploy/copy-standalone.js` do
+  `frontend/dist` i osadzany w oknie przez `srcDoc` (jak Graveyard, Gomoku i reszta).
+- **Stół 420 × 720 i fizyka w stałym kroku 1/240 s.** Akumulator zbiera czas klatki
+  (obcięty do 0,1 s), a symulacja idzie małymi krokami, więc przy 60 Hz wypadają 4 podkroki,
+  a przy zgubionej klatce kula nie przeskakuje przez bandę. Kolizje to kapsuły (ściany,
+  bandy, flippery — najbliższy punkt na odcinku) i koła (bumpery, tarcze, słupek); odbicie
+  zmienia tylko składową normalną, tarcie zostaje. Prędkość jest ograniczona do 1800 px/s.
+- **Flipper kopie prędkością punktu styku, nie magicznym impulsem.** Kąt flippera idzie do
+  celu z prędkością 28 rad/s (w górę) albo 15 rad/s (powrót), a `omega` z różnicy kątów
+  w podkroku daje prędkość `omega × r` w punkcie kontaktu. Piłka odbija się względem
+  poruszającej się powierzchni, więc trafienie przy pivocie ledwo ją podnosi, a przy
+  końcówce wyrzuca pod maksymalną prędkość; test w Chromium pokazał kopnięcie ~1770 px/s
+  z okolic środka flippera. Przy nieruchomym flipperze małe prędkości normalne mają
+  zerową restytucję, żeby kula leżała spokojnie, a nie drżała.
+- **Trzy kule, cztery tarcze i mnożnik do x5.** Bumper 100, slingshot 50, tarcza 500;
+  komplet tarcz daje +2500 i podnosi mnożnik (maks. x5), tarcze gasną po 1,1 s. Wynik
+  i rekord (`localStorage`) aktualizują się na żywo; po trzeciej stracie jest GAME OVER
+  i restart `R`/spacją/tapnięciem. Plunżer wyrzuca kulę z prędkością 1120–1550 px/s
+  zależnie od ładowania; nawet słabszy strzał przechodzi nad bramką, a jeśli kula opadnie,
+  bramka odbija ją w lewo do stołu, więc partia nie utyka w korytarzu. Kula czekająca na
+  starcie (albo po powrocie z drains) stoi na plunżerze i można doładować strzał.
+- **Geometria z asymetrią korytarza.** Górny łuk ma środek (210, 210) i promień 196, a pod nim
+  stół jest symetryczny względem x = 192 (flippery na 106 i 278, prześwit 26 px między
+  powierzchniami — kula o średnicy 18 mieści się tylko środkiem). Korytarz wyrzutowy zabiera
+  36 px po prawej; bramka `(404,232)–(372,258)` koliduje tylko z kulą lecącą w dół, więc
+  wyrzut przechodzi, a powrót do korytarza jest odcięty i odbijany w stronę stołu.
+- **Oprawa rysowana na canvasie, dźwięk z oscylatorów.** Tło z gwiazdami i nebula, neonowe
+  ściany z poświatą `shadowBlur`, bumpery z pulsującym pierścieniem i rozbłyskiem po
+  trafieniu, tarcze zmieniające kolor po zbiciu, trójkątne slingshoty, flippery z gradientem,
+  kula z odbiciem i zanikającym śladem, cząsteczki, wstrząs ekranu, popupy punktów i ekran
+  końcowy. Dźwięki (bumper, slingshot, tarcza, bonus, flipper, wyrzut, utrata kuli, koniec)
+  powstają z `OscillatorNode`/`GainNode` i szumu; `AudioContext` startuje przy pierwszej
+  interakcji, `M` wycisza.
+- **Skalowanie okna w pętli, nie jednym pomiarem.** Pierwsza wersja `fitCanvas` mierzyła
+  chrome raz: w oknie pulpitu 520 × 780 iframe ma 518 × 720, po zwężeniu canvasu nagłówek
+  ze statystykami zawijał się do dwóch wierszy i `cabinet` miał 741 px zamiast 720 —
+  góra i dół były przycięte. Poprawka skaluje w pętli (do 4 iteracji), aż `scrollH` zmieści
+  się w viewportcie. Sprawdzone dla 518 × 720, 520 × 780, 390 × 844 i 1280 × 900.
+- **Integracja jak przy sąsiadach.** `GAMES` w `shared/manifest.js` (520 × 780), ikona
+  `NeonDreamsIcon` (neonowy łuk, bumpery, flippery, piłka), wpis w `APP_VIEWS`/`AppGlyph`,
+  `NeonDreamsApp` z ramką `srcDoc` i czterema testami (ładowanie, błąd z ponowieniem, HTTP
+  500, stopka), plik w `deploy/copy-standalone.js` oraz migracja `036_neon_dreams.sql`
+  dokładająca ikonę do istniejącego folderu „Gry” (pierwsze wolne miejsce w siatce, bez
+  duplikatów). Testy bazy rozszerzono o nową migrację w dwóch listach wersji, w obu
+  „pretendNo…” (usuwanie ikon i wpisu migracji) oraz w `DOKŁADANE_GRY`.
+- **Czego nie ma.** Gra nie ma osobnego bloku `LOGIKA` ani `#testy` — jak Graveyard jest
+  pojedynczym plikiem z fizyką związaną z canvasem; testowany jest wrapper okna, migracja
+  i zachowanie w przeglądarce (Playwright: start, orbita wokół łuku, trafienia bumperów,
+  komplet tarcz i bonus z mnożnikiem x2, kopnięcie flippera, trzy dreny → GAME OVER,
+  restart, układ mobilny 390 × 844 z dotykiem). W produkcji sprawdzono okno pulpitu przez
+  tunel SSH do backendu, bo nginx na VPS nadal ma włączone `auth_basic` (nie ruszane).
+
+**Wdrożone 2027-01-02** (`HOST_SSH=ubuntu@57.129.68.45 ./deploy/push.sh`, potem restart):
+testy (backend 427, frontend 1584 = 2011), `tsc --noEmit`, `vite build`, `rsync` —
+etap 1 instalacji zatrzymuje się na sprawdzaniu portu 8120, zgodnie z opisem wdrożenia.
+Przed restartem kopia `VACUUM INTO` (`/home/ubuntu/backups/note-przed-neondreams-2027-01-02-18-20.db`,
+`integrity_check: ok`, 310 `desktop_items`, 35 migracji, 9 kont), potem
+`systemctl restart note.wincyj.pl.service` → `active`, `/api/health` → `{"status":"ok"}`.
+
+Po restarcie: `036_neon_dreams.sql` w `schema_migrations`, **9 ikon Neon Dreams dla 9 kont**
+(bez duplikatów), `desktop_items` 310 → 319. Plik `/neon-dreams.html` (53 788 B, sha256
+`14da888b…`) jest serwowany przez backend bajt w bajt z repozytorium (HTTP 200 przez
+`127.0.0.1:8120`; przez publiczny nginx nadal 401 z powodu istniejącego `auth_basic`).
+Próba w Chromium przez tunel SSH do backendu: rejestracja tymczasowego konta, folder „Gry”
+z 23 grami, ikona Neon Dreams → okno z ramką `srcDoc`, stół mieści się w 518 × 720
+(`scrollH = innerH = 720`, kanwa 343 × 588), wyrzut z plunżera działa, piłka spada
+z pierwszej kuli → druga kula, zero błędów konsoli; konto `probaneondreams` usunięte
+(`users` z powrotem 9, `desktop_items` 319). Pierwsze wdrożenie miało przycięte okno
+(741 px w 720 px) — złapał to test okna na produkcji i poprawił commit `320fa4e`
+(`fix(gry): Neon Dreams mieści się w oknie pulpitu bez przycięcia`).
+
+GitHub: `3690f6c` (feat) i `320fa4e` (fix) wypchnięte na `origin/main`.

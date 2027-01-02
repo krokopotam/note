@@ -594,9 +594,10 @@ bez prawa ich tworzenia.
 
 ## Gry
 
-Dwadzieścia jedna gierka mieszka w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
+Dwadzieścia dwie gierki mieszkają w folderze **Gry** na pulpicie: Wężyk, Tetris, Bąbelki, 2048,
 Saper, Pamięć, Kółko i krzyżyk, Bilard 2D, Bilard 3D, Pinball, Arkanoid, Galaga, Graveyard,
-Boulder Dash, Pipe Mania, Hashi, Slitherlink, Mastermind, Unblock Me, Flappy Bird, Gomoku — plus Hexagon, który grą nie jest: to
+Boulder Dash, Pipe Mania, Hashi, Slitherlink, Mastermind, Unblock Me, Flappy Bird, Gomoku,
+Neon Dreams — plus Hexagon, który grą nie jest: to
 piaskownica fizyczna (dwadzieścia numerowanych kół w obracającym się sześciokącie), bez wyniku
 i bez końca.
 
@@ -790,6 +791,23 @@ frontend/src/apps/games/<gra>/
   diagnostycznych w przeglądarce (`#testy` albo guzik w Statystykach), logika gry wyciągana
   z bloku LOGIKA (`gomokuLogika.test.ts`). Ten sam schemat co przy Unblock Me: plik w
   `deploy/copy-standalone.js`, okno renderuje ramkę z `srcDoc`.
+- **Neon Dreams to klasyczny pinball w neonowym wydaniu.** `neon-dreams.html` (zero zależności,
+  otwiera się z dysku i działa offline) to stół 420 × 720 z plunżerem ładowanym przytrzymaniem
+  spacji, trzema bumperami (100 pkt), dwoma slingshotami (50 pkt), czterema tarczami po bokach
+  (500 pkt), słupkiem na środku i bramką jednokierunkową przy korytarzu wyrzutowym. Komplet tarcz
+  daje bonus +2500 i podnosi mnożnik aż do x5; mnożnik obejmuje całą punktację w partii, a rekord
+  siedzi w `localStorage`. Fizyka idzie stałym krokiem 1/240 s z akumulatorem: grawitacja, tarcie,
+  kolizje kapsułkowe ścian i band oraz kołowe bumperów, tarcz i słupka; flippery obracają się z
+  prędkością kątową i przekazują piłce prędkość punktu styku, więc kopia zależy od miejsca
+  trafienia, a nie od klawisza. Kula ma 3 życia, wąski dół między flipperami pozwala spaść
+  środkiem, a bramka przy wyrzutni przepuszcza tylko w górę. Oprawa: gradienty, gwiazdy, neonowe
+  poświaty, pulsujące bumpery, cząsteczki, ślad piłki, wstrząs ekranu, komunikaty punktów i ekran
+  GAME OVER; dźwięki z oscylatorów WebAudio (`M` wycisza). Sterowanie: `←`/`A` i `→`/`D` flippery,
+  `SPACE` (przytrzymanie = mocniejszy strzał), `R` restart, `M` dźwięk; na dotyku przyciski
+  `FLIP`/`LAUNCH`. Okno w pulpicie renderuje ramkę z `srcDoc` (`neondreams`, 520 × 780); plik jest
+  w `deploy/copy-standalone.js`, a migracja `036_neon_dreams.sql` dokłada ikonę do folderu „Gry”.
+  Gra sama skaluje stół do ramki w pętli, więc nagłówek ze statystykami może się zawinąć, a całość
+  i tak mieści się w oknie bez przycięcia.
 - **Stół wygląda jak grafik, nie jak diagram.** Szare korytarze po bokach, czerwone koło zębate
   pośrodku, zielone gumowe bandy, krwiste bryzgi, pierścień rzymskich cyfr wokół koła i wioska
   z kościółkiem pod księżycem. Koło nie jest dekoracją: kręci się, a uderzenie dostaje od niego
